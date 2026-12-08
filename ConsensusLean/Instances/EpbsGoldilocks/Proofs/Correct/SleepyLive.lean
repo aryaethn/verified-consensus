@@ -111,7 +111,8 @@ private theorem submitted_mem_mempool {x : Tx} {v : V} {t a : Time}
 theorem sleepyLive_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
     SleepyLive ep V := by
   intro cap g hcap hg i r hvalid hA
-  obtain ⟨hv, avail, hadm⟩ := hvalid
+  obtain ⟨hv, avail, hadm₀⟩ := hvalid
+  have hadm := hadm₀.relayed
   obtain ⟨hsl, hprog⟩ := hA
   by_cases hexc : (epbsSystem ep V).Excuse r
   · exact Or.inr hexc

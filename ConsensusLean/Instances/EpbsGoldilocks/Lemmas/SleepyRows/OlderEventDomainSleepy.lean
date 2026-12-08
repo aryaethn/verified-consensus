@@ -75,7 +75,7 @@ theorem proposalRead_full_ready_sleepy (hrun : SleepyRun r)
   have hv := hrun.1.1
   have hnc := hrun.1.2
   have hΔ := r.1.ΔAC_pos
-  obtain ⟨avail, -, -, hS, hSS⟩ := hrun.2.1
+  obtain ⟨avail, hS, hSS⟩ := hrun.2.1
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   set y := r.2.key C.proposer with hydef
   have he : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * C.slot)) := hC.1

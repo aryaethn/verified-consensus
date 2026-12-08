@@ -581,7 +581,7 @@ theorem nextSlotFastCarry_of_window {g b : Time} {s₀ N M : Nat} {top : Prop}
   obtain ⟨hbV, hTop⟩ := windowLockLine_iff.mp hLine w n l hn hwn hnt hl hlf hls R hR hRr hFR
   have hyi : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := fun hf =>
     hQ.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
-  exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hHl hQ.1 hpos hyi
+  exact proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hHl hQ.1 hpos hyi
     (proposal_isCall hQ.1 hpos) hz hgw hae (by omega) hla hbV hRr.symm hTop
 
 /-- **Named input (`hFB`): the proposer's finalized block is below the previous slot's honest HEAD
@@ -818,7 +818,7 @@ theorem nextSlotFastCarryEff_of_window_warm_nodeFloor {g b : Time} {s₀ N : Nat
     rintro ⟨R, hR, hRr, hFR⟩
     obtain ⟨hbV, hTop⟩ := hLn R hR hRr hFR
     rw [he] at hTop
-    exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hHl hQ.1 hpos hyi
+    exact proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hHl hQ.1 hpos hyi
       (proposal_isCall hQ.1 hpos) hz hgw hae (by omega) hla hbV hRr.symm hTop
   · have htl := effTarget_runExtends_of_held hv hn hwn hl
     rw [he] at htl ⊢
@@ -826,7 +826,7 @@ theorem nextSlotFastCarryEff_of_window_warm_nodeFloor {g b : Time} {s₀ N : Nat
       hrs hgs (honestEmitsOnce_of_run hv) hHalf hQH hn hwn hnt hl hlf hσF le_rfl (by omega) hFl ?_
     rintro ⟨R, hR, hRr, hFR⟩
     obtain ⟨hbV, -⟩ := hLn R hR hRr hFR
-    exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hHl hQ.1 hpos hyi
+    exact proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hHl hQ.1 hpos hyi
       (proposal_isCall hQ.1 hpos) hz hgw hae (by omega) (runExtends_trans htl hla) hbV hRr.symm
       (fun h => (h rfl).elim)
 

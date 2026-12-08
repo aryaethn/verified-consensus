@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
@@ -114,7 +115,7 @@ status carry: an effective carry supplied directly replaces it here. -/
 theorem effStatusCarried_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) : EffStatusCarried r (ResetSources r g z) z :=
+    (hAdm : Relayed r avail) : EffStatusCarried r (ResetSources r g z) z :=
   effStatusCarried_of_statusCarried (statusCarried_of_drained_resetHigh hv hnc hD hAdm)
 
 set_option backward.isDefEq.respectTransparency false in

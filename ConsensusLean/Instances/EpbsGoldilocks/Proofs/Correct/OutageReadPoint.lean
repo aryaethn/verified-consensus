@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
@@ -51,7 +52,7 @@ the read cut `k`:
 * `head`: above the floor at `k`, the reader's raw head at `k` extends `a`. -/
 def OutageReaderCover (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁,
-    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
+    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Relayed r avail →
     OutagePolicy r T b₀ b₁ → ACServiceBefore r b₀ → PostStopService r b₁ →
     ∀ x, ReadyRead ep r x T → ∀ t, b₁ + 9 * r.1.ΔAC ≤ t → ∀ y, ReadyRead ep r y t →
     ∀ (s j : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
@@ -81,7 +82,7 @@ def OutageReaderCover (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
 
 theorem outageReaderCover_iff : OutageReaderCover ep V ↔
     ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁,
-      (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
+      (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Relayed r avail →
       OutagePolicy r T b₀ b₁ → ACServiceBefore r b₀ → PostStopService r b₁ →
       ∀ x, ReadyRead ep r x T → ∀ t, b₁ + 9 * r.1.ΔAC ≤ t → ∀ y, ReadyRead ep r y t →
       ∀ (s j : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))

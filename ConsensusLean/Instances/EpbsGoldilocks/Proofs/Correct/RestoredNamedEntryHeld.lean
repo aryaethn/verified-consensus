@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredEarlyTimingLow
@@ -55,7 +56,7 @@ in a store with `hmax ≤ hmax − 1` and justification at most `T'`, whose `hma
 viable; the walk leaves it only for a current-slot child or a majority (`scored`). -/
 theorem early_named_entry_late
     {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
@@ -125,7 +126,7 @@ in a store with `hmax ≤ hmax − 1` and justification at most `T'`, whose `hma
 viable; the walk leaves it only for a current-slot child or a majority (`scored`). -/
 theorem early_named_entry
     {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
@@ -192,7 +193,7 @@ open Classical in
 current-slot. -/
 theorem restored_early_timing_mid
     {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
@@ -404,7 +405,7 @@ open Classical in
 /-- **The early restored cast's `timing` input**: both regimes. -/
 theorem restored_early_timing
     {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)

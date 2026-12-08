@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
@@ -292,7 +293,7 @@ theorem full_source_sampled_before_freeze_of_service (hv : (epbsSystem ep V).Val
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail)
+    (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     {L : Lock} {n : Nat} (hL : Q L n) (hfull : L.target.status = .full)
@@ -320,7 +321,7 @@ theorem full_source_sampled_before_freeze_of_service (hv : (epbsSystem ep V).Val
   have hid : (⟨E.slot, E.root, E.payload⟩ : PayloadId) = payloadId P := by
     obtain ⟨-, h1, h2, h3⟩ := hEb
     simp only [payloadId, h1, h2, ← h3, id]
-  have hav := hAdm.2.2.2 x (i + 1) hi hx _ τ (hid ▸ hτ)
+  have hav := hAdm.2 x (i + 1) hi hx _ τ (hid ▸ hτ)
   have hτt := sample_time_le_cut r.2 hv x hi hτ
   obtain ⟨i₀, hi₀, hsend⟩ := envelope_admitted hv x hE
   have hi₀t : evtTime r i₀ ≤ r.2.cutTime (i + 1) := evtTime_le_evtTime hv (by omega) hi
@@ -366,7 +367,7 @@ theorem full_source_sampled_before_freeze_of_service (hv : (epbsSystem ep V).Val
     linarith
   have hds := hbound.trans (show T + 3 * r.1.ΔAC ≤ evtTime r j by linarith)
   have hdh := hds.trans (hjz.trans hzH)
-  obtain ⟨k, hkl, -, hkt, hEk, ρ, hρt, hρ⟩ := sample_before_max hAdm.2.2.1 hEb hav hT0
+  obtain ⟨k, hkl, -, hkt, hEk, ρ, hρt, hρ⟩ := sample_before_max hAdm.1 hEb hav hT0
     (List.mem_toFinset.mp hp') hfirst hdh
     (fun hf => hy (r.2.point.faultyAt_mono hds hf))
     (fun t ht htd => hHl.2.1.2 y t (max_le (hg.trans ht) (hT0.trans ht))
@@ -388,7 +389,7 @@ theorem full_source_sampled_before_freeze_of_service (hv : (epbsSystem ep V).Val
 /-- `full_source_sampled_before_freeze_of_service` in a drained run. -/
 theorem full_source_sampled_before_freeze (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     {L : Lock} {n : Nat} (hL : Q L n) (hfull : L.target.status = .full)
@@ -410,7 +411,7 @@ theorem statusFullRetained_of_service (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail)
+    (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot) : StatusFullRetained r Q z := by
   rw [statusFullRetained_iff]
@@ -429,7 +430,7 @@ theorem statusFullRetained_of_service (hv : (epbsSystem ep V).Valid r)
 /-- `statusFullRetained_of_service` in a drained run. -/
 theorem statusFullRetained_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot) : StatusFullRetained r Q z :=
   statusFullRetained_of_service hv hnc hD.2.2.1 hD.2.2.2.1.1 hD.2.2.2.2.2 hAdm hC hQg
@@ -457,7 +458,7 @@ sample check and the stamp check, given its early block receipt. Freshness is va
 both source statuses: the source block predates even the counting ballot's slot. -/
 theorem status_checks_at_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     {L : Lock} {n : Nat} (hL : Q L n) (hst : L.target.status ≠ .pending)

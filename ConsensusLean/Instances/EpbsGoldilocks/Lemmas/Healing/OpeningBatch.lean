@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame
@@ -261,7 +262,7 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC)) :
     LiveLockOrigins r B y := by
   have hv := hclean.1
@@ -377,7 +378,7 @@ theorem openingBatchInputHeads_of_drained (hclean : CleanRun r) {g aR z : Time} 
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
     (origins : LiveLockOrigins r B y) :
     OpeningBatchInputHeads r g z B y := by

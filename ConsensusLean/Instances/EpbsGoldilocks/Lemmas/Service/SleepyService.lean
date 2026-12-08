@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RelayDeliver
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgTimely
@@ -25,7 +26,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSyst
 /-- **`ACServiceBefore` from a delivery with deadline `a + Δ − 1` for starts `a ≥ 0`.** -/
 theorem acServiceBefore_of_delivers (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {b : Time} {dl dlF : Time → Time}
+    (hadm : Relayed r avail) {b : Time} {dl dlF : Time → Time}
     (hdel : r.2.log.Delivers r.2.point dl dlF b) (hdl : ∀ a, 0 ≤ a → dl a = a + r.1.ΔAC - 1) :
     ACServiceBefore r b where
   deltaF := r.1.ΔFG_pos
@@ -48,14 +49,14 @@ theorem acServiceBefore_of_delivers (hv : (epbsSystem ep V).Valid r)
 /-- **`ACServiceBefore r b` from synchrony up to `b`** (the pre-stop half of an outage). -/
 theorem acServiceBefore_of_syncUntil (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {b : Time} (hsync : r.2.log.SyncUntil r.2.point b) :
+    (hadm : Relayed r avail) {b : Time} (hsync : r.2.log.SyncUntil r.2.point b) :
     ACServiceBefore r b :=
   acServiceBefore_of_delivers hv hnc hadm hsync fun _ _ => rfl
 
 /-- **The Sleepy field of `RegimeService`**: Sleepy's synchrony `PSync 0` gives pre-stop service
 up to the horizon. -/
 theorem regimeService_sleepy : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
     ACServiceBefore r r.2.horizon := by
   intro r hv hnc ⟨avail, hadm⟩ hs

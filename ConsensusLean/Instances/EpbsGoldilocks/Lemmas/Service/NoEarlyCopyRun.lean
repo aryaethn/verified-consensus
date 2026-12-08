@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -171,7 +172,7 @@ theorem netService_message_of_valid {r : (epbsSystem ep V).Run}
 /-- **Block row of NetService from Healthy**, with `NoEarlyCopy` discharged from `Valid`. -/
 theorem netService_block_of_valid {r : (epbsSystem ep V).Run}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →

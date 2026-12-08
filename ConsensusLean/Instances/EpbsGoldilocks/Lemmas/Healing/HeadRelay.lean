@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -396,7 +397,7 @@ with `sample_before_max` (ServiceR's third clause); stock Goldilocks has no payl
 analogue. -/
 theorem envelope_sampled_before_freeze {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
-    (hnet : NetService r g z) {avail : PayloadId → Time → Prop} (hS : ServiceR r avail)
+    (hnet : NetService r g z) {avail : PayloadId → Time → Prop} (hS : SampleService r avail)
     {x : V} {i : Nat} {P : Envelope (Fintype.card V)} {B : Beacon (Fintype.card V)}
     (hP : P.Binds B id) (hx : r.2.point.HonestAt x (evtTime r i))
     (hs : SendOrAdmitAt r x i (.envelope P)) (hg : g ≤ evtTime r i) {y : V} {k : Nat}

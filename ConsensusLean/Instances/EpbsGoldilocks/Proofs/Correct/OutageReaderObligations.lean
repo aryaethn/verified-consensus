@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
@@ -23,7 +24,7 @@ same proof also serves intervening cuts. `fast` is the producer line through
 the read cut, not the bounded line at the end of the arming window. -/
 def OutageReaderFloors (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -40,7 +41,7 @@ regular comparator and temporal dispatch of historical/optimistic writes are
 not replaced by a comparator for arbitrary historical raw results. -/
 def OutageReaderLater (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC →
@@ -53,7 +54,7 @@ def OutageReaderLater (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
 already has this frame-local floor premise when it still needs head coverage. -/
 def OutageReaderHead (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -82,7 +83,7 @@ supplies joinedness at the emitting walk (`walkInput_of_head_cast`). The first
 slot instead needs arming-window awake coverage through its own cast. -/
 def OutagePostWindowCarry (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
     let sp := clock ep (Model.pubOf r.1) hn
@@ -94,7 +95,7 @@ def OutagePostWindowCarry (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq 
 
 theorem outagePostWindowCarry_iff : OutagePostWindowCarry ep V ↔
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
       let sp := clock ep (Model.pubOf r.1) hn
@@ -111,7 +112,7 @@ the first restored slot, so this consumer also needs the slot-indexed carry. -/
 def OutageReaderHeadInWindow (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   OutagePostWindowCarry ep V →
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -124,7 +125,7 @@ def OutageReaderHeadInWindow (ep : EpbsParams) (V : Type) [Fintype V] [Decidable
 theorem outageReaderHeadInWindow_iff : OutageReaderHeadInWindow ep V ↔
     (OutagePostWindowCarry ep V →
       ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-        CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+        CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
         ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
         b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
         let k := ((epbsSystem ep V).trace r).endCut t
@@ -138,7 +139,7 @@ theorem outageReaderHeadInWindow_iff : OutageReaderHeadInWindow ep V ↔
 def OutageReaderHeadLate (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   OutagePostWindowCarry ep V →
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -151,7 +152,7 @@ def OutageReaderHeadLate (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V
 theorem outageReaderHeadLate_iff : OutageReaderHeadLate ep V ↔
     (OutagePostWindowCarry ep V →
       ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-        CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+        CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
         ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
         b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
         let k := ((epbsSystem ep V).trace r).endCut t
@@ -175,7 +176,7 @@ preceding timeout need not be restored. Bridge from the fixed-window producer,
 not from a post-stop service bound that requires a restored predecessor. -/
 def OutageFirstRestoredCast (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x} (hn : 0 < (Model.pubOf r.1).n),
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → PrefixKernel r b₀ → ReadyRead ep r x T →
     let sp := clock ep (Model.pubOf r.1) hn
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
@@ -190,7 +191,7 @@ def OutageFirstRestoredCast (ep : EpbsParams) (V : Type) [Fintype V] [DecidableE
 
 theorem outageFirstRestoredCast_iff : OutageFirstRestoredCast ep V ↔
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x} (hn : 0 < (Model.pubOf r.1).n),
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → PrefixKernel r b₀ → ReadyRead ep r x T →
       let sp := clock ep (Model.pubOf r.1) hn
       let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
@@ -227,7 +228,7 @@ predecessor must be strictly earlier, so this cannot use the cast it proves. -/
 def OutageRestoredCallDomain (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ y i p j} {a : Node}
     {u v : HeadVote (Fintype.card V)},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ → PostStopService r b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ → PostStopService r b₁ →
     HonestHeadAt r y i p v → EmittedAt r u j → j < i → v.slot = u.slot + 1 →
     b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC →
     r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * u.slot) (evtTime r i) →
@@ -251,7 +252,7 @@ the strict prefix at `j`; the finalized-floor proof also needs the line at the
 read cut. The gate's output is not an input to either line. -/
 theorem outageReaderCover_of_cut_lines (carry : OutagePostWindowCarry ep V)
     (lines : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
       let a := confirmedRead r x T
@@ -260,7 +261,7 @@ theorem outageReaderCover_of_cut_lines (carry : OutagePostWindowCarry ep V)
     (gate : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat}
       {e : LogEntry (Family.params (Reads.atCut r y j))}
       {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
       b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC → 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ t →

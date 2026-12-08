@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
@@ -21,7 +22,7 @@ private theorem preDrain_below_opening (hclean : CleanRun r) {g aR z : Time} {i 
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ v j p m w, r.2.point.HonestAt v (evtTime r j) → resetCut r g < evtTime r j →
       evtTime r j ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
       SlottedConfirmation r v j p m w → ∀ x,
@@ -120,7 +121,7 @@ theorem preDrain_low (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ v j p m w, r.2.point.HonestAt v (evtTime r j) → resetCut r g < evtTime r j →
       evtTime r j ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
       SlottedConfirmation r v j p m w → ¬ HighAt r (resetHeight r g) w.root →
@@ -137,7 +138,7 @@ theorem preDrain_lock_below_opening (hclean : CleanRun r) {g aR z : Time} {i : N
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {v : V} {j p : Nat} {w : Node} {l L : Lock}
     (hon : r.2.point.HonestAt v (evtTime r j)) (hcut : resetCut r g < evtTime r j)
     (hpre : evtTime r j ≤ slotStart r (drainTime ep r aR))

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
@@ -48,7 +49,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSyst
 /-- **The recent optimistic writer's slot-`m` lock above `x` survives to every pre-cutoff cut.** -/
 theorem recentHealedLock_of_pre_cutoff (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (_hAdm : Admissible ep r avail) {y : V} {e k p : Nat}
+    (_hAdm : Relayed r avail) {y : V} {e k p : Nat}
     {en : LogEntry (params (Reads.atCut r y e))}
     {ℓ : ACLabel (epbsAC (params (Reads.atCut r y e)))}
     {U : State (Fintype.card V)} {x q : Node}

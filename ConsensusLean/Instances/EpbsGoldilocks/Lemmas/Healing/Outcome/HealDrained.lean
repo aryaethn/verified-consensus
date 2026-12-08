@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
@@ -71,7 +72,7 @@ theorem adjacentViews_iff {u : Nat} {z : Time} : AdjacentViews r u z ↔
 /-- **`heal_after_reset_of_proposal_views` with the HEAD targets given directly**: the honest
 HEADs of a post-drain proposal's slot target it, in place of the deadline casts. -/
 theorem heal_after_reset_of_heads_views {g a z : Time} {u : Nat}
-    (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
+    (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Relayed r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
     (heads : ∀ i B, HonestProposal r i B → u ≤ B.slot →
       slotStart r B.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r B)
@@ -99,7 +100,7 @@ In the viable case those HEADs are a majority of held supporting views of the pr
 (`final_recent_lock_comparable_of_next_ballots`), so the walk anchor is comparable with `B`
 (`proposer_anchor_of_directional_votes`). -/
 theorem adjacentViews_of_drained {g a z : Time} {u : Nat} (hclean : CleanRun r)
-    (hadm : ∃ avail, Admissible ep r avail) (hd : DrainedAt ep r g a u z) :
+    (hadm : ∃ avail, Relayed r avail) (hd : DrainedAt ep r g a u z) :
     AdjacentViews r u z := by
   intro i j B C hB hC hu hslot hz p e he hc y L raw Φ A
   classical
@@ -201,7 +202,7 @@ input: the adjacent proposal views from `adjacentViews_of_drained`, HEAD targets
 `heads_target_proposal_of_drained`, and the short-horizon parent transfer from them
 (`finalParentTransfer_of_line`). -/
 theorem heal_after_reset_of_drained (r : (epbsSystem ep V).Run) (g a : Time) (u : Nat) (z : Time)
-    (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail) (hd : DrainedAt ep r g a u z) :
+    (hclean : CleanRun r) (hadm : ∃ avail, Relayed r avail) (hd : DrainedAt ep r g a u z) :
     HealedFrom r u z := by
   have hΔ := r.1.ΔAC_pos
   have heads : ∀ u i (C : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a u z →
@@ -224,13 +225,13 @@ theorem heal_after_reset_of_drained (r : (epbsSystem ep V).Run) (g a : Time) (u 
 field. The proposer's ready read is not needed. -/
 theorem healthyReadPoint_proposal_of_healed
     (healed : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
-      (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
+      (∃ avail, Relayed r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       HealedFrom r B.slot z → max g 0 + 4 * r.1.ΔAC ≤ evtTime r i →
       evtTime r i + 6 * r.1.ΔAC ≤ z →
       ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
         RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t)) :
     ∀ (r : (epbsSystem ep V).Run) g a i B z,
-      CleanRun r → (∃ avail, Admissible ep r avail) →
+      CleanRun r → (∃ avail, Relayed r avail) →
       HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
       DrainedAt ep r g a B.slot z → max g 0 + 6 * r.1.ΔAC ≤ evtTime r i →
       ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
@@ -249,7 +250,7 @@ its raw heads are covered at every ready read after `ts(B.slot) + 6Δ`
 need, and the read itself gives `ts(B.slot) + 6Δ ≤ z`. The proposer's ready read is unused. -/
 theorem healthyReadPoint_proposal_of_drained :
     ∀ (r : (epbsSystem ep V).Run) g a i B z,
-      CleanRun r → (∃ avail, Admissible ep r avail) →
+      CleanRun r → (∃ avail, Relayed r avail) →
       HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
       DrainedAt ep r g a B.slot z → max g 0 + 6 * r.1.ΔAC ≤ evtTime r i →
       ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →

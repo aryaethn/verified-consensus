@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderLaterCasts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -34,7 +35,7 @@ earlier holder cast is in a slot up to `j₁ ≤ j₀ + k`, so its own armed wri
 (`outage_holder_writer_of_window`), which protects every node other than genesis PENDING. -/
 theorem first_restored_cast_extends_origin {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
     {σ : Nat} {P : Node} (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ P) (nonGenesis : P.root ≠ ep.genesisRoot)
@@ -108,7 +109,7 @@ open Classical in
 /-- **The first restored cast extends the source read** (`OutageFirstRestoredCast`). -/
 theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadId → Time → Prop}
     {T b₀ b₁ : Time} {x : V} (hn : 0 < (Model.pubOf r.1).n)
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (_post : PostStopService r b₁) (kernel : PrefixKernel r b₀)
     (hx : ReadyRead ep r x T) :
     let sp := clock ep (Model.pubOf r.1) hn

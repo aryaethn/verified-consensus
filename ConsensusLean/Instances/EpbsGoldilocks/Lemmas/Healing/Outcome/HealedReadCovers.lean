@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminalSupply
@@ -337,7 +338,7 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (drained : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) : HealedReadCovers r B z := by
+    (adm : Relayed r avail) : HealedReadCovers r B z := by
   refine healedReadCovers_iff.mpr fun y j k hjk hd hkz hj hk hne => ?_
   have : Nonempty V := ⟨y⟩
   have hhonj : HonestCut r y j := ⟨hj.1, hj.2.1⟩
@@ -687,7 +688,7 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
 /-- The healed coverage input to the correctness assembly, from the drained opening. -/
 theorem healedReadCovers_of_drained (r : (epbsSystem ep V).Run) (g a : Time) (i : Nat)
     (B : Beacon (Fintype.card V)) (z : Time) (clean : CleanRun r)
-    (hadm : ∃ avail, Admissible ep r avail) (hB : HonestProposal r i B)
+    (hadm : ∃ avail, Relayed r avail) (hB : HonestProposal r i B)
     (drained : DrainedAt ep r g a B.slot z) (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z) : HealedReadCovers r B z := by
   obtain ⟨_, adm⟩ := hadm

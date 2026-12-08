@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -17,7 +18,7 @@ source belongs to the mixed family, regardless of how its lock was written. -/
 theorem refinedCarry_of_boundedHighSource (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail)
+    (hAdm : Relayed r avail)
     {L : Lock} {n : Nat}
     (hL : HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n)
     (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) :
@@ -32,7 +33,7 @@ at the weaker reset floor; its beacon carry follows from the same bounded mixed 
 theorem slowHighCarry_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail)
+    (hAdm : Relayed r avail)
     (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ σ)
     {L : Lock} {n : Nat} (hL : SourceLock r σ L n) (hnz : r.2.cutTime n ≤ z)
     (hf : L.fast = false) :
@@ -58,7 +59,7 @@ theorem slowHighCarry_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r)
 theorem honestCarry_of_boundedHighSource (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail)
+    (hAdm : Relayed r avail)
     {L : Lock} {n s : Nat}
     (hL : HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n)
     (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (hLs : L.slot < s)
@@ -74,7 +75,7 @@ theorem honestCarry_of_boundedHighSource (hv : (epbsSystem ep V).Valid r)
 theorem honestCarry_of_slow_drained_resetHigh (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    (hAdm : Relayed r avail) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
     {L : Lock} {n : Nat} (hL : SourceLock r σ L n) (hnz : r.2.cutTime n ≤ z)
     (hf : L.fast = false) {s : Nat} (hLs : L.slot < s)
     (hjz : ∀ c j, EmittedAt r c j → c.slot = s → r.2.cutTime (j + 1) ≤ z) :

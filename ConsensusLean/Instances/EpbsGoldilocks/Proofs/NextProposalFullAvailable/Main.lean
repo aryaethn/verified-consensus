@@ -10,7 +10,7 @@ theorem nextProposalFullAvailable {V : Type} [Fintype V] [DecidableEq V] (ep : E
     NextProposalFullAvailable (V := V) ep := by
   intro r avail hv _ hAdm i B C hC hslot t v honest q hq hk _ hB hbind
   obtain ⟨τ, hτ⟩ := proposed_parent_sample hC (by omega) q hq hk hB hbind
-  exact proposal_sample_available hv hC hAdm honest hτ
+  exact proposal_sample_available hv hC hAdm.relayed honest hτ
 
 end Consensus.EpbsGoldilocks
 

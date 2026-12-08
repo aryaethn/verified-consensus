@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
@@ -138,7 +139,7 @@ theorem outage_reader_gate_anchor_of_locks {r : (epbsSystem ep V).Run} {T t : Ti
 a slot starting by `T` (directly, or through the finalized floor of the read). The origin is
 moved to `b₀`, where the kernel compares it. -/
 theorem outage_reader_source {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
-    {T b₀ b₁ : Time} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {T b₀ b₁ : Time} (clean : CleanRun r) (adm : Relayed r avail)
     (hout : OutagePolicy r T b₀ b₁) (hb : b₀ ≤ r.2.horizon) (pre : ACServiceBefore r b₀) {x : V}
     (hx : ReadyRead ep r x T) :
     PrefixKernel r b₀ ∧ (confirmedRead r x T = ⟨ep.genesisRoot, .pending⟩ ∨
@@ -282,7 +283,7 @@ cast is dispatched by slot (`outage_restored_cast_of_dispatch`): the first resto
 `OutageFirstRestoredCast`, a later one by `OutagePostWindowCarry`. -/
 theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
     (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
@@ -452,7 +453,7 @@ theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
     (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
@@ -504,7 +505,7 @@ theorem outage_reader_gate_cover_of_lines {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (post : PostStopService r b₁) (hy : ReadyRead ep r y t)
     (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (hdt : 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ t)
@@ -621,7 +622,7 @@ theorem outage_reader_gate_of_lines {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) (kernel : PrefixKernel r b₀)
     (origin : OriginBy r b₀ σ P) (below : RunExtends r (confirmedRead r x T) P)
     (hσT : 4 * r.1.ΔAC * σ ≤ T) (hx : ReadyRead ep r x T) (hy : ReadyRead ep r y t)

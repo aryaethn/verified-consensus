@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegularGate
@@ -393,7 +394,7 @@ private theorem slowLock_slot_pos (r : (epbsSystem ep V).Run) (y : V) (i : Nat) 
 
 /-- **A slow lock of an honest cut is below an earlier honest HEAD.** -/
 theorem restored_slow_lock_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (_adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (_adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) :
     ∀ (y : V) (i : Nat), HonestCut r y i →
       ∀ l ∈ (Reads.atCut r y i).node.ac.locks, l.fast = false →

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -1160,7 +1161,7 @@ open Classical in
 supporting honest HEAD supplies the envelope and availability even if its own
 target is strictly above the regular result. -/
 private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
-    (clean : CleanRun r) (adm : Admissible ep r avail) {b₀ : Time} (pre : ACServiceBefore r b₀)
+    (clean : CleanRun r) (adm : Relayed r avail) {b₀ : Time} (pre : ACServiceBefore r b₀)
     {y : V} {j s : Nat} {t w T : Time} {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
     (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t = true)
@@ -1216,7 +1217,7 @@ private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : Payload
     obtain ⟨P, k, hb, hav, hsource⟩ :=
       full_source_of_head_tally_run clean.1 clean.2 adm hq hqv hqh hiT hT (hsub hB) path
     obtain ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, htime, hu⟩ :=
-      full_ready_pre_tick_of_service clean.1 adm.2.2.1 pre hb hav hsource he haw hlog
+      full_ready_pre_tick_of_service clean.1 adm.1 pre hb hav hsource he haw hlog
         (consumes B hB P hb) honest hw restart stop call awake
     exact ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, htime, hu⟩
   refine ⟨fun l hl => ?_, hReady⟩
@@ -1230,7 +1231,7 @@ open Classical in
 /-- At the regular writer itself, either FG already covers the prefix or the
 resolved holder casts certify the actual result and every written lock's readiness. -/
 private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {b₀ : Time} (pre : ACServiceBefore r b₀)
     {y : V} {j s : Nat} {t w T : Time} {a : Node} {H O : Finset (Fin (Fintype.card V))}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
@@ -1289,7 +1290,7 @@ open Classical ProtocolBlocks in
 awake and not restarted since `w ≤ ts s` and honest through the call. The counted
 seats' look-back at `d` is independent of the caller's wake interval. -/
 theorem outage_prefix_gate_result_of_awake {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V} {d w : Time}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
@@ -1414,7 +1415,7 @@ open Classical ProtocolBlocks in
 The caller's wake interval and the counted seats' look-back may start at
 different times, as happens at the earliest saved-row gate. -/
 theorem outage_prefix_gate_result {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V} {d : Time}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
@@ -1466,7 +1467,7 @@ open Classical ProtocolBlocks in
 required row is the result of an earlier pre-stop call, retained through the
 writer and still on the line in its current frame. -/
 private theorem outage_writer_saved_rows {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P) (below : RunExtends r a P)
@@ -1708,7 +1709,7 @@ open Classical ProtocolBlocks in
 /-- The selected regular gate either already covers the source by finality or
 installs a slow lock. Result, saved rows and veto all refer to this call. -/
 private theorem outage_arm_selected_writer {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
@@ -2788,7 +2789,7 @@ open Classical ProtocolBlocks in
 /-- A caster awake from the arming window uses its actual earlier regular writer.
 Only the counted seats, not the caster, must satisfy readiness at the counting endpoint. -/
 theorem outage_holder_writer_of_window {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {a P : Node} {σ j : Nat}
     (kernel : PrefixKernel r b₀) (source : OriginBy r b₀ σ P)
@@ -3036,7 +3037,8 @@ theorem persists_of_outageReadPoint (service : RegimeService ep V)
   subst g
   change (epbsSystem ep V).Valid r ∧ (∃ avail, Admissible ep r avail) at hv
   change OutagePolicy r T b₀ b₁ at hout
-  obtain ⟨hv, avail, havail⟩ := hv
+  obtain ⟨hv, avail, havail₀⟩ := hv
+  have havail := havail₀.relayed
   by_cases hx : (epbsSystem ep V).Excuse r
   · exact Or.inr hx
   refine Or.inl ?_

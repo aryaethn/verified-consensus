@@ -246,9 +246,9 @@ theorem sleepySafe_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
   have ho : out = .confirmed := by
     rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
   subst out
-  have run : SleepyRun r := ⟨⟨hv.1, hc⟩, hv.2, hs⟩
+  have run : SleepyRun r := ⟨⟨hv.1, hc⟩, Admissible.exists_relayed hv.2, hs⟩
   have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc hv.2 hs
+  have sync := service.sleepy r hv.1 hc (Admissible.exists_relayed hv.2) hs
   constructor
   · intro v w j k hj hk hv' hw'
     exact (sleepy_read_agreement sleepy run.1 frames (sleepy.EventSafety r run sync frames)

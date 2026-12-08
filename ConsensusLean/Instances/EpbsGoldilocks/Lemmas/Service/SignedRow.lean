@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NoEarlyCopyRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReceiptFG
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
@@ -126,7 +127,7 @@ theorem netService_signedRow_of_valid {r : (epbsSystem ep V).Run}
 /-- **NetService from Healthy**, through the horizon. -/
 theorem netService_of_valid {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {g : Time}
+    (hadm : Relayed r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r) :
     NetService r g r.2.horizon :=
   ⟨r.1.ΔFG_pos, netService_message_of_valid hv hh le_rfl,
@@ -134,7 +135,7 @@ theorem netService_of_valid {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).
 
 /-- **The `healthy` field of `RegimeService`.** -/
 theorem regimeService_healthy : ∀ (r : (epbsSystem ep V).Run) g, (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     NetService r g r.2.horizon :=
   fun _ _ hv hnc ⟨_, hadm⟩ hh => netService_of_valid hv hnc hadm hh

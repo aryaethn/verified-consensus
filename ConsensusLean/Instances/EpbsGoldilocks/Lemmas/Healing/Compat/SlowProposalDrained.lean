@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
@@ -29,7 +30,7 @@ between `Q.slot − k` and `Q.slot − 2`, has its target below `⟨Q, PENDING�
 theorem slowLock_runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot) (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z) :
     ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
       r.2.cutTime n < slotStart r Q.slot →

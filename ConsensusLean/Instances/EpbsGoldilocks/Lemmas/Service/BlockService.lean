@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRowRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -207,7 +208,7 @@ variable {r : (epbsSystem ep V).Run}
 after the deadline.** Strong induction on the slot of an ancestor `C` of `B` in the acceptor's
 tree; `m ≤ j` is an event at or after `D = max τ g + Δ`. -/
 theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) (hop : OwnPartsNow r)
     (hsn : SeenNotFuture r) (hcs : ReleaseCarriedSeen r) {z : Time} (hz : z ≤ r.2.horizon)
@@ -382,7 +383,7 @@ at an event before `m`, hence before `D`. An own block is accepted at its call
 (`ownBlockAt_accepted`). -/
 theorem netService_block (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {g : Time}
+    (hadm : Relayed r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hne : NoEarlyCopy r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →

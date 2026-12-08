@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
@@ -35,7 +36,7 @@ out: at every cut up to the read cut `k`, the reader's finalized PENDING node is
 the source read `a`, given the live-fast compatibility of `a` through `k`. -/
 theorem outage_reader_floors (r : (epbsSystem ep V).Run) {avail : PayloadId → Time → Prop}
     {T b₀ b₁ : Time} {x y : V} {t : Time}
-    (clean : CleanRun r) (_adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (_adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (_pre : ACServiceBefore r b₀) (_post : PostStopService r b₁) (hx : ReadyRead ep r x T)
     (_ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
     let k := ((epbsSystem ep V).trace r).endCut t

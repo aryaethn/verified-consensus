@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
@@ -19,7 +20,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 theorem beaconAtSix_of_hold (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} (hv : (epbsSystem ep V).Valid r)
-    (hexc : ¬ (epbsSystem ep V).Excuse r) (hadm : Admissible ep r avail)
+    (hexc : ¬ (epbsSystem ep V).Excuse r) (hadm : Relayed r avail)
     {i : Nat} {b : Beacon (Fintype.card V)} (hb : Proposed ep r i b)
     (hready : ReadyRead ep r (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot))
     (hsl : (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r)

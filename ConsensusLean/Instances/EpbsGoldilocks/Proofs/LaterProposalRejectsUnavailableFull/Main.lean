@@ -12,7 +12,7 @@ theorem laterProposalRejectsUnavailableFull
     LaterProposalRejectsUnavailableFull (V := V) ep := by
   intro r avail hv _ hAdm i B C hC hslot v t q hq hk Φ full honest hB hext
   obtain ⟨τ, hτ⟩ := proposed_full_ancestor_sample hC (by omega) q hq hk hB hext
-  exact proposal_sample_available hv hC hAdm honest hτ
+  exact proposal_sample_available hv hC hAdm.relayed honest hτ
 
 end Consensus.EpbsGoldilocks
 

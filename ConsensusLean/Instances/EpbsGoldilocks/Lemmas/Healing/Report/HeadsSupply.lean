@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.EarlySeed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.GapCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
@@ -130,7 +131,7 @@ theorem olderReady_of_warm {g z : Time} {s₀ N : Nat}
       linarith only [hg, h1, hΔ]
     linarith only [this, hlo]
   obtain ⟨avail, hadm⟩ := hh.2.1
-  refine olderFull_proposalReady hv hnc hadm.2.2.1 hadm.2.2.2 hh.2.2 hzH hnet hCH hgk ha hjz
+  refine olderFull_proposalReady hv hnc hadm.1 hadm.2 hh.2.2 hzH hnet hCH hgk ha hjz
     (by omega) hq hA hRH hQ.1 hQs (hs.trans hQs) hyP hzP hgP hrs hAwake hC hG
 
 /-- **The window path's older-split readiness** (the `hrest` input of

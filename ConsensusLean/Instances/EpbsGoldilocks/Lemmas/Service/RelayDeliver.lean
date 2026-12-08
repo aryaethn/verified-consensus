@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -70,7 +71,7 @@ binding envelope, sent or admitted by the acceptance; the reader stores it by `a
 `ServiceR`'s reader clause at `t = w = a` (the reader awake on `[a, a + Δ]`) gives a cut before
 `a + Δ` with the envelope and a sample of `C`'s payload. -/
 theorem reader_sample_before_from (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {y : V} {a : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {y : V} {a : Time}
     (henv : ∀ x' i' P, r.2.point.HonestAt x' (evtTime r i') →
       SendOrAdmitAt r x' i' (.envelope P) → evtTime r i' ≤ a →
       ∃ k', MsgCallAt r y k' (.envelope P) ∧ evtTime r k' ≤ a + r.1.ΔAC - 1)
@@ -99,10 +100,10 @@ theorem reader_sample_before_from (hv : (epbsSystem ep V).Valid r)
   have hsamp : (payloadId C, ts) ∈ Reads.samples (Reads.atCut r x (i + 1)).node.ac := by
     rw [payloadId_of_binds hb, envelopePayload_eq]
     exact hts
-  have hav := hadm.2.2.2 x (i + 1) hil hx _ _ hsamp
+  have hav := hadm.2 x (i + 1) hil hx _ _ hsamp
   have hts_le : ts ≤ evtTime r i := sample_time_le_cut r.2 hv x hil hsamp
   have hah : a ≤ r.2.horizon := by linarith [r.1.ΔAC_pos]
-  have hava : avail (payloadId C) a := hadm.2.2.1.2.1 _ _ _ hav (hts_le.trans hia) hah
+  have hava : avail (payloadId C) a := hadm.1.1 _ _ _ hav (hts_le.trans hia) hah
   -- the first receipt of `P` in the final-cut envelope list
   let S : Finset Time :=
     (((Reads.atCut r y r.2.events.length).node.ac.envelopes.filter (·.1 = P)).map Prod.snd).toFinset
@@ -127,7 +128,7 @@ theorem reader_sample_before_from (hv : (epbsSystem ep V).Valid r)
   have hpt : max a a = a := max_self a
   have ha0 : 0 ≤ a := hτ0.trans hia
   obtain ⟨i'', hi'', -, hlt, henv', receipt, hrec, hs'⟩ :=
-    sample_before_of_service hadm.2.2.1 hb hava ha0 hheld hfirst
+    sample_before_of_service hadm.1 hb hava ha0 hheld hfirst
       (by rw [hpt]; linarith) (by rw [hpt]; exact hH) (by rw [hpt]; exact hhon)
       (by rw [hpt]; exact hawake)
   rw [hpt] at hlt
@@ -139,7 +140,7 @@ ancestor `C` of `B` in the acceptor's tree, as `served_ancestor`; a restart betw
 `m` would be a wake before `a + Δ`, after the receipt. -/
 theorem served_ancestor_from (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail)
     (hnw : NewWrapperReleased r) (hop : OwnPartsNow r) (hsn : SeenNotFuture r)
     {y : V} {a : Time}
     (hheld : ∀ x' (O : (Model.protoOf (epbsFamily ep) r.1).Object) τ', r.2.releases x' O τ' →
@@ -384,7 +385,7 @@ finalized block is in the tree at an event `m ≤ k` after every event before `D
 been awake since `max eff w` (`awake_since_of_sends`), so the delivery facts of
 `served_ancestor_from` hold at the start `D − Δ`. -/
 theorem tree_by_deadline (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g cut : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g cut : Time}
     {dl dlF : Time → Time} (hdel : r.2.log.Delivers r.2.point dl dlF cut)
     (hdl : ∀ a, g ≤ a → dl a = a + r.1.ΔAC - 1) (henv : EnvelopeCalls r g cut)
     {x : V} {i : Nat} {B : Beacon (Fintype.card V)} (hx : r.2.point.HonestAt x (evtTime r i))
@@ -455,7 +456,7 @@ it at or after its own deadline, `tree_by_deadline` at `k₀` would put `B` in t
 `k₀`. -/
 theorem acceptedBy_of_delivers (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g cut : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g cut : Time}
     {dl dlF : Time → Time} (hdel : r.2.log.Delivers r.2.point dl dlF cut)
     (hdl : ∀ a, g ≤ a → dl a = a + r.1.ΔAC - 1) (henv : EnvelopeCalls r g cut)
     {x : V} {i : Nat} {B : Beacon (Fintype.card V)} (hx : r.2.point.HonestAt x (evtTime r i))
@@ -513,7 +514,7 @@ theorem acceptedBy_of_delivers (hv : (epbsSystem ep V).Valid r)
 /-- **The relay row of `ACServiceBefore` from synchrony up to `b`** (`g = 0`, `eff = τ`). -/
 theorem acRelay_of_syncUntil (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {b : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {b : Time}
     (hsync : r.2.log.SyncUntil r.2.point b) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → AcceptAt r x i B →
     0 ≤ evtTime r i → ∀ y j q, r.2.point.HonestAt y (evtTime r j) →

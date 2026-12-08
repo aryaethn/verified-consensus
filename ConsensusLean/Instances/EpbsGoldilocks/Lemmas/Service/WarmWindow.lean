@@ -344,7 +344,7 @@ theorem olderFastStatusCarryEff_of_window_warm_nodeFloor {g : Time} {s₀ N M : 
       obtain ⟨hVT, hTop⟩ := olderWindowLockLine_iff.mp hLine v n hn hvn hts l hl hf hk h2 b hbS
         hbr hFb
       rw [hle] at hTop
-      exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hh.2.2 hQ.1 hpos hyi hcall
+      exact proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hh.2.2 hQ.1 hpos hyi hcall
         hzi hgw ha₁ (by omega) hla₁ hVT hbr.symm hTop
     obtain ⟨hx, -, hDomL⟩ := proposerLockInputs_iff.mp
       (proposerLockInputs_of_carry_at hv hnc hnet hQ.1 hQs hyi hcall hzi hrs hgs hFs hcast hFB

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -220,7 +221,7 @@ theorem opening_heads_next (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ b j, EmittedAt r b j → b.slot = B.slot + 1 → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   intro b j hb hbs hjz
@@ -335,7 +336,7 @@ theorem opening_heads_second (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ b j, EmittedAt r b j → b.slot = B.slot + 2 → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   intro b j hb hbs hjz
@@ -400,7 +401,7 @@ theorem openingFloorBelow {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     OpeningFloorBelow r B z := by
   refine openingFloorBelow_iff.mpr fun y j hj ht hjz ready => ?_
   have hv := hclean.1
@@ -569,7 +570,7 @@ theorem opening_seed_confirmation (hclean : CleanRun r) {g aR z : Time} {i : Nat
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     (floor : OpeningFloorBelow r B z) {y : V}
     (ready : ReadyRead ep r y (slotStart r (B.slot + 1) + 6 * r.1.ΔAC))
     (hTz : slotStart r (B.slot + 1) + 6 * r.1.ΔAC ≤ z) :
@@ -683,7 +684,7 @@ theorem opening_carried (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ b j, EmittedAt r b j → B.slot < b.slot → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   intro b j hb hlt hjz
@@ -743,7 +744,7 @@ theorem opening_confirmations_comparable (hclean : CleanRun r) {g aR z : Time} {
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ v e p x m, ConfirmedEventAt r v e p x m → slotStart r B.slot + 6 * r.1.ΔAC < evtTime r e →
       evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
       CompatibleNodes r ⟨B.root, .pending⟩ x := by
@@ -829,7 +830,7 @@ theorem healed_opening_read (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     (batch : ∀ y, ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC) →
       ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut
         (slotStart r B.slot + 6 * r.1.ΔAC)) ⟨B.root, .pending⟩)

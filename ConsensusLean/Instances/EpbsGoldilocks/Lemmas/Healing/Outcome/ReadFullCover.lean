@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -222,7 +223,7 @@ batch (`read_cover_later_batch`), and `outputHead_full_of_cover` elects FULL at 
 theorem read_full_of_pending_anchor (clean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (drained : DrainedAt ep r g aR B.slot z)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail)
     {y : V} {e p j k : Nat} (hjk : j ≤ k) (hej : e < j)
     (hd : slotStart r B.slot + 6 * r.1.ΔAC < r.2.cutTime j) (hkz : r.2.cutTime k ≤ z)
     (hj : ReadyCut r y j) (hk : ReadyCut r y k) (hes : slotStart r B.slot ≤ evtTime r e)

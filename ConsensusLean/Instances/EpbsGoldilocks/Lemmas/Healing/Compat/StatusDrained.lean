@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
@@ -129,7 +130,7 @@ theorem boundedSource_sameSlot (hv : (epbsSystem ep V).Valid r)
 theorem statusCarryStep_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) :
+    (hAdm : Relayed r avail) :
     let Q := fun L n =>
       HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
         n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
@@ -211,7 +212,7 @@ theorem statusCarryStep_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [N
 theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) :
+    (hAdm : Relayed r avail) :
     let Q := fun L n =>
       HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
         n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
@@ -222,7 +223,7 @@ theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Non
 theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hAdm : Relayed r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q)
     (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (hσ : ∀ L n, Q L n → σ ≤ L.slot)
@@ -256,7 +257,7 @@ inputs as `statusCarried_of_drained_admissible`: the voter's cast step
 theorem statusCarryStep_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hAdm : Relayed r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q)
     (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (hσ : ∀ L n, Q L n → σ ≤ L.slot)
@@ -292,7 +293,7 @@ a later slot and above `L`'s beacon, `c`'s target extends `L`'s target. -/
 theorem statusCarry_all_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hAdm : Relayed r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q)
     (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (hσ : ∀ L n, Q L n → σ ≤ L.slot)

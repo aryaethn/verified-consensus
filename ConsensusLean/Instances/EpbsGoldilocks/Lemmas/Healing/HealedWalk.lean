@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow
@@ -104,7 +105,7 @@ theorem locks_comparable_opening (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} {j : Nat} (hjc : HonestCut r y j) (hjz : r.2.cutTime j ≤ z)
     {l : Lock} (hl : l ∈ (Reads.atCut r y j).node.ac.locks) (hexp : B.slot + 1 ≤ l.expiry) :
     CompatibleNodes r ⟨B.root, .pending⟩ l.target := by
@@ -193,7 +194,7 @@ theorem opening_anchor_comparable (hclean : CleanRun r) {g aR z : Time} {i : Nat
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} {j : Nat} (hjc : HonestCut r y j) (hjz : r.2.cutTime j ≤ z)
     (hσ : B.slot + 1 ≤ (Family.params (Reads.atCut r y j)).slot (Reads.atCut r y j).time)
     (hBΦ : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y j).node).tree, X.root = B.root) :

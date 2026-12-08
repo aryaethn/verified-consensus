@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -400,7 +401,7 @@ read (`writer_tickPre_fast`) with the tick state's node chain and lock-slot boun
 theorem tickPreLock_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j' s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j' + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -519,7 +520,7 @@ theorem tickPreLock_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
       (g_le_floor g (4 * r.1.ΔAC) (by positivity))
     obtain ⟨-, c, jc, -, hc, hcs, hext, -, -⟩ :=
       refinedCountedBefore_of_run_horizon hv hF3 l (j + 1) (highLock_iff.mp hlH).1
-    exact proposerDomain_of_statusLine hv hnc hAdm.2.2.1 hAdm.2.2.2 hD hC hpos hy hz hgw hc
+    exact proposerDomain_of_statusLine hv hnc hAdm.1 hAdm.2 hD hC hpos hy hz hgw hc
       (by omega) hext hR'r hL hR' hFR' hh
   -- the lock's writing read, at or before the tick, optimistic as it is before `ts(C.slot)`
   obtain ⟨j₁, hj₁j, q, hq, hqs, hp, -, ⟨x', hc, hx'⟩, -⟩ :=
@@ -551,7 +552,7 @@ theorem tickPreLock_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 theorem tickPre_prevSlot_roots_early (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j' s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j' + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z) :

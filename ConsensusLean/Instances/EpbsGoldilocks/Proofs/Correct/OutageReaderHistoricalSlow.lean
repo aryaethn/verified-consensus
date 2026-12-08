@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -41,7 +42,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 open Classical in
 /-- **A historical slow lock target of an outage holder is comparable with the source read.** -/
 theorem outage_historical_slow_target_compatible {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ : Nat} {a P : Node} {y : V}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P) (below : RunExtends r a P) :
@@ -196,7 +197,7 @@ pre-stop row `m` was joined, so it has not restarted since `ts m` and has been a
 (`awake_since_of_restarts`), which is all the pre-stop gate result needs
 (`outage_prefix_gate_result_of_awake`). -/
 theorem outage_historical_slow_target_compatible_of_honest {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ : Nat} {a P : Node} {y : V}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P) (below : RunExtends r a P) :

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -341,7 +342,7 @@ theorem restored_cast_prev_envelope_stamp (hv : (epbsSystem ep V).Valid r) {b₁
 
 open Classical in
 theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {b₁ : Time} (post : PostStopService r b₁)
+    (adm : Relayed r avail) {b₁ : Time} (post : PostStopService r b₁)
     {v a : HeadVote (Fintype.card V)} {i j : Nat} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
     (honest : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
@@ -509,7 +510,7 @@ open Classical in
 /-- The restored predecessor supplies domain and FULL readiness in the emitting walk,
 not just in the indexed call's pre-state. The walk must be tied to the same entry. -/
 theorem restored_cast_walk_domain_ready (clean : CleanRun r) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    (adm : Relayed r avail) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
     (post : PostStopService r b₁) {v u : HeadVote (Fintype.card V)} {i p j : Nat}
     {q : Tally (Fintype.card V)} {P : Node}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
@@ -612,7 +613,7 @@ open Classical in
 /-- An indexed writer before the same event's emitting HEAD is compatible using only
 strictly earlier cast and lock lines. The current HEAD is not an induction input. -/
 theorem restored_cast_pre_tally_lock_compatible (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     (hn : 0 < (Model.pubOf r.1).n) (kernel : PrefixKernel r b₀) {σ : Nat} {P : Node}
@@ -712,7 +713,7 @@ theorem restored_slot_holder_carry (hv : (epbsSystem ep V).Valid r) {T b₀ b₁
 open Classical in
 theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId → Time → Prop}
     {T b₀ b₁ : Time}
-    (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
+    (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
     (hn : 0 < (Model.pubOf r.1).n) {i : Nat} {v : HeadVote (Fintype.card V)}
     (he : EmittedAt r v i) {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
@@ -777,7 +778,7 @@ open Classical in
 /-- The restored cast line and the three strict-cut lines are proved together at the
 origin, and then restricted to the source read below that origin. -/
 theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T b₀ b₁ x}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) (hx : ReadyRead ep r x T)
     (kernel : PrefixKernel r b₀) {σ : Nat} {P : Node}
     (origin : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)

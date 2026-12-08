@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -44,7 +45,7 @@ private theorem anchor_writer_supporter (hv : (epbsSystem ep V).Valid r)
 is at most the confirmation's, or below an earlier counted ballot of a later slot. -/
 private theorem anchor_lock_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {a : HeadVote (Fintype.card V)} {j m : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hu : u ≤ m + 1) (hma : m < a.slot)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
@@ -131,7 +132,7 @@ private theorem anchor_lock_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 
 private theorem healed_anchor_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     {L : Lock} {n : Nat} (hL : ConfLock r b z (fun _ _ => True) L n)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
@@ -177,7 +178,7 @@ private theorem healed_anchor_comparable (hv : (epbsSystem ep V).Valid r) [Nonem
 is in the cast frame. Only earlier ballots enter the induction hypothesis. -/
 theorem confAnchorPending_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     {L : Lock} {n : Nat} (hL : ConfLock r b z (fun _ _ => True) L n)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
@@ -206,7 +207,7 @@ theorem confAnchorPending_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 provides the line of the earlier supporting ballot, and `StatusPrior` supplies its status. -/
 theorem statusAnchorGood_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     (hBA : ∀ L n, ConfLock r b z (fun _ _ => True) L n → ∀ c i, EmittedAt r c i →
       r.2.cutTime (i + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c) :

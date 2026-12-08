@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
@@ -134,7 +135,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 
 /-- **A FULL frame node below the protected node has a ready payload in the walk's input.** -/
 theorem restored_cast_walk_full_ready (clean : CleanRun r) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {b₁ : Time} (post : PostStopService r b₁)
+    (adm : Relayed r avail) {b₁ : Time} (post : PostStopService r b₁)
     {v u : HeadVote (Fintype.card V)} {i p j : Nat} {q : Tally (Fintype.card V)} {P : Node}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
     (cast : HonestHeadAt r (r.2.key v.signer) i p v)
@@ -444,7 +445,7 @@ that block is not viable, a viable block above it (with `P`'s binding when `P` i
 whose line is stamped before the freeze or below a current-slot block (`timing`); and a FULL
 target's stamp. -/
 theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {b₁ : Time}
     (post : PostStopService r b₁)
     {v u : HeadVote (Fintype.card V)} {i p j : Nat} {q : Tally (Fintype.card V)} {P : Node}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)

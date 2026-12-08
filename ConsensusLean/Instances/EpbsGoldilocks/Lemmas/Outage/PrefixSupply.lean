@@ -632,7 +632,7 @@ theorem outagePrefixSupply : OutagePrefixSupply ep V := by
     obtain ⟨A, hA, hem, hLocks, hKeep, hEnv, hObs⟩ := hInput
     obtain ⟨_, i, _, c, hc, _, hcs, hxc⟩ := outage_origin_supporter hv hout svc hx
     have he := emittedAt_of_honestHeadAt hv hc
-    have hRec := origin_full_receipts clean adm.2.2.1 adm.2.2.2 svc he (hcs ▸ hs) hxc
+    have hRec := origin_full_receipts clean adm.1 adm.2 svc he (hcs ▸ hs) hxc
       hq ha hy ht hF hKeep hEnv hObs
     obtain ⟨st, hr, _, hfr, _, _, _, _, _⟩ := Family.castStore_in_cut hq ha
     have hRoot := hfr ▸ AC.erase_injOn hr

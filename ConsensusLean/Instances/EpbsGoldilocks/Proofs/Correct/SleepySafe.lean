@@ -18,7 +18,8 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 /-- **Sleepy safety** (`sleepySafe`), from the inputs of the other lanes. -/
 theorem sleepySafe_of (h : SleepyRowInputs ep V) : SleepySafe ep V := by
   intro cap g hcap hg r hvalid hsl
-  obtain ⟨hv, avail, hadm⟩ := hvalid
+  obtain ⟨hv, avail, hadm₀⟩ := hvalid
+  have hadm := hadm₀.relayed
   by_cases hexc : (epbsSystem ep V).Excuse r
   · exact Or.inr hexc
   refine Or.inl ?_

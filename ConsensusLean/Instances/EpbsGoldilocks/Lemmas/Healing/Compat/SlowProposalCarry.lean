@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters
@@ -104,7 +105,7 @@ both first-successor covers. The induction still needs a source family closed at
 high attestations, and the caster's domain and finalized-line facts. -/
 theorem highSource_statusCarry_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) [Nonempty V] {g aR z : Time} {u σ : Nat}
-    (hd : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hd : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → HighSourceLock r σ (resetHeight r g) l n)
     (hCut : StatusCutSource r Q) (hAtt : AttSourcedByLock r Q (resetHeight r g))
     (hH : 1 ≤ resetHeight r g)
@@ -224,7 +225,7 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     (hd : DrainedAt ep r g aR C.slot z) (hl : SourceLock r σ l m)
     (hm : r.2.cutTime m ≤ z) (hf : l.fast = false)
     (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ) (hgap : l.slot + 2 ≤ C.slot)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hz : evtTime r i ≤ z)
     (hmC : r.2.cutTime m < slotStart r C.slot)
     (hseed : SeedCarry r (resetHeight r g) σ C) :
@@ -421,7 +422,7 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
   have hDr : D.root = l.target.root := (congrArg Goldilocks.Block.root hDB).trans hBr
   have hPathRun := hAboveRun b jb he hbslot.ge hbt.le
   have hCall := Family.tick_isCall hv hC.1
-  have hDom := proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hd.2.2.2.1.1 hd.2.2.1
+  have hDom := proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hd.2.2.2.1.1 hd.2.2.1
     hC hpos hy hCall hz hg' he hbslot hPathRun hViable hBr.symm hTop
   obtain ⟨F, -, hPath⟩ := runExtends_iff.mp hPathRun
   have hFD : Goldilocks.Anc (HonestBlocks r)

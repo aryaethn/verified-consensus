@@ -149,7 +149,7 @@ theorem warmLine_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop}
   obtain ⟨m, hm, hmH⟩ := hnonempty
   obtain ⟨a, j, ha, -, has⟩ := hcast m hm hmH
   obtain ⟨avail, hadm⟩ := hh.2.1
-  have hDom := proposerDomain_of_viable hv hnc hadm.2.2.1 hadm.2.2.2 hnet hh.2.2
+  have hDom := proposerDomain_of_viable hv hnc hadm.1 hadm.2 hnet hh.2.2
     hQ.1 hpos hnow hcall hiz hgs ha (show a.slot = Q.slot - 1 from has)
     (hBallots a j ha (by omega) (by omega)) hLV rfl (fun h => (h rfl).elim)
   have hP := proposerStatusCover_of_casts hv hnc hnet hQ.1 hs hnow hcall hiz

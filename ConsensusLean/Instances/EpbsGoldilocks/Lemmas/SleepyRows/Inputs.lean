@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCast
@@ -23,7 +24,7 @@ variable (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V]
 structure SleepyRowInputs : Prop where
   frames : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → AnchoredFrames r
   service : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
     ACServiceBefore r r.2.horizon
   EventSafety : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →

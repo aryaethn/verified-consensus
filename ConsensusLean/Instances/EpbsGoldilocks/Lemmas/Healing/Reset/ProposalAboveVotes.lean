@@ -226,7 +226,7 @@ theorem proposal_above_of_prevSlot_votes {g b : Time} {s₀ N M : Nat} {top : Pr
     hΦ.symm ▸ hRV
   have hRm : eraseBlock R ∈ Φ.tree := hΦ.symm ▸ ⟨R, ⟨hR, hFR⟩, rfl⟩
   obtain ⟨avail, hAdm⟩ := hh.2.1
-  have hDom := proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hh.2.2
+  have hDom := proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hh.2.2
     hC.1 hpos hv' hcall (hhi.trans hNb) (show g ≤ slotStart r (C.slot - 1) by
       rwa [show C.slot - 1 = s by omega]) ha (show a.slot = C.slot - 1 by omega) hxa
     hRV'.1 hDr.symm hRV'.2
@@ -492,7 +492,7 @@ theorem proposal_above_of_prevSlot_votes_warm {g : Time} {s₀ N M : Nat} {top :
     omega
   obtain ⟨a, j, ha, -, has⟩ := hcast k hk hkh
   obtain ⟨avail, hAdm⟩ := hh.2.1
-  have hDom := proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hh.2.2
+  have hDom := proposerDomain_of_viable hv hnc hAdm.1 hAdm.2 hnet hh.2.2
     hC.1 hpos hy hcall hhi hgs ha has (habove a j ha has.ge (htimely ha has)) hD hDr.symm hTop
   exact runExtends_of_proposerStatusCover hv hnc hC.1 hpos hCH hcut
     (proposerStatusCover_of_casts hv hnc hnet hC.1 hs hy hcall hhi

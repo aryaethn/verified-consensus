@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
@@ -51,7 +52,7 @@ private theorem low_lock_anc_proposal [Nonempty V] (hv : (epbsSystem ep V).Valid
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u i j s k : Nat}
     {B L : Beacon (Fintype.card V)} {l : Lock} {x : V}
     (hd : DrainedAt ep r g aR u z) (hDB : DrainedAt ep r g aR B.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hB : Proposed ep r i B) (hs : B.slot = s + 1) (hi : i = k + 1)
     (hBH : B ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key B.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)

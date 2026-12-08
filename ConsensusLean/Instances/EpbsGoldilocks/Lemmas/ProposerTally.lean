@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
@@ -1783,7 +1784,7 @@ theorem released_proposer_item_unique {r : (epbsSystem ep V).Run} (hnd : r.2.eve
 the availability service recognizes the recorded receipt. -/
 theorem proposal_sample_available {r : (epbsSystem ep V).Run} {i : Nat}
     {C : Beacon (Fintype.card V)} {b : PayloadId} {τ : Time} {avail : PayloadId → Time → Prop}
-    (hv : (epbsSystem ep V).Valid r) (hC : Proposed ep r i C) (hAdm : Admissible ep r avail)
+    (hv : (epbsSystem ep V).Valid r) (hC : Proposed ep r i C) (hAdm : Relayed r avail)
     (honest : r.2.point.HonestAt (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot))
     (hs : (b, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations) :
     avail b (4 * r.1.ΔAC * C.slot) := by
@@ -1796,15 +1797,15 @@ theorem proposal_sample_available {r : (epbsSystem ep V).Run} {i : Nat}
     cases he
   have hcut : r.2.cutTime (i + 1) = t := by simp only [Run.cutTime, he, Event.time]
   have ht := (run_samples_bounded r.2 hv (i + 1) hi v).2 _ hs
-  have hτ := hAdm.2.2.2 v (i + 1) hi (hcut.symm ▸ honest) b τ hs
-  exact hAdm.2.2.1.2.1 b τ t hτ (ht.trans_eq hcut)
+  have hτ := hAdm.2 v (i + 1) hi (hcut.symm ▸ honest) b τ hs
+  exact hAdm.1.1 b τ t hτ (ht.trans_eq hcut)
     (hv.in_horizon _ (List.mem_of_getElem? he)).2
 
 /-- An honest read recognizes a sample at its last event cut; service keeps it available
 through the read time, even if the run has no event at that time. -/
 theorem read_sample_available {r : (epbsSystem ep V).Run} {v : V} {t τ : Time}
     {b : PayloadId} {avail : PayloadId → Time → Prop}
-    (hv : (epbsSystem ep V).Valid r) (hAdm : Admissible ep r avail) (hr : HonestRead r v t)
+    (hv : (epbsSystem ep V).Valid r) (hAdm : Relayed r avail) (hr : HonestRead r v t)
     (hs : (b, τ) ∈ (localAt ep r v t).node.ac.observations) : avail b t := by
   let i := ((epbsSystem ep V).trace r).endCut t
   have hi : i ≤ r.2.events.length := Nat.findGreatest_le _
@@ -1813,7 +1814,7 @@ theorem read_sample_available {r : (epbsSystem ep V).Run} {v : V} {t τ : Time}
   have hHonest : r.2.point.HonestAt v (r.2.cutTime i) :=
     fun hf => hr.2.2.1 (r.2.faultyAt_mono htime hf)
   have hτ := (run_samples_bounded r.2 hv i hi v).2 _ hs
-  exact hAdm.2.2.1.2.1 b τ t (hAdm.2.2.2 v i hi hHonest b τ hs) (hτ.trans htime) hr.2.1
+  exact hAdm.1.1 b τ t (hAdm.2 v i hi hHonest b τ hs) (hτ.trans htime) hr.2.1
 
 variable {r : (epbsSystem ep V).Run} {i : Nat} {B C : Beacon (Fintype.card V)}
 

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
@@ -394,7 +395,7 @@ theorem proposalRead_childReady {i s : Nat} {Cp : Beacon (Fintype.card V)}
 viable-head case needs separate readiness; fresh rivals and reflected FULL children use
 receipts from this cast and the proposal's own read, respectively. -/
 theorem deadline_splits_of_castState (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g z : Time} (hnet : NetService r g z) {i j k : Nat} {y : V}
     {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
     (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
@@ -481,7 +482,7 @@ private theorem deadline_split_floor {n k : Nat} {p q : Tally n}
 /-- Supply the fresh FULL and EMPTY assembler callbacks without an extra floor hypothesis.
 The recorded proposer path puts each queried split above the effective replay floor. -/
 theorem deadline_split_callbacks (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g z : Time} (hnet : NetService r g z) {i j k : Nat} {y : V}
     {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
     (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
@@ -565,7 +566,7 @@ theorem deadline_split_callbacks (hv : (epbsSystem ep V).Valid r)
 /-- Supply the replay's FULL-rival premise from fresh cast receipts or the proposer's
 readiness for a held FULL child. Only an older viable head needs separate transport. -/
 theorem deadline_splitF_of_relay (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g z : Time} (hnet : NetService r g z) {i j k : Nat} {y : V}
     {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
     (hz : evtTime r i ≤ z) (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
@@ -729,7 +730,7 @@ theorem deadline_walk_of_proposer_replay_of_relay {g z : Time} (hr : HealthyRun 
     (fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)) hUnique
   obtain ⟨avail, hadm⟩ := hr.2.1
   refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, fun hV hL hS hC hE hOlder => ?_⟩
-  have hSplitF := deadline_splitF_of_relay hv hadm.2.2.1 hadm.2.2.2 hnet hQ hQs
+  have hSplitF := deadline_splitF_of_relay hv hadm.1 hadm.2 hnet hQ hQs
     (hit.symm ▸ hTime.trans hz) ((le_max_left g 0).trans (hg.trans hgF))
     (fun l _ hl => (hRestart _ l hl).trans hgF) hAwake hp hpk hq hh hs ht hy hMem hV hFrameP hFrameQ
     hTree hViable hA hAE hAO hPd hQd hOlder

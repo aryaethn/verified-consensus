@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -179,7 +180,7 @@ private theorem runExtends_floor_of_comparable (hv : (epbsSystem ep V).Valid r)
 
 private theorem runExtends_floor_of_resetSource (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {L l : Lock} {n k j : Nat}
     (hL : ConfLock r b z (fun _ _ => True) L n) (hst : L.target.status ≠ .pending)
     (hprior : StatusPrior r (ConfLock r b z fun _ _ => True) z j)
@@ -231,7 +232,7 @@ extends it at the finalized floor. Low justifications use the reset seed; high o
 the lock behind the cast store's justification. -/
 theorem statusFinalCase_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     StatusFinalCase r (ConfLock r b z fun _ _ => True) z := by
   refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz _ hab hprior q hq hqe => ?_
@@ -249,7 +250,7 @@ theorem statusFinalCase_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 /-- The cast floor is comparable with the confirmation beacon regardless of its height. -/
 theorem fgAtCast_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     FGAtCast r z (ConfLock r b z fun _ _ => True) := by
   refine fgAtCast_iff.mpr fun L n hL P hP hPr a j ha hjz _ _ hprior q hq hqa hqh => ?_

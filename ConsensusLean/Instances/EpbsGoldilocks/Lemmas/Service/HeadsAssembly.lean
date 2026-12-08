@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
@@ -63,7 +64,7 @@ majority at the cast). No named inputs remain. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot) (hz2 : slotStart r Q.slot + 2 * r.1.ΔAC ≤ z) :
     HeadsTargetProposal r Q := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -206,7 +207,7 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
             evtTime r l ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC := fun l hl hR => by
           have := restarts_le_of_healthy hv hh.2.2 (s := k) hgk (r.2.key Q.proposer) i l hl hR
           linarith
-        obtain ⟨iFresh, iEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk
+        obtain ⟨iFresh, iEmpty⟩ := deadline_split_callbacks hv hAdm.1 hAdm.2 hnet hQ hk
           (by change g ≤ slotStart r k + 3 * r.1.ΔAC at *; linarith) hrs
           (deadline_proposer_awake hh hQ hk hgk) hp hpk hq hh' hs ht hy hz hMem hBV hCS hPd hQd
           hSub hRoot hViable hScore

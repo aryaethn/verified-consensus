@@ -43,7 +43,7 @@ theorem laterProposal_premises_force_avail (r : (epbsSystem ep V).Run)
     (hB : B ∈ q.frame.viableTree q.frame.tree) (hf : dom ⟨B.root, .full⟩) :
     avail (payloadId B) (4 * r.1.ΔAC * C.slot) := by
   obtain ⟨τ, hτ⟩ := proposed_domain_sample hC (by omega) q hq hk anchor dom hd hB hf
-  exact proposal_sample_available hv hC hAdm honest hτ
+  exact proposal_sample_available hv hC hAdm.relayed honest hτ
 
 /-- **The replaced G5(b) (s+2) statement had jointly unsatisfiable premises.** No run,
 availability, proposal, tally and beacon meet every one of them: the blocking conjunct is

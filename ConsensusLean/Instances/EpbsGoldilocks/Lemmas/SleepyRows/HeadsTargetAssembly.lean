@@ -387,7 +387,7 @@ theorem heads_target_proposal_of_carries_at {g : Time} {s₀ N M : Nat} {top : P
           hs hy ht p hp hpk A ap aq dp dq hA hCS hPd hQd hFQ hBound hQuA hBV
           (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy A
             hLower.2.2.1 hLower.2.2.2)
-        obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk hks
+        obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.1 hAdm.2 hnet hQ hk hks
           (fun l hl hR => (hrs l hl hR).trans (by linarith only [hΔ])) hAwake
           hp hpk hq hh' hs ht hy hz hMem hBV hCS hPd hQd hSub hRoot h5a hScore
           (fun X hX hXs hXp hG => ⟨(hExtra X hX hXs hXp hG).1 A hA hKeep,

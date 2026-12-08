@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlineSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
@@ -49,7 +50,7 @@ line**: a held fast lock by `nextSlotFastRootsComparable_upto` with `NextSlotFas
 theorem prevSlotLines_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot) (hQz : slotStart r Q.slot ≤ z)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
     (hn : n ≤ r.2.events.length) (hnt : r.2.cutTime n ≤ slotStart r Q.slot + r.1.ΔAC)
@@ -72,7 +73,7 @@ HEADs of `Q`'s slot emitted before event `N` extend `⟨Q, PENDING⟩`, for lock
 theorem highLock_rootsComparable_before_deadline [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot) (hQz : slotStart r Q.slot + r.1.ΔAC ≤ z)
     {N : Nat}
     (hEarlier : ∀ c jc, jc < N → EmittedAt r c jc →
@@ -127,7 +128,7 @@ the event are below `Q` in the honest tree. -/
 theorem deadlineCast_floor [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot) (hQz : slotStart r Q.slot + r.1.ΔAC ≤ z)
     {y : V} {j : Nat} (hj : j < r.2.events.length)
     (hy : r.2.point.HonestAt y (r.2.cutTime (j + 1)))
@@ -174,7 +175,7 @@ that the earlier honest HEADs of its slot extend `⟨Q, PENDING⟩`. -/
 theorem proposal_mem_viableHeads_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hu : u ≤ Q.slot)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) (hh' : q.emittedHead = some h)

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
@@ -50,7 +51,7 @@ theorem payloadSample_iff {avail : PayloadId → Time → Prop} {b : Beacon (Fin
 proposer is honest at its tick (within the service horizon `z`), awake on `[ts k, ts(k+1)]`,
 and restarts only by `ts(k) + 2Δ`; the GST is at most `ts(k) + 2Δ`. -/
 theorem proposalRead_ready_of_sample (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {i k : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hCs : C.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -95,7 +96,7 @@ passes a gate `G` whose beacons have a payload sample by `ts(k) + 2Δ` is in the
 domain. With `G B` the replay's direct-majority-or-older-FULL premise this is `hSplitF`
 verbatim. -/
 theorem splitF_of_samples (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {i k : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hCs : C.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -493,7 +494,7 @@ at the proposer is before `T₀ + Δ`, so the service's sampling deadline is `T�
 (`ServiceR`'s sampling clause). The proposer is honest at its tick, awake on
 `[w, T₀ + Δ]` with `0 ≤ w ≤ T₀`, and restarts only by `T₀`; the GST is at most `T₀`. -/
 theorem proposalRead_ready_sharp (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {i k : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hCs : C.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -523,7 +524,7 @@ theorem proposalRead_ready_sharp (hv : (epbsSystem ep V).Valid r)
     (hti ▸ hT)
   have hfin := envelope_mono r.2 hv (r.2.key C.proposer) hil.le le_rfl hu'
   have hTH : T₀ ≤ r.2.horizon := by rw [hti] at hiH; linarith
-  have havT : avail (payloadId b) T₀ := hS.2.1 _ u T₀ hav hu hTH
+  have havT : avail (payloadId b) T₀ := hS.1 _ u T₀ hav hu hTH
   have hmax : max T₀ w = T₀ := max_eq_left hwT
   -- the first receipt `e₀` of `P` at the proposer's final cut
   let Lf := (Reads.atCut r (r.2.key C.proposer) r.2.events.length).node.ac.envelopes
@@ -541,7 +542,7 @@ theorem proposalRead_ready_sharp (hv : (epbsSystem ep V).Valid r)
   have hdd : (if e₀ < max T₀ w + r.1.ΔAC then max T₀ w + r.1.ΔAC else e₀ + r.1.ΔAC) =
       T₀ + r.1.ΔAC := by rw [hmax, ite_eq_left he₀]
   have hdH : T₀ + r.1.ΔAC ≤ r.2.horizon := by rw [hti] at hiH; linarith
-  obtain ⟨c, hc, -, hct, hcP, rc, -, hsam⟩ := hS.2.2 b P' e₀ T₀ (r.2.key C.proposer) w hP havT
+  obtain ⟨c, hc, -, hct, hcP, rc, -, hsam⟩ := hS.2 b P' e₀ T₀ (r.2.key C.proposer) w hP havT
     hw hheld hfirst (hdd ▸ hdH)
     (hdd ▸ fun hf => hy (r.2.point.faultyAt_mono (by linarith) hf)) (hdd ▸ hAwake)
   rw [hdd] at hct
@@ -571,7 +572,7 @@ theorem proposalRead_ready_sharp (hv : (epbsSystem ep V).Valid r)
 /-- Fresh FULL readiness from the recorded cast receipts, independent of how its walk
 domain is reflected into the proposer frame. -/
 theorem freshFull_proposalReady (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g z : Time} (hnet : NetService r g z) {i k : Nat} {Cp : Beacon (Fintype.card V)}
     (hC : Proposed ep r i Cp) (hCs : Cp.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key Cp.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -634,7 +635,7 @@ tick, awake on `[ts k, ts(k+1)]`, restarting only by `ts(k) + 3Δ`; the GST at m
 `ts(k) + 3Δ`; the caster honest at its cast event `j`, with the pre-cast state's envelopes and
 observations kept into the cut after `j` (`walkInput_of_head_cast_*`). -/
 theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g z : Time} (hnet : NetService r g z) {i k : Nat} {Cp : Beacon (Fintype.card V)}
     (hC : Proposed ep r i Cp) (hCs : Cp.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key Cp.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)

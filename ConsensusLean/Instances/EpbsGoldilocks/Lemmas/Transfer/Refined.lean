@@ -465,7 +465,7 @@ theorem sample_before_deadline_of_proposed_full_ancestor {V : Type} [Fintype V] 
   have hav : avail (payloadId B) (slotStart r Q.slot) :=
     proposal_sample_available hr.1.1 hQ.1 hadm hon hτ
   have hmax := max_eq_left hwT
-  obtain ⟨j, hj, -, hjd, hjP, hsample⟩ := sample_before_of_service hadm.2.2.1 hP hav hw
+  obtain ⟨j, hj, -, hjd, hjP, hsample⟩ := sample_before_of_service hadm.1 hP hav hw
     hheld hfirst (hmax.symm ▸ he₀) (hmax.symm ▸ hH) (hmax.symm ▸ hy) (hmax.symm ▸ hAwake)
   exact ⟨j, hj, hmax ▸ hjd, hjP, hsample⟩
 

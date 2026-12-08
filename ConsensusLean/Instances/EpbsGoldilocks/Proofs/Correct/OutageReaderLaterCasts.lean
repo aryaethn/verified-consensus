@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -387,7 +388,7 @@ origin's holder and live-fast lines at its cut: `outage_holder_cast_of_writer` w
 of `outage_holder_writer_of_window`. -/
 private theorem outage_origin_holder_step {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {σ : Nat} {P : Node}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
     (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ P)
@@ -446,7 +447,7 @@ lines at the earlier cuts) followed by `a ⪯ P`. Both window inequalities hold 
 events are by `ts(j₁) + Δ` and the first restored gate is within the window end and the horizon. -/
 private theorem outage_first_cast_lines {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {σ : Nat} {a P : Node}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
     (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T) (below : RunExtends r a P)
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
@@ -527,7 +528,7 @@ restored cast has the source's holder and live-fast lines at its own cut
 theorem outage_reader_later_of_contracts (first : OutageFirstRestoredCast ep V)
     (carry : OutagePostWindowCarry ep V) :
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC →

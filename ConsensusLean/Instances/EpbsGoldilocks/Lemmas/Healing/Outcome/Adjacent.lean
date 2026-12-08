@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -93,7 +94,7 @@ theorem adjacent_parent_of_heads_target (hclean : CleanRun r)
 For adjacent proposals only the exact engine views remain as inputs: the
 accepting floor, or a viable carrier comparable with the proposal anchor. -/
 theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
-    (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
+    (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Relayed r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
     (deadlineTarget : ∀ i B, HonestProposal r i B → u ≤ B.slot →
       slotStart r B.slot + 6 * r.1.ΔAC ≤ z → DeadlineCastsTarget r B)

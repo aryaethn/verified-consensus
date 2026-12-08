@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
@@ -387,7 +388,7 @@ honest and awake on `[w, max (max t w) e + Δ]`, and that service deadline at mo
 Then `B`'s payload is ready in `tryHead`'s input form, its sample stamped before the cast slot's
 `ts + Δ` (ServiceR's sampling clause, `sample_before_max`). -/
 theorem castInput_ready_of_envelope {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {v : V} {j : Nat}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {A : State (Fintype.card V)}
     (hEnv : ∀ x ∈ (Reads.atCut r v j).node.ac.envelopes, x ∈ A.envelopes)
@@ -448,7 +449,7 @@ then (`payloadSample_of_emittedFull`), which is ready at the slot-`k+1` proposal
 (`proposalRead_ready_sharp`). -/
 theorem honestFull_proposalReady {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hS : ServiceR r avail) (hSS : SampleSound r avail) {g z : Time} (hnet : NetService r g z)
+    (hS : SampleService r avail) (hSS : SampleSound r avail) {g z : Time} (hnet : NetService r g z)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
@@ -522,7 +523,7 @@ and its voter's sample reaches the proposer (`honestFull_proposalReady`). Frame-
 caller transports the domain. -/
 theorem olderFull_proposalReady {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hS : ServiceR r avail) (hSS : SampleSound r avail) {g z : Time}
+    (hS : SampleService r avail) (hSS : SampleSound r avail) {g z : Time}
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hzH : z ≤ r.2.horizon) (hnet : NetService r g z) {σ : Nat}
     (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
@@ -46,7 +47,7 @@ comparability only; a lock of `C`'s own slot is not yet written there). -/
 theorem lockLines_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} {N : Nat} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -215,7 +216,7 @@ earlier casts). -/
 theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyRun r g)
     {i₀ s u : Nat} {B : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR u z)
     (hu : u ≤ B.slot)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hB : HonestProposal r (i₀ + 1) B) (hs : B.slot = s + 1) (hBH : B ∈ HonestBlocks r)
     (hcut : HonestCut r (r.2.key B.proposer) (i₀ + 1))
     (hpy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r (i₀ + 1)))

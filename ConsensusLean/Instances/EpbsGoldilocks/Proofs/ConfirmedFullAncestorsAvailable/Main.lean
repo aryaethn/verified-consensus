@@ -98,10 +98,10 @@ theorem confirmedFullAncestorsAvailable {V : Type} [Fintype V] [DecidableEq V] (
   obtain ⟨hmem, htip | ⟨C, hC, hbind⟩⟩ := full_on_path (Family.retained_headers r v i).2 hB <;>
     obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hmem
   · obtain ⟨τ, hτ⟩ := sampled_of_full_tip hInv (B := D) hD htip
-    exact read_sample_available hv hAdm hr hτ
+    exact read_sample_available hv hAdm.relayed hr hτ
   · obtain ⟨E, hE, rfl⟩ := Family.retained_header_in_store r v i hC
     obtain ⟨τ, hτ⟩ := hInv.sampled_of_binding (B := D) (C := E) hD hE hbind
-    exact read_sample_available hv hAdm hr hτ
+    exact read_sample_available hv hAdm.relayed hr hτ
 
 end Consensus.EpbsGoldilocks
 

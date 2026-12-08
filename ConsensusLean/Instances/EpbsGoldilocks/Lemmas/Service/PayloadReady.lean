@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -45,7 +46,7 @@ within the service horizon `z`, with every restart up to `k` by `T₀`, and hone
 `w ≥ 0` through `d := max w (T₀ + Δ) + Δ ≤ horizon`. Then at a cut of `y` in `[w, d)`, `b`'s
 payload is ready. -/
 theorem payload_ready_of_admitted (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {b : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
     (hP : P.Binds b id) {x : V} {i : Nat} (hs : SendOrAdmitAt r x i (.envelope P))
     (hx : r.2.point.HonestAt x (evtTime r i)) {T₀ u : Time} (hiT : evtTime r i ≤ T₀)
@@ -124,7 +125,7 @@ theorem proposalRead_readyPayload {i : Nat} {C : Beacon (Fintype.card V)}
 before the proposal event (`readyPayload_persist`) and `proposalRead_readyPayload`. The relay and
 sample deadline `max w (T₀ + Δ) + Δ` is at most the proposal's slot start. -/
 theorem proposalRead_payload_ready (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
@@ -165,7 +166,7 @@ and awake on `[w, max w (T₀ + Δ) + Δ]`, and that deadline at most the propos
 such `B` has its payload ready in the erased read state (`proposalRead_payload_ready`): the FULL
 part of the walk domain on `x`'s line. -/
 theorem proposalRead_line_ready (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) {g z : Time}
     (hnet : NetService r g z) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))

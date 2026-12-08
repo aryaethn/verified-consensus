@@ -19,7 +19,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 theorem sleepyBeacon_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
     SleepyBeacon (V := V) ep := by
   intro r avail hv hexc hadm i b hb hready hsl hhold
-  exact beaconAtSix_of_hold h hr hv hexc hadm hb hready hsl hhold
+  exact beaconAtSix_of_hold h hr hv hexc hadm.relayed hb hready hsl hhold
 
 end Consensus.EpbsGoldilocks.Batch
 

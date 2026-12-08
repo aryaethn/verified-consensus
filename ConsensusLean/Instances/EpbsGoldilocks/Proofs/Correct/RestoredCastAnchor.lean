@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
@@ -126,7 +127,7 @@ open Classical in
 /-- **The anchor of an honest cast is below genesis or below an honest HEAD emitted at a
 strictly earlier event.** -/
 theorem restored_cast_anchor_provenance {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    {avail : PayloadId → Time → Prop} (adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {w : HeadVote (Fintype.card V)} {k : Nat} {qw : Tally (Fintype.card V)}
     (hqw : qw ∈ Reads.talliesAt r (r.2.key w.signer) k) (hqww : qw.emittedHead = some w)

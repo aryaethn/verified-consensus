@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -22,7 +23,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 theorem statusCarryStep_of_drained_writers (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hAdm : Relayed r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q) (hQc : StatusCutSource r Q) {σ : Nat}
     (hgσ : g ≤ 4 * r.1.ΔAC * σ) (hσ : ∀ L n, Q L n → σ ≤ L.slot)
     {H : Nat} (hA : AttSourcedByLock r Q H)
@@ -48,7 +49,7 @@ drained admissible run, the fast cover from the writers (`statusCarry_all`). -/
 theorem statusCarry_all_of_drained_writers (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hAdm : Relayed r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q) (hQc : StatusCutSource r Q) {σ : Nat}
     (hgσ : g ≤ 4 * r.1.ΔAC * σ) (hσ : ∀ L n, Q L n → σ ≤ L.slot)
     {H : Nat} (hA : AttSourcedByLock r Q H)

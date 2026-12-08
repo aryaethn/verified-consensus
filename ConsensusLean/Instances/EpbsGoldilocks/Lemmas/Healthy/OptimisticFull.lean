@@ -89,7 +89,8 @@ theorem payload_ready_of_release (hv : (epbsSystem ep V).Valid r)
   have h2 : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC = 4 * r.1.ΔAC * b.slot + r.1.ΔAC + r.1.ΔAC := by
     ring
   rw [h2] at hH hHon hAwake ⊢
-  exact payload_ready_of_admitted hv hS hnet hb hs hx hiT hav hu hg hy hc hz hrs (by linarith)
+  exact payload_ready_of_admitted hv hS.sampleService hnet hb hs hx hiT hav hu hg hy hc hz hrs
+    (by linarith)
     hw hH hHon hAwake
 
 /-- **A promptly released payload is ready at every read from a delay after the later of the

@@ -252,7 +252,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
   · exact Or.inr hc
   left
   have clean : CleanRun r := ⟨hv.1, hc⟩
-  have run : HealthyRun r g := ⟨clean, hv.2, hs⟩
+  have run : HealthyRun r g := ⟨clean, Admissible.exists_relayed hv.2, hs⟩
   intro x t d hx hd hh v hv'
   let S := epbsSystem ep V
   let K := epbsContract ep
@@ -350,7 +350,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
       change slotStart r C.slot + 6*r.1.ΔAC + 2 ≤ heal at hCb
       linarith [le_max_right t heal]
     have hdr := hdrained B.slot d (hCs.trans hslot) (by linarith) hh
-    have he := healthy.proposal r g a i B d clean hv.2 hB hready hdr
+    have he := healthy.proposal r g a i B d clean (Admissible.exists_relayed hv.2) hB hready hdr
       (by linarith [le_max_right t heal]) v d hmargin le_rfl hvread
     obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hvread he
     apply tx_mem_readAt_of_onChain hpos hm

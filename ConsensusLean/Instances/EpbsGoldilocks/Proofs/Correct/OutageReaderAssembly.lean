@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderLaterCasts
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageFirstRestoredCast
@@ -26,7 +27,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 The source split and the joint producer run before this assembly. -/
 theorem outage_read_point_of_selected_gate {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {σ : Nat} {P : Node}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) (kernel : PrefixKernel r b₀)
     (hx : ReadyRead ep r x T) (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t)
     (origin : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
@@ -115,7 +116,7 @@ theorem outage_read_point_of_selected_gate {r : (epbsSystem ep V).Run}
 is only invoked on the slotted branch; the two genesis-pending cases do not need it. -/
 theorem outageReadPoint_of_joint
     (produce : ∀ {r : (epbsSystem ep V).Run} {avail T b₀ b₁ x},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       PrefixKernel r b₀ → ∀ {σ : Nat} {P : Node},
       OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T →

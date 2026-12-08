@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -1409,7 +1410,7 @@ theorem shortHorizonParentTransfer_of_carried_prefix {g a : Time}
 
 /-- Own acceptance supplies the indexed call to both parent transfers. -/
 theorem heal_after_reset_of_short_horizon {g a : Time} (hd : DrainedAt ep r g a u z)
-    (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
+    (hclean : CleanRun r) (hadm : ∃ avail, Relayed r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
     (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →

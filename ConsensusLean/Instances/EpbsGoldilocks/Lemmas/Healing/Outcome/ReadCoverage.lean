@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
@@ -522,7 +523,7 @@ ballots strictly after the source slot. This does not claim that a particular
 reader has admitted enough of those ballots into its output view. -/
 theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR d z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node} {s : Nat}
     (hx : RunExtends r x q)
     (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
@@ -600,7 +601,7 @@ other sources of the same tip need not be older. The reader's tick at or after
 `ts(s) + 2Δ` supplies receipt evidence, including before the freeze tick. -/
 theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g aR b z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail)
+    (adm : Relayed r avail)
     (carry : CarriedOn r g z b z (fun _ _ => True))
     {y : V} {i k s : Nat} {x : Node}
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
@@ -804,7 +805,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) :
+    (hAdm : Relayed r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
     PreBaseTipCovered r g (slotStart r B.slot - 1) z d (fun _ _ => True) →
     ((∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
@@ -116,7 +117,7 @@ private theorem envelope_held_before_at_call (hv : (epbsSystem ep V).Valid r) {b
 first receipt at the proposer is before `T₀ + Δ` (`envelope_held_before_at_call`), and the
 sampling clause of `ServiceR` does the rest, as in the healthy lemma. -/
 theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail)
     (hsvc : ACServiceBefore r r.2.horizon) {i k : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hCs : C.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
@@ -148,7 +149,7 @@ theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
     (evtTime_nonneg hv j) hy hcP (by linarith) hd (by rw [hti]; exact hT)
   have hfin := envelope_mono r.2 hv (r.2.key C.proposer) hil.le le_rfl hu'
   have hTH : T₀ ≤ r.2.horizon := by rw [hti] at hiH; linarith
-  have havT : avail (payloadId b) T₀ := hS.2.1 _ u T₀ hav hu hTH
+  have havT : avail (payloadId b) T₀ := hS.1 _ u T₀ hav hu hTH
   have hmax : max T₀ w = T₀ := max_eq_left hwT
   let Lf := (Reads.atCut r (r.2.key C.proposer) r.2.events.length).node.ac.envelopes
   let Fs := Lf.toFinset.filter (fun q : Envelope (Fintype.card V) × Time => q.1 = P)
@@ -165,7 +166,7 @@ theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
   have hdd : (if e₀ < max T₀ w + r.1.ΔAC then max T₀ w + r.1.ΔAC else e₀ + r.1.ΔAC) =
       T₀ + r.1.ΔAC := by rw [hmax, ite_eq_left he₀]
   have hdH : T₀ + r.1.ΔAC ≤ r.2.horizon := by rw [hti] at hiH; linarith
-  obtain ⟨c, hc, -, hct, hcP, rc, -, hsam⟩ := hS.2.2 b P' e₀ T₀ (r.2.key C.proposer) w hP havT
+  obtain ⟨c, hc, -, hct, hcP, rc, -, hsam⟩ := hS.2 b P' e₀ T₀ (r.2.key C.proposer) w hP havT
     hw hheld hfirst (hdd ▸ hdH)
     (hdd ▸ fun hf => hy (r.2.point.faultyAt_mono (by linarith) hf)) (hdd ▸ hAwake)
   rw [hdd] at hct
@@ -194,7 +195,7 @@ theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
 
 /-- **`freshFull_proposalReady` under the AC service through the horizon.** -/
 theorem freshFull_proposalReady_of_service (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     (hsvc : ACServiceBefore r r.2.horizon) {i k : Nat} {Cp : Beacon (Fintype.card V)}
     (hC : Proposed ep r i Cp) (hCs : Cp.slot = k + 1)
     (hy : r.2.point.HonestAt (r.2.key Cp.proposer) (evtTime r i))
@@ -422,7 +423,7 @@ theorem deadlineSplits_sleepy (mem : SleepyDeadlineFamily ep V DeadlineCastMem)
         have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
           Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
         linarith) (by linarith)
-    exact freshFull_proposalReady_of_service hv hAdm.2.2.1 hAdm.2.2.2 hsvc hQP hk hyi
+    exact freshFull_proposalReady_of_service hv hAdm.1 hAdm.2 hsvc hQP hk hyi
       ⟨idx, e, ℓ, he, hℓ⟩ hrs hAwake hjl (htime.symm ▸ hy) hAE hAO (hTime) hA hQd hSlots hUnique
       hC hCs hD hCD hd hQV (hFQ.rooted.2 C hC)
   · exact split_rival_of_subset hP hA hPd hQd hFQ.coherent hFP.rooted.2 hShare hViableBack hRawS

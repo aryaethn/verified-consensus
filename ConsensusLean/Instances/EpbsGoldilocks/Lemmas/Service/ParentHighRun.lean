@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
@@ -118,7 +119,7 @@ target refines `⟨B, PENDING⟩`. -/
 theorem runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
     (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (h2 : l.slot + 2 ≤ B.slot) :
@@ -132,7 +133,7 @@ reset's high joint lock. -/
 theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
     ∃ X ∈ HonestBlocks r, HighAt r (resetHeight r g) X.root ∧
       Goldilocks.Anc (HonestBlocks r) X B ∧ X ≠ B := by
@@ -179,7 +180,7 @@ block of the reset's high joint lock (`seed_below_proposal_of_drained`). -/
 theorem parent_highAnchor_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z)
     {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r) (hpar : B.parent = some R.root) :
     ∃ X ∈ HonestBlocks r, HighAt r (resetHeight r g) X.root ∧
@@ -225,7 +226,7 @@ the reset's high seed (`seed_below_proposal_of_drained`, `height_lt_of_highAncho
 theorem highAt_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
     HighAt r (resetHeight r g) B.root := by
   obtain ⟨X, hXH, hXh, hXB, -⟩ := seed_below_proposal_of_drained hv hnc hD hAdm hB hu hz
@@ -246,7 +247,7 @@ holding it. -/
 theorem proposalParentHigh_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) : ProposalParentHigh r g u z := by
+    (hAdm : Relayed r avail) : ProposalParentHigh r g u z := by
   refine proposalParentHigh_iff.mpr fun i B hB hu hz R hR hpar v k hRk => ?_
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   obtain ⟨X, hXH, hXh, hXR⟩ :=
@@ -261,7 +262,7 @@ regular close of `C`'s slot installs one under HEAD unanimity). `C` is high
 theorem runExtends_of_proposalLock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot)
     (lock : ∃ l n, HonestFastLock r C.slot l n ∧ l.slot = C.slot ∧
       l.target = ⟨C.root, .pending⟩ ∧ r.2.cutTime n ≤ z)
@@ -302,7 +303,7 @@ theorem runExtends_of_proposalLock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
 theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot)
     (lock : ∃ l n, HonestFastLock r C.slot l n ∧ l.slot = C.slot ∧
       l.target = ⟨C.root, .pending⟩ ∧ r.2.cutTime n ≤ z)
@@ -327,7 +328,7 @@ comparable by `closeStoredLocks_of_lines`), read at the close's end cut
 theorem closeLock_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
     (castLine : NextCastLine r C) (closeLine : CloseLine r C)
     (ready : ∃ y, ReadyRead ep r y (slotStart r C.slot + 6 * r.1.ΔAC))
@@ -394,7 +395,7 @@ theorem closeLock_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
 theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
     (castLine : NextCastLine r C) (closeLine : CloseLine r C)
     (ready : ∃ y, ReadyRead ep r y (slotStart r C.slot + 6 * r.1.ΔAC))
@@ -567,7 +568,7 @@ hence below it (`FloorNotPast`); `C` is relayed before the freeze
 theorem nextCastLine_of_slotBallots [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (hsb : NextBallotsAbove r C.root C.slot)
     (hz2 : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z) (floor : FloorNotPast r C) :
     NextCastLine r C := by
@@ -700,7 +701,7 @@ by the freeze (`line_stored_before_freeze_call`). -/
 theorem closeLine_of_slotBallots [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (hsb : NextBallotsAbove r C.root C.slot)
     (hnext : NextBallotsAbove r C.root (C.slot + 1))
     (hz2 : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z) (floor : FloorNotPast r C) :
@@ -862,7 +863,7 @@ the next slot's ballots (`nextBallots_of_castLine`), the close readers' line
 theorem nextBallotsAbove_of_drained_heads [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
     {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + 2 * r.1.ΔAC ≤ z) :
     NextBallotsAbove r C.root s := by
@@ -899,7 +900,7 @@ of its slot, emitted before it, which extends `⟨C, PENDING⟩` (the close's fa
 theorem highLock_rootsComparable_of_drained_heads [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
     (hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)

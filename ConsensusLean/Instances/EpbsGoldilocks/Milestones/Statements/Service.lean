@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 
 @[expose] public section
@@ -109,15 +110,15 @@ recipient call exercise Healthy service. Outage instead needs pre-stop deadlines
 post-stop calls, including a recipient that restarted. -/
 structure RegimeService (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop where
   healthy : ∀ (r : (epbsSystem ep V).Run) g, (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     NetService r g r.2.horizon
   sleepy : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
     ACServiceBefore r r.2.horizon
   outage : ∀ (r : (epbsSystem ep V).Run) T b₀ b₁, (epbsSystem ep V).Valid r →
-    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Outage (epbsProgress ep V).toExternal (epbsContract ep) T b₀ b₁ r →
     ACServiceBefore r b₀ ∧ PostStopService r b₁
   admission : AdmissionService (V := V) ep

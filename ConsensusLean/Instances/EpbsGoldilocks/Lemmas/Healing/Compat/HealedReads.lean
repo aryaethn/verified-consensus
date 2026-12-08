@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal
 
 /-! # The healed readers agree, with cast finality and the status final case discharged
@@ -21,7 +22,7 @@ private theorem fgAtCast_low {g z b : Time}
 /-- **`CarriedOn` from the base `b` in a drained run**, for a base after the drain slot. -/
 theorem carriedOn_confLock_healed (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True)) :
@@ -34,7 +35,7 @@ theorem carriedOn_confLock_healed (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 for a base `b ≤ d ≤ z` after the drain slot with `max g 0 + 10Δ ≤ b`. -/
 theorem healedReads_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) (hbd : b ≤ d) (hdz : d ≤ z)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))

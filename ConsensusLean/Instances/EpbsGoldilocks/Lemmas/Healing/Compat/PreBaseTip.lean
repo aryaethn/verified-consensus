@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
@@ -588,7 +589,7 @@ opening is not the genesis record (the reset seed is strictly below the opening,
 theorem belowResetSource_of_writtenLock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hBz : slotStart r B.slot ≤ z)
     (hBH : B ∈ HonestBlocks r) (hW : WrittenLockHeld r g B d z) :
     BelowResetSource r g B d z := by
@@ -1038,7 +1039,7 @@ is after the reset snapshot (`write_after_resetCut`). -/
 theorem writtenLockHeld_of_source [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hAdm : Relayed r avail) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hBz : slotStart r B.slot ≤ z)
     (hBH : B ∈ HonestBlocks r) (hW : WrittenSourceLock r g d z) : WrittenLockHeld r g B d z := by
   intro v a p en ℓ x he hc hva had hw _ hBx

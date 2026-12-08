@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RelayDeliver
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyService
@@ -37,7 +38,7 @@ private theorem evtTime_le_horizon_of_log (hv : (epbsSystem ep V).Valid r) {y : 
 /-- **Post-stop service from partial synchrony with GST `b₁`.** -/
 theorem postStopService_of_psync (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {b₁ : Time} (hnet : r.2.log.PSync r.2.point b₁) :
+    (hadm : Relayed r avail) {b₁ : Time} (hnet : r.2.log.PSync r.2.point b₁) :
     PostStopService r b₁ where
   message := by
     intro x i m hx hsa y j q hy hq hd
@@ -61,7 +62,7 @@ theorem postStopService_of_psync (hv : (epbsSystem ep V).Valid r)
 /-- **The outage field of `RegimeService`**: pre-stop service through `b₀` and post-stop service
 from `b₁`. -/
 theorem regimeService_outage : ∀ (r : (epbsSystem ep V).Run) T b₀ b₁,
-    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → (∃ avail, Relayed r avail) →
     (epbsSystem ep V).Outage (epbsProgress ep V).toExternal (epbsContract ep) T b₀ b₁ r →
     ACServiceBefore r b₀ ∧ PostStopService r b₁ := by
   intro r T b₀ b₁ hv hnc ⟨avail, hadm⟩ ho

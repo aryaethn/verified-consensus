@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
@@ -86,7 +87,7 @@ sample of `C`'s payload. The acceptor's sample gives availability (`SampleSound`
 `ServiceR`'s reader clause at `t := max τ g`, `w := max g 0` has deadline exactly `D`
 (`sample_before_of_service`, no slack). -/
 theorem reader_sample_before {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g z : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hnet : NetService r g z) {x : V} {i : Nat} {D C : Beacon (Fintype.card V)} {ρ : Nat}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hA : AcceptAt r x i D) (hp : D.parent = some ρ)
@@ -117,11 +118,11 @@ theorem reader_sample_before {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
   have hsamp : (payloadId C, ts) ∈ Reads.samples (Reads.atCut r x (i + 1)).node.ac := by
     rw [payloadId_of_binds hb', envelopePayload_eq]
     exact hts
-  have hav := hadm.2.2.2 x (i + 1) hil hx _ _ hsamp
+  have hav := hadm.2 x (i + 1) hil hx _ _ hsamp
   have hts_le : ts ≤ evtTime r i := sample_time_le_cut r.2 hv x hil hsamp
   have hah : a ≤ r.2.horizon := by linarith [r.1.ΔAC_pos]
   have hava : avail (payloadId C) a :=
-    hadm.2.2.1.2.1 _ _ _ hav (hts_le.trans (le_max_left _ _)) hah
+    hadm.1.1 _ _ _ hav (hts_le.trans (le_max_left _ _)) hah
   -- the first receipt of `P` in the final-cut envelope list
   have hfin : (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes :=
     envelope_mono r.2 hv y hkl.le le_rfl hmem
@@ -158,7 +159,7 @@ theorem reader_sample_before {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
   have hH : max a (max g 0) + r.1.ΔAC ≤ r.2.horizon := by
     rw [hpt]; exact hd.trans hkh
   obtain ⟨i', hi', -, hlt, henv, receipt, hrec, hs⟩ :=
-    sample_before_of_service hadm.2.2.1 hb hava (le_max_right g 0) hheld hfirst he₀' hH
+    sample_before_of_service hadm.1 hb hava (le_max_right g 0) hheld hfirst he₀' hH
       hHon hAwake
   rw [hpt] at hlt
   exact ⟨P, hb, i', hi', hlt, ⟨e₀, henv⟩, receipt, hrec, hs⟩
@@ -246,7 +247,7 @@ theorem acceptor_envelope_at_reader_msg {r : (epbsSystem ep V).Run} (hv : (epbsS
 
 /-- `reader_sample_before` from the message row alone, for the block-row assembly. -/
 theorem reader_sample_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g z : Time}
+    {avail : PayloadId → Time → Prop} (hadm : Relayed r avail) {g z : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hmsg : MsgRow r g z) {x : V} {i : Nat} {D C : Beacon (Fintype.card V)} {ρ : Nat}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hA : AcceptAt r x i D) (hp : D.parent = some ρ)
@@ -277,11 +278,11 @@ theorem reader_sample_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
   have hsamp : (payloadId C, ts) ∈ Reads.samples (Reads.atCut r x (i + 1)).node.ac := by
     rw [payloadId_of_binds hb', envelopePayload_eq]
     exact hts
-  have hav := hadm.2.2.2 x (i + 1) hil hx _ _ hsamp
+  have hav := hadm.2 x (i + 1) hil hx _ _ hsamp
   have hts_le : ts ≤ evtTime r i := sample_time_le_cut r.2 hv x hil hsamp
   have hah : a ≤ r.2.horizon := by linarith [r.1.ΔAC_pos]
   have hava : avail (payloadId C) a :=
-    hadm.2.2.1.2.1 _ _ _ hav (hts_le.trans (le_max_left _ _)) hah
+    hadm.1.1 _ _ _ hav (hts_le.trans (le_max_left _ _)) hah
   -- the first receipt of `P` in the final-cut envelope list
   have hfin : (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes :=
     envelope_mono r.2 hv y hkl.le le_rfl hmem
@@ -318,7 +319,7 @@ theorem reader_sample_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
   have hH : max a (max g 0) + r.1.ΔAC ≤ r.2.horizon := by
     rw [hpt]; exact hd.trans hkh
   obtain ⟨i', hi', -, hlt, henv, receipt, hrec, hs⟩ :=
-    sample_before_of_service hadm.2.2.1 hb hava (le_max_right g 0) hheld hfirst he₀' hH
+    sample_before_of_service hadm.1 hb hava (le_max_right g 0) hheld hfirst he₀' hH
       hHon hAwake
   rw [hpt] at hlt
   exact ⟨P, hb, i', hi', hlt, ⟨e₀, henv⟩, receipt, hrec, hs⟩

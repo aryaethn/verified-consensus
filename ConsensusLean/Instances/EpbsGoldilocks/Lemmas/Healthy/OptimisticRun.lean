@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
@@ -600,14 +601,14 @@ admissible availability predicate, `b` is proposed at event `i` with its propose
 into the slot, and the batch is Healthy (denominator 4) with a recovered drained start. -/
 def OptCtx (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) (i : Nat)
     (b : Beacon (Fintype.card V)) : Prop :=
-  (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Admissible ep r avail ∧
+  (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Relayed r avail ∧
     Proposed ep r i b ∧ HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩ ∧
     RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) ∧
     r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC)
 
 theorem optCtx_iff {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
     {i : Nat} {b : Beacon (Fintype.card V)} : OptCtx ep r avail i b ↔
-      (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Admissible ep r avail ∧
+      (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Relayed r avail ∧
         Proposed ep r i b ∧ HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩ ∧
         RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) ∧
         r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) := Iff.rfl
@@ -646,7 +647,7 @@ theorem optimisticBeacon_of_inputs
         (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
     Batch.OptimisticBeacon (V := V) ep := by
   intro r avail hv hnc hadm i b hP _ _ _ hHB hRD hprop v hRR hAJ
-  have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm, hP, hHB, hRD, hprop⟩
+  have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm.relayed, hP, hHB, hRD, hprop⟩
   obtain ⟨hFk, hnext, H, hseed, hruns⟩ := hFLC r avail i b hc
   exact optimisticBeacon_of_parts hv hnc (hs0 r avail i b hc) hHB hRD v hRR hAJ
     (i := i) ⟨hP, hprop⟩ (H := H) hFk hseed hnext hruns

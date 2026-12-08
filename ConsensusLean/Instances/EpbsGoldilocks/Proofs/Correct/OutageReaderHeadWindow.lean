@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
@@ -46,7 +47,7 @@ the walk domain, and every non-PENDING split on that path is of an earlier slot 
 split held) — the non-majority conditions of `headReadAtCut_extends_of_majority`. -/
 def OutageReaderHeadDomain (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -268,7 +269,7 @@ deadline; post-stop service delivers it, its target block and, for a FULL target
 envelope to the reader strictly before the support cutoff, so it is in the support of the
 reader's scored-slot ⊤ view at the cut. -/
 theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
-    (clean : CleanRun r) (_adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (clean : CleanRun r) (_adm : Relayed r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (_pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {y : V} {t : Time} (hy : ReadyRead ep r y t) (ht : b₁ + 9 * r.1.ΔAC ≤ t) :
     let k := ((epbsSystem ep V).trace r).endCut t
@@ -360,7 +361,7 @@ first restored one), and outnumber the opponents (`head_cover_counts`); the anch
 conditions at this read are the triple `domain`. -/
 theorem outageReaderHead_at_read {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
     {T b₀ b₁ : Time} {x y : V} {t : Time}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (clean : CleanRun r) (adm : Relayed r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
     let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
@@ -433,7 +434,7 @@ domain and the carry** (the global inputs specialised to the read). -/
 theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
     OutagePostWindowCarry ep V →
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      CleanRun r → Relayed r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
       let k := ((epbsSystem ep V).trace r).endCut t

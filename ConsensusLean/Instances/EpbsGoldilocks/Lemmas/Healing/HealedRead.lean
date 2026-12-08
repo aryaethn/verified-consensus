@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip
@@ -29,7 +30,7 @@ theorem openingHeadUnanimous_of_drained (hclean : CleanRun r) {g aR z : Time} {i
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) : OpeningHeadUnanimous r B z := by
+    (hAdm : Relayed r avail) : OpeningHeadUnanimous r B z := by
   have htime := proposed_evtTime hB.1
   have hΔ := r.1.ΔAC_pos
   refine (openingHeadUnanimous_iff r B z).mpr ?_
@@ -60,10 +61,10 @@ theorem healedReadCovers_iff {B : Beacon (Fintype.card V)} {z : Time} :
 drained honest opening (the opening's own coverage is `healedOpeningCovers_of_drained`). -/
 theorem healthyReadPoint_healed
     (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
-      (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
+      (∃ avail, Relayed r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z) :
-    ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r → (∃ avail, Admissible ep r avail) →
+    ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r → (∃ avail, Relayed r avail) →
       HonestProposal r i B → DrainedAt ep r g a B.slot z → HealedFrom r B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →

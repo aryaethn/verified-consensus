@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 
 @[expose] public section
@@ -22,7 +23,7 @@ def FrameWindow (lo hi : Time) (M : Nat) (top : Prop) (J : Beacon (Fintype.card 
   let fg := fgBeforeCall r y i p
   fg.hmax = M ∧ (fg.hmax = fg.hj + 1 ↔ top) ∧ (top → fg.J = J)
 
-def HealthyRun (g : Time) := CleanRun r ∧ (∃ avail, Admissible ep r avail) ∧
+def HealthyRun (g : Time) := CleanRun r ∧ (∃ avail, Relayed r avail) ∧
   (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r
 
 def HealedFrom (u : Nat) (z : Time) := ∀ i j B C, HonestProposal r i B → HonestProposal r j C →
@@ -95,13 +96,13 @@ structure ACHealing (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : P
         Goldilocks.Anc (HonestBlocks r) R D
   reset : ResetHealBudgetSupply ep V
   heal_after_reset : ∀ (r : (epbsSystem ep V).Run) g a u z,
-    CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z
+    CleanRun r → (∃ avail, Relayed r avail) → DrainedAt ep r g a u z → HealedFrom r u z
 
 /-- Once there is a drained honest opening, the opening beacon is covered and ready
 readers agree. A later proposal's binding may be EMPTY or FULL; no PTC majority
 is assumed. Witness using an honest opening followed by two distinct ready reads. -/
 structure HealthyReadPoint (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop where
-  healed : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r → (∃ avail, Admissible ep r avail) →
+  healed : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r → (∃ avail, Relayed r avail) →
     HonestProposal r i B → DrainedAt ep r g a B.slot z → HealedFrom r B.slot z →
     max g 0 + 4*r.1.ΔAC ≤ evtTime r i → evtTime r i + 6*r.1.ΔAC ≤ z →
     (∀ y w j k, evtTime r i + 6*r.1.ΔAC < r.2.cutTime j → evtTime r i + 6*r.1.ΔAC < r.2.cutTime k →
@@ -113,7 +114,7 @@ structure HealthyReadPoint (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq
     ∀ y t, evtTime r i + 6*r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root,.pending⟩ (confirmedRead r y t)
   proposal : ∀ (r : (epbsSystem ep V).Run) g a i B z,
-    CleanRun r → (∃ avail, Admissible ep r avail) →
+    CleanRun r → (∃ avail, Relayed r avail) →
     HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
     DrainedAt ep r g a B.slot z → max g 0 + 6*r.1.ΔAC ≤ evtTime r i →
     ∀ y t, evtTime r i + 6*r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →

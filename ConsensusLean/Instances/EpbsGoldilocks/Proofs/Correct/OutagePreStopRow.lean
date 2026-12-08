@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
@@ -40,7 +41,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 open Classical in
 /-- **A pre-stop regular row is above the source read.** -/
 theorem outage_pre_stop_row_above {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Relayed r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ : Nat} {a P : Node}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P) (below : RunExtends r a P)

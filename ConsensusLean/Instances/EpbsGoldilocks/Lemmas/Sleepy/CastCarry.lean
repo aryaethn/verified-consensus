@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
@@ -1314,7 +1315,7 @@ open Classical in
 /-- The origin's honest supporting cast supplies all three strict pre-freeze receipts
 for every FULL node on the exact origin line. -/
 theorem origin_full_receipts (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {stop : Time} (svc : ACServiceBefore r stop)
     {a c : HeadVote (Fintype.card V)} {j i : Nat} {x : Node}
     (hc : EmittedAt r c i) (hs : c.slot < a.slot) (hxc : RunExtends r x c.target)
@@ -2020,7 +2021,7 @@ theorem sleepy_votesBefore (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.h
     (k + 1) (head_cast_sends hv hq ha).1.2.1
   obtain ⟨w, n, p, _, ht, hw, hsel⟩ := originBy_iff.mp hx
   obtain ⟨_, _, _, c, _, hc, _, hcs, hxc⟩ := hsel.sleepy_supporter sleepy svc hw ht
-  obtain ⟨avail, -, -, hS, hSS⟩ := sleepy.2.1
+  obtain ⟨avail, hS, hSS⟩ := sleepy.2.1
   have hRec := origin_full_receipts sleepy.1 hS hSS svc hc (hcs ▸ hs) hxc hq ha hy hjb hF
     hKeep hEnv hObs
   obtain ⟨st, hr, _, hfr, _, _, _, _, _⟩ := Family.castStore_in_cut hq ha

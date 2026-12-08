@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
@@ -3515,7 +3516,8 @@ private def CallTopEvent (r : (epbsSystem ep V).Run) (i p : Nat) (T : Node) : Pr
     ConfirmedEvent r x k q U → RunExtends r U T
 
 /-- Retain the sample supplied by the common max-deadline lemma to the destination cut. -/
-private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (hR : ServiceR r avail)
+private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop}
+    (hR : SampleService r avail)
     (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} (hj : j ≤ r.2.events.length)
     {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} {e₀ t w : Time}
     (hbind : P.Binds B id) (ha : avail (payloadId B) t) (hw : 0 ≤ w)
@@ -3542,7 +3544,7 @@ private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (
 slot start. In either case the reader has the sample before the next slot starts.
 The source and exact envelope admission bounds are inputs, not consequences of ServiceR. -/
 private theorem sample_before_switch_of_service {avail : PayloadId → Time → Prop}
-    (hR : ServiceR r avail) (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hR : SampleService r avail) (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     (hj : j ≤ r.2.events.length) {B : Beacon (Fintype.card V)}
     {P : Envelope (Fintype.card V)} {e₀ t w τ : Time}
     (hbind : P.Binds B id) (ha : avail (payloadId B) t) (hw : 0 ≤ w)

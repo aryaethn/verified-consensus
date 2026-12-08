@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
@@ -94,7 +95,7 @@ theorem healedHeadCovers_opening_at_update (hclean : CleanRun r) {g aR z : Time}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} {k : Nat} (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z) {m jt : Nat}
     (hBm : B.slot ≤ m) (hjt : r.2.events[jt]? = some (.tick y (updateTime r m))) (hjtk : jt < k)
     (hlo : updateTime r m ≤ (Reads.atCut r y k).time)
@@ -295,7 +296,7 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z) :
     HealedOpeningCovers r B z := by
   refine healedOpeningCovers_iff.mpr fun y t hdt htz ready => ?_
   have hv := hclean.1

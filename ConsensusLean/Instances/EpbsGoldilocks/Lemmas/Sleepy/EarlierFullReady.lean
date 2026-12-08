@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
@@ -236,7 +237,7 @@ open Classical in
 /-- An earlier honest FULL emission supplies a binding envelope and a sample strictly before
 the destination cast's freeze. The source needs to be honest at emission, not at the destination. -/
 theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {stop : Time} (svc : ACServiceBefore r stop) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
     {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
@@ -336,7 +337,7 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
     let sp := Family.params (Reads.atCut r v j)
     ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
       (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
-  obtain ⟨avail, -, -, hS, hSS⟩ := sleepy.2.1
+  obtain ⟨avail, hS, hSS⟩ := sleepy.2.1
   have hv := sleepy.1.1
   have hjb := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
     (j + 1) (head_cast_sends hv hq ha).1.2.1

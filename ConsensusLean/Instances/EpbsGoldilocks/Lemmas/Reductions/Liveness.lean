@@ -135,9 +135,9 @@ theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
     rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
   subst out
   have clean : CleanRun r := ⟨hv.1, hc⟩
-  have run : SleepyRun r := ⟨clean, hv.2, hs⟩
+  have run : SleepyRun r := ⟨clean, Admissible.exists_relayed hv.2, hs⟩
   have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc hv.2 hs
+  have sync := service.sleepy r hv.1 hc (Admissible.exists_relayed hv.2) hs
   intro x t d hx hd hh v hv'
   let first := max t 0 + r.1.ΔAC
   have h0 : max (0 : Time) 0 ≤ first := by

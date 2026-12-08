@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 
@@ -54,7 +55,7 @@ status, is an ancestor. No Healthy reset or all-awake suffix is assumed. Witness
 with a non-genesis source at `T` and a distinct ready reader after `b₁ + 9Δ`. -/
 structure OutageReadPoint (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop where
   protection : ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁,
-    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
+    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Relayed r avail →
     OutagePolicy r T b₀ b₁ → ACServiceBefore r b₀ → PostStopService r b₁ →
     ∀ x, ReadyRead ep r x T → ∀ t, b₁ + 9*r.1.ΔAC ≤ t →
     ∀ y, ReadyRead ep r y t → RunExtends r (confirmedRead r x T) (confirmedRead r y t)

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Final
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealedSafe
@@ -186,7 +187,7 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
       KeptDemotedLockBelow r Q)
     (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
-      CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
+      CleanRun r → (∃ avail, Relayed r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy
@@ -272,7 +273,7 @@ through B's `outageReadPoint_of_joint` with E's post-window producer
 `outage_post_window_carry_and_lines`. -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
-      (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
+      (∃ avail, Relayed r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
     fun r g a u z hc ha hd => heal_after_reset_of_drained r g a u z hc ha hd
   have heads : ∀ (r : (epbsSystem ep V).Run) g a z u i (C : Beacon (Fintype.card V)),
       HealthyRun r g → DrainedAt ep r g a u z → HonestProposal r i C → u ≤ C.slot →
@@ -544,7 +545,8 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon : Batch.OptimisticBeacon (V := V) ep := by
   classical
-  intro r avail hv hnc hadm i b hP _ _ _ hB hRD hprop v hRR hAJ
+  intro r avail hv hnc hadm₀ i b hP _ _ _ hB hRD hprop v hRR hAJ
+  have hadm := hadm₀.relayed
   obtain ⟨g, aR, hD, -⟩ := hRD
   have : Nonempty V := ⟨v⟩
   have hΔ := r.1.ΔAC_pos

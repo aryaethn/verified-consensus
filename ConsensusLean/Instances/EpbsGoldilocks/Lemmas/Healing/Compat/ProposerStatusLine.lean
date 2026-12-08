@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
@@ -186,7 +187,7 @@ extending `x`: every node at or below `x` is in the walk domain. Applies to any 
 slow. -/
 theorem proposerDomain_of_statusLine (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {avail : PayloadId → Time → Prop} (hS : SampleService r avail) (hSS : SampleSound r avail)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
@@ -282,7 +283,7 @@ status line for `st`. Fast and slow sources both fit (`heldStatusLine_of_highLoc
 instance). -/
 theorem heldStatusLine_of_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {l : Lock} {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hPr : P.root = l.target.root)
     (hcnt : ∃ c jc, EmittedAt r c jc ∧ r.2.cutTime (jc + 1) ≤ z ∧ c.slot = l.slot ∧
@@ -370,7 +371,7 @@ monotonicity in the floor. The lock is held at a cut `n` by `z`, with its slot's
 deadline `ts(l.slot) + 3Δ` by `z`. -/
 theorem heldStatusLine_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
     (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
     (hsz : 4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z)
@@ -408,7 +409,7 @@ horizon-honest seat's cast (`honest_seat_casts`). -/
 theorem proposerDomain_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
@@ -502,7 +503,7 @@ theorem proposerDomain_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     have h := (emittedAt_time hv ha).2
     rw [has] at h
     rw [hCs]; linarith
-  exact proposerDomain_of_statusLine hv hnc hAdm.2.2.1 hAdm.2.2.2 hD hC hpos hy hz hgw ha
+  exact proposerDomain_of_statusLine hv hnc hAdm.1 hAdm.2 hD hC hpos hy hz hgw ha
     (by omega) (hcarry a ja ha (by omega) hjt) hbr hL hbk hFb hh
 
 set_option backward.isDefEq.respectTransparency false in
@@ -513,7 +514,7 @@ of slot at least `C.slot − 1` cast by `ts(C.slot)`. -/
 theorem fastLocksComparable_of_drained_carry (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -557,7 +558,7 @@ either joint kind, of any slot from the floor `slot(g) + 3` with `l.slot + 2 ≤
 any cut by `z`, with `ts(C.slot) ≤ z`. -/
 theorem lockCarry_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
     (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) {C : Beacon (Fintype.card V)}
     (h2 : l.slot + 2 ≤ C.slot) (hCz : 4 * r.1.ΔAC * C.slot ≤ z) :
@@ -580,7 +581,7 @@ carry `hseed` and the next-slot carry `hnext`. -/
 theorem fastLocksComparable_of_drained_admissible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -620,7 +621,7 @@ target block of `l`'s counted ballot, `honestTargetSlot_of_run`), with the domai
 theorem runExtends_proposal_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -1096,7 +1097,7 @@ proposal's slot, from the run alone** (`fastLocksComparable_of_drained_admissibl
 theorem fastLocksComparable_of_drained_seed (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -1112,7 +1113,7 @@ proposal's slot** (`fastLocksComparable_of_drained_admissible` with `hW` from
 theorem fastLocksComparable_of_drained_lockSlot (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
@@ -1133,7 +1134,7 @@ beacon carry `highCarry_at` when PENDING). -/
 theorem seedCarry_at_proposal (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z) :

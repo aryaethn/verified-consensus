@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
@@ -116,7 +117,7 @@ set_option backward.isDefEq.respectTransparency false in
 bind their parents (`runExtends_pending_of_anc`). -/
 theorem resetSource_below_ballot (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {l : Lock} {n : Nat} (hl : ResetSources r g z l n) {c : HeadVote (Fintype.card V)} {j : Nat}
     (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < c.slot) :
     RunExtends r l.target c.target := by
@@ -137,7 +138,7 @@ the confirmation of its writing read (`sourceLock_writer`), comparable with the 
 (`sameSlotReads_comparable`). -/
 theorem confirmation_resetSource_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {v : V} {e p m : Nat} {x : Node}
     (hx : ConfirmedEventAt r v e p x m) (hbe : b < evtTime r e) (hez : evtTime r e ≤ z)
     (hon : r.2.point.HonestAt v (evtTime r e)) {l : Lock} {n : Nat}
@@ -178,7 +179,7 @@ theorem laterCarry_iff {b z : Time} {P : Node → Nat → Prop} : LaterCarry r b
 of it). -/
 theorem carriedOn_of_laterCarry (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop} (hL : LaterCarry r b z P) :
     CarriedOn r g z b z P :=
   carriedOn_iff.mpr fun v e p x m hx hbe hez hon hP =>
@@ -1227,7 +1228,7 @@ cast, with the output's beacon (the induction's earlier ballots). An output belo
 height is the named input `FGAtCastLow`. -/
 theorem fgAtCast_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b)
     (hLow : FGAtCastLow r g z b) :
     FGAtCast r z (ConfLock r b z fun _ _ => True) := by
@@ -1271,7 +1272,7 @@ remaining named inputs are the cast-frame finality for low outputs (`FGAtCastLow
 domain (P2, `ConfWalkDomain`), the walk anchor (P1, `ConfAnchor`) and the status final case. -/
 theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b)
     (hFGLow : FGAtCastLow r g z b)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
@@ -1315,7 +1316,7 @@ for a base `b ≤ d ≤ z` with `max g 0 + 10Δ ≤ b`. The named inputs are tho
 `carriedOn_confLock_of_drained` and the pre-base tip coverage. -/
 theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbd : b ≤ d) (hdz : d ≤ z)
     (hFGLow : FGAtCastLow r g z b)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))

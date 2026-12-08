@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 
 @[expose] public section
@@ -48,7 +49,7 @@ def CompatibleNodes (x y : Node) := RunExtends r x y ∨ RunExtends r y x
 
 def CleanRun := (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r
 
-def SleepyRun := CleanRun r ∧ (∃ avail, Admissible ep r avail) ∧
+def SleepyRun := CleanRun r ∧ (∃ avail, Relayed r avail) ∧
   (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r
 
 def Anchored (i : Nat) (c : Node) := c = ⟨ep.genesisRoot,.pending⟩ ∨

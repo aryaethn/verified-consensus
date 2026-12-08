@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
@@ -56,7 +57,7 @@ source locks `L` and `K` held by `z` in a drained admissible run, and `x ⪯ K.t
 `L.target` and `x` are comparable in the honest refined tree. -/
 private theorem seed_nodesComparable (clean : CleanRun r) [Nonempty V] {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {L K : Lock} {n n' : Nat} (hL : HighByZ r g z L n)
+    (adm : Relayed r avail) {L K : Lock} {n n' : Nat} (hL : HighByZ r g z L n)
     (hK : HighByZ r g z K n') {x : Node} (hx : RunExtends r x K.target) :
     NodesComparable r L.target x := by
   have hv := clean.1
@@ -107,7 +108,7 @@ private theorem highByZ_of_highLock {g z : Time} {l : Lock} {n : Nat}
 a held block below the honest block of a lock target refined-comparable with `x`. -/
 private theorem highAtt_line (clean : CleanRun r) [Nonempty V] {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {K : Lock} {n' : Nat} (hK : HighByZ r g z K n') {x : Node}
+    (adm : Relayed r avail) {K : Lock} {n' : Nat} (hK : HighByZ r g z K n') {x : Node}
     (hx : RunExtends r x K.target) {k₀ : Nat} (hk₀ : k₀ ≤ r.2.events.length)
     (hk₀z : r.2.cutTime k₀ ≤ z) :
     ∀ j₀ < k₀, ∀ w t o, r.2.SendsAt w j₀ t → o ∈ r.2.releasesAt j₀ →
@@ -167,7 +168,7 @@ the current target `w ⪰ x` need only be rooted in the call frame. A strict FUL
 its payload ready from the edge toward `w`; a terminal FULL prefix needs readiness as input. -/
 theorem recentHealedCall_domain_of_rooted (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
+    (adm : Relayed r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
     (hHigh : HighAt r (resetHeight r g) x.root)
     (hseed : seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks) (hslot : seed.slot = m)
     (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m) (hxs : RunExtends r x seed.target)
@@ -311,7 +312,7 @@ theorem recentHealedCall_domain_of_rooted (clean : CleanRun r) {g aR z : Time} {
 supplies the rooted target; the domain witness is exactly `x`. -/
 theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
+    (adm : Relayed r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
     (hHigh : HighAt r (resetHeight r g) x.root)
     (hseed : seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks) (hslot : seed.slot = m)
     (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m) (hxs : RunExtends r x seed.target)
@@ -346,7 +347,7 @@ at `⟨x.root, PENDING⟩`): no payload readiness is needed, so this covers a te
 the lock target before the writer has sampled its payload. -/
 theorem recentHealedCall_domain_pending (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
+    (adm : Relayed r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
     (hHigh : HighAt r (resetHeight r g) x.root)
     (hseed : seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks) (hslot : seed.slot = m)
     (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m) (hxs : RunExtends r x seed.target)

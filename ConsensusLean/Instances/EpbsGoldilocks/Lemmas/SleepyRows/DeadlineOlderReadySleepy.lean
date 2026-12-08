@@ -267,7 +267,7 @@ theorem deadlineOlderReady_sleepy :
     simp only [Model.Run.cutTime, hea', heat]
   have hxc : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime (ia + 1)) := hcutA ▸ hqah
   have hcT := (emittedAt_time hv hea).2
-  have hsample := payloadSample_of_emittedFull_honestCut hv hnc hAdm.2.2.2 hea hxc hB₀
+  have hsample := payloadSample_of_emittedFull_honestCut hv hnc hAdm.2 hea hxc hB₀
     (runExtends_of_tally hv hjl hcastH hq hext) (T₀ := 4 * r.1.ΔAC * k + r.1.ΔAC)
     (by rw [← has]; exact hcT)
   -- the proposer's tick
@@ -294,7 +294,7 @@ theorem deadlineOlderReady_sleepy :
     · rw [hc, hit, hcast]
       exact max_le (by linarith) (by linarith)
     · rw [hit, hcast]; linarith
-  exact readyPayload_erase'.mpr (proposalRead_ready_sharp_of_service hv hAdm.2.2.1 hsvc hQP hk
+  exact readyPayload_erase'.mpr (proposalRead_ready_sharp_of_service hv hAdm.1 hsvc hQP hk
     hyi ⟨idx, en, ℓ, hen, hℓ⟩ hk0 (by linarith) (by rw [hcast]; linarith) hrs hAwake hsample)
 
 end Consensus.EpbsGoldilocks

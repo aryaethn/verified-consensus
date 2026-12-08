@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
@@ -57,7 +58,7 @@ theorem prebaseLock_carrier_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (hAdm : Relayed r avail) (unanimous : OpeningHeadUnanimous r B z)
     {y : V} {k : Nat} (hk : ReadyCut r y k) (hdk : slotStart r B.slot + 6 * r.1.ΔAC < r.2.cutTime k)
     (hkz : r.2.cutTime k ≤ z)
     {l : Lock} (hl : l ∈ (Reads.atCut r y k).node.ac.locks) (hexp : B.slot + 1 ≤ l.expiry) :

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -78,7 +79,7 @@ has a comparable refined row source. The first child binding the carried status 
 line to that entry, so it is frozen together with the row's carrier. -/
 theorem statusDomainInput_of_drained_by (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q) (hCH : CountedHonest r Q)
     (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLockBy r Q H z)
     (hQh : ∀ L n, Q L n → HighAt r H L.target.root)
@@ -249,7 +250,7 @@ theorem statusDomainInput_of_drained_by (hv : (epbsSystem ep V).Valid r)
 /-- The recorded domain with attestation provenance over the entire run. -/
 theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q) (hCH : CountedHonest r Q)
     (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
     (hQh : ∀ L n, Q L n → HighAt r H L.target.root)
@@ -264,7 +265,7 @@ theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
 the horizon-honest counted ballot without adding a premise to the status-carry assembly. -/
 theorem statusDomainInput_of_drained_high (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Relayed r avail)
     {σ H : Nat} (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
     let Q := fun L n => HighLock r σ H L n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
     RefinedCountedBefore r Q → RefinedSameSlot r Q → AttSourcedByLock r Q H →
