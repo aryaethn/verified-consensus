@@ -128,6 +128,50 @@ theorem final_report_of_recent_fast_lock (Q : HealthyQueryAt S A V cfg M cap)
   exact ⟨R, final_reportAt_of_toFGAt Q hR, hRy, hBR⟩
 
 set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_of_recent_fast_lock_held`.
+ `final_report_of_recent_fast_lock` in the case `Φ.F ⪯ X`, with the candidate status of `B`
+from `final_held_origin_viable`: a held high target `B ⪯ X`, compatible with every bounded high
+origin and healed member, lies below the report of a bounded cut whose frame holds `X`. -/
+theorem final_report_of_recent_fast_lock_held_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    {T : Time} (hjT : Q.trace.time j ≤ T)
+    {l : AC.Lock} (hl : l ∈ (Q.trace.projAC.state y j).locks) (hf : l.fast = true)
+    (hs : Q.params.slot (Q.trace.time j) ≤ l.slot + 2)
+    {X B : Blk Q.params} (hXr : X.root = l.block)
+    (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
+    (hX : X ∈ ell.frame.tree) (hBt : B ∈ ell.frame.tree)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state y j).fg.σ B.root).h) :
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+    Q.valid rfl Q.noCollision
+  obtain ⟨-, hPhiU⟩ := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg j)).localRun hy
+    ((Trace.upTo_callAt Q.trace.projAC).mpr ⟨le_rfl, hc⟩)
+  exact final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
+    (Or.inl ⟨hX, (final_held_origin_viable_upTo Q hcover hy hc hjb hjT hO1 hO2 hhigh hBt).imp_right
+      fun h => h.mono hPhiU⟩)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- `final_report_of_recent_fast_lock` in the case `Φ.F ⪯ X`, with the candidate status of `B`
 from `final_held_origin_viable`: a held high target `B ⪯ X`, compatible with every bounded high
 origin and healed member, lies below the report of a bounded cut whose frame holds `X`. -/
@@ -160,14 +204,9 @@ theorem final_report_of_recent_fast_lock_held (Q : HealthyQueryAt S A V cfg M ca
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
       ((Q.trace.state y j).fg.σ B.root).h) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
-      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
-    Q.valid rfl Q.noCollision
-  obtain ⟨-, hPhiU⟩ := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg j)).localRun hy
-    ((Trace.upTo_callAt Q.trace.projAC).mpr ⟨le_rfl, hc⟩)
-  exact final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
-    (Or.inl ⟨hX, (final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt).imp_right
-      fun h => h.mono hPhiU⟩)
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
+  final_report_of_recent_fast_lock_held_upTo (T := Q.deadline) Q hcover hy hc hcall hjoin hjb hjb hl
+      hf hs hXr hBX hX hBt hO1 hO2 hhigh
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The reading frame of an honest `toFG` cut holds a block that the reader holds and that
@@ -294,6 +333,59 @@ private theorem final_height_le_of_anc (Q : HealthyQueryAt S A V cfg M cap)
         Q.valid Q.noCollision) hBX hX)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_row_of_finality_below`.
+ **The per-node report row, finality branch.** At an honest joined `toFG` cut `(y, j)` by the
+deadline, holding a recent fast lock on a held block `X` that extends the reader's finalized
+block, a held-or-finalized high target `B ⪯ X`, compatible with every bounded high origin and
+healed member, lies below the cut's held report. The finalized block is compared with `B`: below
+it the report extends the finalized block, above it `final_held_origin_viable` makes `B` a
+candidate. -/
+theorem final_report_row_of_finality_below_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    {T : Time} (hjT : Q.trace.time j ≤ T)
+    {l : AC.Lock} (hl : l ∈ (Q.trace.projAC.state y j).locks) (hf : l.fast = true)
+    (hs : Q.params.slot (Q.trace.time j) ≤ l.slot + 2)
+    {X B : Blk Q.params} (hXr : X.root = l.block)
+    (hXy : X ∈ (Q.trace.state y j).fg.tree)
+    (hFX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+      (Q.trace.state y j).fg.F X)
+    (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state y j).fg.σ B.root).h) :
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+  have hX := final_toFG_frame_mem Q hy hc hXy hFX
+  have hF : ell.frame.F = (Q.trace.state y j).fg.F := by
+    rw [Simulation.projectedTrace_call_frame S _ Q.run.2 Q.hn (Compose.projAC_callAt.mp hc),
+      Node.frame_eq]
+    rfl
+  rcases Anc.total (Simulation.projectedTrace_honest_blocks_coherent S _ Q.run.2 Q.hn Q.valid
+      Q.noCollision) hFX hBX with hFB | hBF
+  · exact final_report_of_recent_fast_lock_held_upTo Q hcover hy hc hcall hjoin hjb hjT hl hf hs
+      hXr hBX hX (final_toFG_frame_mem Q hy hc (final_held_of_anc Q hy hXy hBX) hFB) hO1 hO2 hhigh
+  · exact final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
+      (Or.inl ⟨hX, Or.inr (hF ▸ hBF)⟩)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The per-node report row, finality branch.** At an honest joined `toFG` cut `(y, j)` by the
 deadline, holding a recent fast lock on a held block `X` that extends the reader's finalized
 block, a held-or-finalized high target `B ⪯ X`, compatible with every bounded high origin and
@@ -331,18 +423,76 @@ theorem final_report_row_of_finality_below (Q : HealthyQueryAt S A V cfg M cap) 
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
       ((Q.trace.state y j).fg.σ B.root).h) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
-      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
-  have hX := final_toFG_frame_mem Q hy hc hXy hFX
-  have hF : ell.frame.F = (Q.trace.state y j).fg.F := by
-    rw [Simulation.projectedTrace_call_frame S _ Q.run.2 Q.hn (Compose.projAC_callAt.mp hc),
-      Node.frame_eq]
-    rfl
-  rcases Anc.total (Simulation.projectedTrace_honest_blocks_coherent S _ Q.run.2 Q.hn Q.valid
-      Q.noCollision) hFX hBX with hFB | hBF
-  · exact final_report_of_recent_fast_lock_held Q hcover hy hc hcall hjoin hjb hl hf hs hXr hBX
-      hX (final_toFG_frame_mem Q hy hc (final_held_of_anc Q hy hXy hBX) hFB) hO1 hO2 hhigh
-  · exact final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
-      (Or.inl ⟨hX, Or.inr (hF ▸ hBF)⟩)
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
+  final_report_row_of_finality_below_upTo (T := Q.deadline) Q hcover hy hc hcall hjoin hjb hjb hl hf
+      hs hXr hXy hFX hBX hO1 hO2 hhigh
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_row`.
+ **The per-node report row.** At an honest joined `toFG` cut `(y, j)` by `c` and the deadline,
+holding a recent fast lock on a held high origin `X` written by the cut, a high target `B ⪯ X`
+(compatible with every bounded high origin and healed member) lies below the cut's held report,
+or some earlier held report by `c`, of a node honest at `max(c_z, t_r)`, is above `B` and
+strictly higher than `B` in its store. The split is
+`final_finality_below_origin_or_higher_report` at the cut: finality below `X` gives the reader's
+report (`final_report_row_of_finality_below`); the earlier report above `X` is strictly higher
+than `X`, hence than `B`. This row is the input of `final_report_cover_of_acquisition` and of the
+anchor rows' report premise. -/
+theorem final_report_row_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {c : Time} {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    {T : Time} (hjT : Q.trace.time j ≤ T) (hjc : Q.trace.time j ≤ c)
+    {l : AC.Lock} (hl : l ∈ (Q.trace.projAC.state y j).locks) (hf : l.fast = true)
+    (hs : Q.params.slot (Q.trace.time j) ≤ l.slot + 2)
+    {X B : Blk Q.params} (hXr : X.root = l.block)
+    (hXy : X ∈ (Q.trace.state y j).fg.tree)
+    {x : Fin (Fintype.card V)} {r m : Nat}
+    (ho : Healing.Growing.HighOrigin Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst x r m X)
+    (hrj : Q.trace.time r ≤ Q.trace.time j)
+    (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state y j).fg.σ B.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
+  rcases final_finality_below_origin_or_higher_report Q hcover hy hjb ho hrj with
+    hFX | ⟨z, r', e, C, hz, hr'j, hC, hCz, hXC, hlt⟩
+  · obtain ⟨R, hR, hRy, hBR⟩ := final_report_row_of_finality_below_upTo Q hcover hy hc hcall hjoin
+      hjb hjT hl hf hs hXr hXy hFX hBX hO1 hO2 hhigh
+    exact Or.inl ⟨j, R, hR, hjc, hy, hRy, hBR⟩
+  · have hz' : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r') :=
+      fun h => hz (Q.run.2.faultyAt_mono (le_max_right _ _) h)
+    have hXz := final_held_of_anc Q hz' hCz hXC
+    have hr'c : Q.trace.time r' ≤ c := (Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn
+      Q.valid hr'j.le).trans hjc
+    exact Or.inr ⟨z, r', C, final_reportAt_of_toFGAt Q hC, hr'c, hz, hCz, hBX.trans hXC,
+      (final_height_le_of_anc Q hz' hXz hBX).trans_lt hlt⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The per-node report row.** At an honest joined `toFG` cut `(y, j)` by `c` and the deadline,
@@ -395,22 +545,13 @@ theorem final_report_row (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
       R ∈ (Q.trace.state z r).fg.tree ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
-      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  rcases final_finality_below_origin_or_higher_report Q hcover hy hjb ho hrj with
-    hFX | ⟨z, r', e, C, hz, hr'j, hC, hCz, hXC, hlt⟩
-  · obtain ⟨R, hR, hRy, hBR⟩ := final_report_row_of_finality_below Q hcover hy hc hcall hjoin
-      hjb hl hf hs hXr hXy hFX hBX hO1 hO2 hhigh
-    exact Or.inl ⟨j, R, hR, hjc, hy, hRy, hBR⟩
-  · have hz' : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r') :=
-      fun h => hz (Q.run.2.faultyAt_mono (le_max_right _ _) h)
-    have hXz := final_held_of_anc Q hz' hCz hXC
-    have hr'c : Q.trace.time r' ≤ c := (Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn
-      Q.valid hr'j.le).trans hjc
-    exact Or.inr ⟨z, r', C, final_reportAt_of_toFGAt Q hC, hr'c, hz, hCz, hBX.trans hXC,
-      (final_height_le_of_anc Q hz' hXz hBX).trans_lt hlt⟩
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_row_upTo (T := Q.deadline) Q hcover hy hc hcall hjoin hjb hjb hjc hl hf hs hXr hXy ho
+      hrj hBX hO1 hO2 hhigh
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **The per-node report row from a fast update.** Let `y` make a fast update of slot `r` at
+/-- Time-scoped form (writes by `T`) of `final_report_row_of_fast_update`.
+ **The per-node report row from a fast update.** Let `y` make a fast update of slot `r` at
 `j` on `D ⪰ B` and report at an honest joined `toFG` cut `i > j` by `c` and the deadline, with
 `slot(t_i) ≤ r + 2`, the slot-`r + 1` committee honest-majority at `t_i`, and every honest
 slot-`r + 1` vote by `t_i` extending `B` (`hext`: for `r = u` the next-slot extension of the
@@ -421,7 +562,7 @@ extension, still an explicit input). If at every cut `q ∈ [j, i]` the finalize
 by `c`, or such a strictly higher report exists by `c`. The finalized block below `B` at every cut
 keeps `B` in each frame, viable by `final_held_viable_descendant`, so the fast lock stays above
 `B` (`native_floor_of_fast_update`). -/
-theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_report_row_of_fast_update_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -442,16 +583,17 @@ theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a 
     {ell : ACLabel (goldilocksNode Q.params)}
     (hc : Q.trace.projAC.CallAt y i ell) (hcall : ell.call = .toFG)
     (hjoin : AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i))
-    (hib : Q.trace.time i ≤ Q.deadline) (hic : Q.trace.time i ≤ c)
+    (hib : Q.trace.time i ≤ Q.deadline)
+    {T : Time} (hiT : Q.trace.time i ≤ T) (hic : Q.trace.time i ≤ c)
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
       Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
-        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
     (hhigh : ∀ q, j ≤ q → q ≤ i → B ∈ (Q.trace.state y q).fg.tree →
@@ -528,8 +670,8 @@ theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a 
     have hPhiU : (Q.trace.state y q).fg.toFrame.tree ⊆
         Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
       fun Z hZ => hsub (by rw [Goldilocks.Store.toFrame_tree] at hZ; exact hZ.1)
-    obtain ⟨W, hW, hBW, hvW⟩ := final_held_viable_descendant Q hcover (hyq q hqi)
-      ((hm hqi).trans hib) hO1 hO2 (hhigh q hjq hqi) hBq
+    obtain ⟨W, hW, hBW, hvW⟩ := final_held_viable_descendant_upTo Q hcover (hyq q hqi)
+      ((hm hqi).trans hib) ((hm hqi).trans hiT) hO1 hO2 (hhigh q hjq hqi) hBq
     have hWt : W ∈ (Q.trace.state y q).fg.toFrame.tree := by
       rw [Goldilocks.Store.toFrame_tree]; exact ⟨hW, hFB.trans hBW⟩
     refine ⟨hPhi, Frame.mem_viableTree_iff.mpr
@@ -560,41 +702,23 @@ theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a 
   exact Or.inl ⟨i, R, hR, hic, hy, hRy, hBR⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- An honest update is joined in the run's restart sense at its own time. -/
-private theorem final_joinedAt_of_update (Q : HealthyQueryAt S A V cfg M cap)
-    {y : Fin (Fintype.card V)} {j r : Nat} {ell : ACLabel (goldilocksNode Q.params)}
-    (hu : AC.UpdateAt Q.trace.projAC y j r ell) :
-    Q.trace.JoinedAt y (Q.trace.time j) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  have hc : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).CallAt y j ell := by
-    have h := hu.1
-    rwa [projectedTrace_projAC] at h
-  rw [projectedTrace_joined_iff S policy Q.run.2 Q.hn Q.valid]
-  have ht : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).time j = Q.trace.time j := by
-    rw [Simulation.nativeACTrace_time_eq, projectedTrace_time]
-  rw [← ht, nativeACTrace_joined_state S policy Q.run.2 Q.hn Q.valid hc]
-  · have h : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j) := hu.2.2.2
-    rw [projectedTrace_projAC] at h
-    rw [ht]
-    exact h
-  · rintro ⟨l, hl, hrs⟩
-    have heq : l = ell := Option.some.inj (hl.2.symm.trans hc.2)
-    rw [heq, hu.2.1] at hrs
-    cases hrs
-
-set_option backward.isDefEq.respectTransparency false in
-/-- **The per-node report row from a fast update, with the finality split.**
-`final_report_row_of_fast_update` with its per-cut finality premise discharged by
-`final_finality_below_or_higher_report_of_origin_anc` (`Z = B`) at the high origin that the fast
-update itself writes: the update's lock block `O = viable_ancestor(Φ_j, D)`, above `B` because `B`
-is viable at the update, and high because `B` is. Requires the update after `c_z`. -/
-theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+/-- **The per-node report row from a fast update.** Let `y` make a fast update of slot `r` at
+`j` on `D ⪰ B` and report at an honest joined `toFG` cut `i > j` by `c` and the deadline, with
+`slot(t_i) ≤ r + 2`, the slot-`r + 1` committee honest-majority at `t_i`, and every honest
+slot-`r + 1` vote by `t_i` extending `B` (`hext`: for `r = u` the next-slot extension of the
+post-drain update, `final_post_drain_next_votes_extend`; for a later renewal `r > u` the renewal
+extension, still an explicit input). If at every cut `q ∈ [j, i]` the finalized block is below
+`B` or some earlier strictly higher report above `B` exists (`hfin`, supplied by
+`final_finality_below_or_higher_report_of_origin_anc` with `Z = B`), then `y` reports above `B`
+by `c`, or such a strictly higher report exists by `c`. The finalized block below `B` at every cut
+keeps `B` in each frame, viable by `final_held_viable_descendant`, so the fast lock stays above
+`B` (`native_floor_of_fast_update`). -/
+theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     {c : Time} {y : Fin (Fintype.card V)} {j i r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) (hji : j < i)
-    (hzj : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time j)
     {B D : Blk Q.params} {CV}
     (hfu : AC.FastUpdateAt Q.trace.projAC y j r D CV)
     (hBD : Anc (Q.trace.HonestBlocksAt
@@ -620,6 +744,96 @@ theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M c
       Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ q, j ≤ q → q ≤ i → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h)
+    (hfin : ∀ q, j ≤ q → q ≤ i →
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state y q).fg.F B ∨
+      ∃ z r' e C, Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r')) ∧ r' < q ∧
+        AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C ∧
+        ((Q.trace.state z r').fg.σ B.root).h < ((Q.trace.state z r').fg.σ C.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_row_of_fast_update_upTo (T := Q.deadline) Q hcover hy hji hfu hBD hslot hf hext hc
+      hcall hjoin hib hib hic hO1 hO2 hhigh hfin
+
+set_option backward.isDefEq.respectTransparency false in
+/-- An honest update is joined in the run's restart sense at its own time. -/
+private theorem final_joinedAt_of_update (Q : HealthyQueryAt S A V cfg M cap)
+    {y : Fin (Fintype.card V)} {j r : Nat} {ell : ACLabel (goldilocksNode Q.params)}
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell) :
+    Q.trace.JoinedAt y (Q.trace.time j) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hc : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).CallAt y j ell := by
+    have h := hu.1
+    rwa [projectedTrace_projAC] at h
+  rw [projectedTrace_joined_iff S policy Q.run.2 Q.hn Q.valid]
+  have ht : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).time j = Q.trace.time j := by
+    rw [Simulation.nativeACTrace_time_eq, projectedTrace_time]
+  rw [← ht, nativeACTrace_joined_state S policy Q.run.2 Q.hn Q.valid hc]
+  · have h : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j) := hu.2.2.2
+    rw [projectedTrace_projAC] at h
+    rw [ht]
+    exact h
+  · rintro ⟨l, hl, hrs⟩
+    have heq : l = ell := Option.some.inj (hl.2.symm.trans hc.2)
+    rw [heq, hu.2.1] at hrs
+    cases hrs
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_row_of_fast_update_origin`.
+ **The per-node report row from a fast update, with the finality split.**
+`final_report_row_of_fast_update` with its per-cut finality premise discharged by
+`final_finality_below_or_higher_report_of_origin_anc` (`Z = B`) at the high origin that the fast
+update itself writes: the update's lock block `O = viable_ancestor(Φ_j, D)`, above `B` because `B`
+is viable at the update, and high because `B` is. Requires the update after `c_z`. -/
+theorem final_report_row_of_fast_update_origin_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {c : Time} {y : Fin (Fintype.card V)} {j i r : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) (hji : j < i)
+    (hzj : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time j)
+    {B D : Blk Q.params} {CV}
+    (hfu : AC.FastUpdateAt Q.trace.projAC y j r D CV)
+    (hBD : Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
+    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+      {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
+      Q.params.committeeSize)
+    (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ Q.trace.time i →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y i ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i))
+    (hib : Q.trace.time i ≤ Q.deadline)
+    {T : Time} (hiT : Q.trace.time i ≤ T) (hic : Q.trace.time i ≤ c)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
     (hhigh : ∀ q, j ≤ q → q ≤ i → B ∈ (Q.trace.state y q).fg.tree →
@@ -676,7 +890,8 @@ theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M c
         rw [hfr] at h
         exact h
       have hBt : B ∈ ellj.frame.tree := final_toFG_frame_mem Q hyj hu.1 hBj hFB'
-      have hcand := final_held_origin_viable Q hcover hyj hu.1 ((hm hji.le).trans hib) hO1 hO2
+      have hcand := final_held_origin_viable_upTo Q hcover hyj hu.1 ((hm hji.le).trans hib)
+        ((hm hji.le).trans hiT) hO1 hO2
         (hhigh j le_rfl hji.le) hBt
       exact (AC.anc_viableAncestor_of_ancestorCandidate hPhi
         (Frame.ancestorCandidate_iff.mpr hcand.symm) hDt
@@ -692,14 +907,72 @@ theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M c
     refine ⟨?_, final_joinedAt_of_update Q hu, ⟨CV, ellj, D, hu.1, Or.inl hfu, rfl⟩, hhighO⟩
     change Q.run.2.key y ∉ Q.run.2.faultyAt _
     rwa [max_eq_right hzj]
-  exact final_report_row_of_fast_update Q hcover hy hji hfu hBD hslot hf hext hc hcall hjoin hib
-    hic hO1 hO2 hhigh fun q hjq hqi =>
+  exact final_report_row_of_fast_update_upTo Q hcover hy hji hfu hBD hslot hf hext hc hcall hjoin
+    hib
+    hiT hic hO1 hO2 hhigh fun q hjq hqi =>
       final_finality_below_or_higher_report_of_origin_anc Q hcover
         (fun hf' => hy (Q.run.2.faultyAt_mono (hm hqi) hf')) ((hm hqi).trans hib) ho
         (hm hjq) hBO
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **The report row of a validator by its signing deadline.** After a post-drain slot `u`
+/-- **The per-node report row from a fast update, with the finality split.**
+`final_report_row_of_fast_update` with its per-cut finality premise discharged by
+`final_finality_below_or_higher_report_of_origin_anc` (`Z = B`) at the high origin that the fast
+update itself writes: the update's lock block `O = viable_ancestor(Φ_j, D)`, above `B` because `B`
+is viable at the update, and high because `B` is. Requires the update after `c_z`. -/
+theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {c : Time} {y : Fin (Fintype.card V)} {j i r : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) (hji : j < i)
+    (hzj : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time j)
+    {B D : Blk Q.params} {CV}
+    (hfu : AC.FastUpdateAt Q.trace.projAC y j r D CV)
+    (hBD : Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
+    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+      {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
+      Q.params.committeeSize)
+    (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ Q.trace.time i →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y i ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i))
+    (hib : Q.trace.time i ≤ Q.deadline) (hic : Q.trace.time i ≤ c)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ q, j ≤ q → q ≤ i → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_row_of_fast_update_origin_upTo (T := Q.deadline) Q hcover hy hji hzj hfu hBD hslot hf
+      hext hc hcall hjoin hib hib hic hO1 hO2 hhigh
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_row_by_sign_gap`.
+ **The report row of a validator by its signing deadline.** After a post-drain slot `u`
 (`gbar ≤ t_u`, `c_z ≤ t_u + 6Δ`) with signing window `[t_{u+1} + 2Δ, t_{u+1} + 2Δ + G·Δ]` by `c`
 and the deadline, a validator `y` honest through the window reports above `B` by `c`, or some
 earlier strictly higher held report above `B` exists by `c`. The report is at `y`'s first signing
@@ -710,7 +983,7 @@ above `B` (for `r = u`, `final_post_drain_update_selection` with `final_renewal_
 `r > u`, the renewal selection); `hext`, every honest slot-`r + 1` vote by the window end extends
 `B` (for `r = u`, `final_post_drain_next_votes_extend`; for `r > u`, open); `hO1`/`hO2`/`hhigh`,
 the anchor target's compatibility and height. -/
-theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_report_row_by_sign_gap_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -719,7 +992,9 @@ theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : T
     (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
     (hbound :
         (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
-        ≤ Q.deadline) {c : Time} (hwc :
+        ≤ Q.deadline)
+    {T : Time} (hWT : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+        ≤ T) {c : Time} (hwc :
             (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) ≤ c)
     {y : Fin (Fintype.card V)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
@@ -738,13 +1013,13 @@ theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : T
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
       Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
-        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
     (hhigh : ∀ q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q → Q.trace.time q ≤
@@ -823,12 +1098,79 @@ theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : T
     rw [hti]; linarith
   have hg1 : AC.gbar Q.gst ≤ Q.params.ts (r + 1 : Nat) :=
     hmargin.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast (by omega : u ≤ r + 1)))
-  exact final_report_row_of_fast_update_origin Q hcover hyi hji (by linarith) hfu hBD
+  exact final_report_row_of_fast_update_origin_upTo Q hcover hyi hji (by linarith) hfu hBD
     (hti ▸ hslot)
     ((final_native_regime Q hib).2.2.2.2.2.1 (Q.trace.time i) (h0 i) le_rfl (r + 1) hg1 hnext)
     (fun x q e hx hv hq hs => hext r hur x q e hx hv (hq.trans (hti ▸ htb)) hs) hc hcall hjoin
-    hib (hti ▸ htb.trans hwc) hO1 hO2
+    hib ((hti ▸ htb).trans hWT) (hti ▸ htb.trans hwc) hO1 hO2
     (fun q hjq hqi => hhigh q (by linarith [hm hjq]) ((hm hqi).trans (hti ▸ htb)))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The report row of a validator by its signing deadline.** After a post-drain slot `u`
+(`gbar ≤ t_u`, `c_z ≤ t_u + 6Δ`) with signing window `[t_{u+1} + 2Δ, t_{u+1} + 2Δ + G·Δ]` by `c`
+and the deadline, a validator `y` honest through the window reports above `B` by `c`, or some
+earlier strictly higher held report above `B` exists by `c`. The report is at `y`'s first signing
+tick in the window (`SignGapAt`); its fast lock is the latest completed update of slot `r ≥ u`:
+the slot-`u` update at the window start when `y` signs there, a later renewal otherwise.
+Compositional inputs: `hsupply`, every such update of `y` by the window end is fast on a block
+above `B` (for `r = u`, `final_post_drain_update_selection` with `final_renewal_fast_update`; for
+`r > u`, the renewal selection); `hext`, every honest slot-`r + 1` vote by the window end extends
+`B` (for `r = u`, `final_post_drain_next_votes_extend`; for `r > u`, open); `hO1`/`hO2`/`hhigh`,
+the anchor target's compatibility and height. -/
+theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
+    (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound :
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+        ≤ Q.deadline) {c : Time} (hwc :
+            (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) ≤ c)
+    {y : Fin (Fintype.card V)}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)))
+    {B : Blk Q.params}
+    (hsupply : ∀ r j lr, u ≤ r → Q.trace.time j ≤
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      AC.UpdateAt Q.trace.projAC y j r lr →
+      ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hext : ∀ r, u ≤ r → ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q → Q.trace.time q ≤
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_row_by_sign_gap_upTo (T := Q.deadline) Q hcover hmargin hzu hpub hbound hbound hwc hy
+      hsupply hext hO1 hO2 hhigh
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The native report cover.** The report cover of `final_seed_height_native` for nodes honest
@@ -893,6 +1235,114 @@ theorem final_report_cover_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a :
       (fun hf => hz (Q.run.2.faultyAt_mono hd hf)) (hsupply z) hext hO1 hO2 (hhigh z)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- Time-scoped form (writes by `T`) of `final_report_cover_post_drain`.
+ **The post-drain native report cover.** `final_report_cover_by_sign_gap` for the head `B`
+of a post-drain unanimous slot `u` (the designated proposer's own slot-`u` block), without the
+renewal inputs: after `u` either some strictly higher held report above `B` exists by the window
+end (`final_renewal_inputs`, escape case, through `final_higher_report_of_escape`), or the
+updates of slots `r > u` are fast above `B` and the votes of slots `> u + 1` extend it; slot `u`
+itself is `final_post_drain_fast_update` and `final_post_drain_next_votes_extend`. The conclusion
+is the report cover of `final_seed_height_native`. -/
+theorem final_report_cover_post_drain_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    {B : Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ Q.deadline)
+    {T : Time} (hWT : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+        ≤ T) {c d : Time}
+    (hwc : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ c)
+    (hd : max (Healing.cutZ Q.params.toParams Q.gst) (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ d)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s T →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ y q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
+      Q.trace.time q ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
+  have hΔ := Q.params.toParams.hΔ
+  have hG : (0 : Time) ≤ (A.signGap : Time) * Q.params.Δ := by positivity
+  have hsucc : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
+    simp only [AC.ACParams.ts]; push_cast; ring
+  have hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline := by linarith
+  have hmargin : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
+  have hBU := (own_proposal_accepted Q ho hta
+    (fun h => hz (Q.run.2.faultyAt_mono (le_add_of_nonneg_right hΔ.le) h))).2.2.2
+  have hu0 : 0 < u := by
+    rw [Healing.drainTime_eq] at hR
+    have := (AC.ts_le_iff Q.params).1 hR
+    push_cast at this
+    omega
+  have ha0 : 0 ≤ a := by
+    obtain ⟨⟨_, i, _, _, _, _, hi⟩, _⟩ := hreset
+    exact hi ▸ Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid i
+  have hai : a < Q.params.ts u := (Healing.lt_drainTime (sp := Q.params) ha0).trans_le hR
+  have has : Q.params.slot a < u + 1 := by
+    by_contra hc
+    have := (AC.ts_le_iff_le_slot Q.params ha0 (u : Int)).mpr (by omega)
+    linarith
+  have hun := final_post_drain_unanimous Q hreset hcover le_rfl hR (by linarith) hBs ho hta
+    hdes hz
+  rcases final_renewal_inputs Q hreset hcover hBU hBs hu0
+      (fun x j e hx hv hjd hs => hun x j e hx hv hs hjd) hgu (hR.trans (by linarith)) hTb
+      (T := (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ)) hbound with hesc | ⟨hsup, hvot⟩
+  · exact Or.inr (final_higher_report_of_escape Q hbound hwc hesc)
+  have hnext := final_post_drain_next_votes_extend Q hbound hBU hBs hgu (by linarith)
+    (fun x j e hx hv hjb hs => hun x j e hx hv hs (hjb.trans hbound)) hreset hcover has
+  refine final_report_cover_of_acquisition Q fun y hy => ?_
+  have hyw : ∀ t, t ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) → Q.run.2.key y ∉ Q.run.2.faultyAt t :=
+    fun t ht hf => hy (Q.run.2.faultyAt_mono (ht.trans ((le_max_right _ _).trans hd)) hf)
+  refine final_report_row_by_sign_gap_upTo Q hcover hmargin hzu hpub hbound hWT hwc
+    (fun hf => hy (Q.run.2.faultyAt_mono hd hf)) ?_ ?_ hO1 hO2 (hhigh y)
+  · intro r j lr hur hj hup
+    rcases hur.lt_or_eq with hlt | rfl
+    · exact hsup y r j lr (hyw _ hj) hlt hj hup
+    · obtain ⟨-, hfast⟩ := final_post_drain_fast_update Q hreset hcover hR hgu hTb hBs ho hta
+        hdes hz (hyw _ hj) hup
+      exact ⟨_, _, hfast, .refl⟩
+  · intro r hur x q e hx hv hq hs
+    rcases hur.lt_or_eq with hlt | rfl
+    · exact hvot r hlt x q e hx hv hq hs
+    · exact hnext x q e hx hv hq hs
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The post-drain native report cover.** `final_report_cover_by_sign_gap` for the head `B`
 of a post-drain unanimous slot `u` (the designated proposer's own slot-`u` block), without the
 renewal inputs: after `u` either some strictly higher held report above `B` exists by the window
@@ -949,13 +1399,59 @@ theorem final_report_cover_post_drain (Q : HealthyQueryAt S A V cfg M cap) {a : 
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_cover_post_drain_upTo (T := Q.deadline) Q hreset hcover hR hgu hBs ho hta hdes hz hzu
+      hpub hbound hbound hwc hd hO1 hO2 hhigh
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The post-drain native report cover, with origin compatibility discharged.**
+`final_report_cover_post_drain` without its `hO1`/`hO2` inputs: the high and healed origins
+written by the signing-window end compare with `B`, or a strictly higher held report above `B`
+exists by then (`final_post_drain_origins_compatible`), which is the cover's second disjunct. -/
+theorem final_report_cover_post_drain_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    {B : Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ Q.deadline) {c d : Time}
+    (hwc : (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ c)
+    (hd : max (Healing.cutZ Q.params.toParams Q.gst) (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) ≤ d)
+    (hhigh : ∀ y q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
+      Q.trace.time q ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
   have hΔ := Q.params.toParams.hΔ
   have hG : (0 : Time) ≤ (A.signGap : Time) * Q.params.Δ := by positivity
   have hsucc : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
     simp only [AC.ACParams.ts]; push_cast; ring
   have hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline := by linarith
-  have hmargin : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
   have hBU := (own_proposal_accepted Q ho hta
     (fun h => hz (Q.run.2.faultyAt_mono (le_add_of_nonneg_right hΔ.le) h))).2.2.2
   have hu0 : 0 < u := by
@@ -963,39 +1459,14 @@ theorem final_report_cover_post_drain (Q : HealthyQueryAt S A V cfg M cap) {a : 
     have := (AC.ts_le_iff Q.params).1 hR
     push_cast at this
     omega
-  have ha0 : 0 ≤ a := by
-    obtain ⟨⟨_, i, _, _, _, _, hi⟩, _⟩ := hreset
-    exact hi ▸ Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid i
-  have hai : a < Q.params.ts u := (Healing.lt_drainTime (sp := Q.params) ha0).trans_le hR
-  have has : Q.params.slot a < u + 1 := by
-    by_contra hc
-    have := (AC.ts_le_iff_le_slot Q.params ha0 (u : Int)).mpr (by omega)
-    linarith
   have hun := final_post_drain_unanimous Q hreset hcover le_rfl hR (by linarith) hBs ho hta
     hdes hz
-  rcases final_renewal_inputs Q hreset hcover hBU hBs hu0
+  rcases final_post_drain_origins_compatible Q hreset hcover hBU hBs hu0
       (fun x j e hx hv hjd hs => hun x j e hx hv hs hjd) hgu (hR.trans (by linarith)) hTb
-      (T := (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
-      (A.signGap : Time) * Q.params.Δ)) hbound with hesc | ⟨hsup, hvot⟩
+      hbound with hesc | ⟨hO1, hO2⟩
   · exact Or.inr (final_higher_report_of_escape Q hbound hwc hesc)
-  have hnext := final_post_drain_next_votes_extend Q hbound hBU hBs hgu (by linarith)
-    (fun x j e hx hv hjb hs => hun x j e hx hv hs (hjb.trans hbound)) hreset hcover has
-  refine final_report_cover_of_acquisition Q fun y hy => ?_
-  have hyw : ∀ t, t ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
-      (A.signGap : Time) * Q.params.Δ) → Q.run.2.key y ∉ Q.run.2.faultyAt t :=
-    fun t ht hf => hy (Q.run.2.faultyAt_mono (ht.trans ((le_max_right _ _).trans hd)) hf)
-  refine final_report_row_by_sign_gap Q hcover hmargin hzu hpub hbound hwc
-    (fun hf => hy (Q.run.2.faultyAt_mono hd hf)) ?_ ?_ hO1 hO2 (hhigh y)
-  · intro r j lr hur hj hup
-    rcases hur.lt_or_eq with hlt | rfl
-    · exact hsup y r j lr (hyw _ hj) hlt hj hup
-    · obtain ⟨-, hfast⟩ := final_post_drain_fast_update Q hreset hcover hR hgu hTb hBs ho hta
-        hdes hz (hyw _ hj) hup
-      exact ⟨_, _, hfast, .refl⟩
-  · intro r hur x q e hx hv hq hs
-    rcases hur.lt_or_eq with hlt | rfl
-    · exact hvot r hlt x q e hx hv hq hs
-    · exact hnext x q e hx hv hq hs
+  · exact final_report_cover_post_drain_upTo Q hreset hcover hR hgu hBs ho hta hdes hz hzu hpub
+      hbound le_rfl hwc hd hO1 hO2 hhigh
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 

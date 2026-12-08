@@ -225,6 +225,115 @@ private theorem final_compatible_of_vote (Q : HealthyQueryAt S A V cfg M cap)
   exact AC.anc_total hU hXH hYH
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **A source write compares with a block its label's earlier votes extend.** A bounded honest
+result (with `D` below its block) or optimistic write of label `l`, after `c_z`, compares with
+`P` when every honest vote of slot `l` at a cut up to the write extends `P`: the write's honest
+supporter votes before it, on a head above `D`. -/
+theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg M cap)
+    {x : Fin (Fintype.card V)} {r l : Nat} {D P : Blk Q.params}
+    (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
+    (hrd : Q.trace.time r ≤ Q.deadline)
+    (hcut : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l)
+    (hsrc : (∃ C CV, AC.ResultAt Q.trace.projAC x r l C CV ∧ Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D C) ∨
+      ∃ CV, AC.OptimisticLockAt Q.trace.projAC x r l D CV)
+    (hv : ∀ z q e, q ≤ r → Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC z q e → e.msg.slot = l → AC.VoteExtends (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P) :
+    Compatible (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D P := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hΔ := Q.params.toParams.hΔ
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  obtain ⟨hpos, -⟩ := final_cutZ_snapshot Q
+  rcases hsrc with ⟨C, CV, hres, hDC⟩ | ⟨CV, hop⟩
+  · obtain ⟨z, q, e, hz, -, hvq, hes, hDe⟩ := final_slot_source_supporter Q hx hrd hcut
+      (Or.inl ⟨C, CV, hres, hDC⟩)
+    obtain ⟨ell, hu, -⟩ := hres
+    have htr : Q.trace.time r = Q.params.ts l + 6 * Q.params.Δ := hu.2.2.1
+    have hqt := final_vote_time_le Q hz hvq
+    rw [hes] at hqt
+    have hqr : q ≤ r := le_of_lt (lt_of_not_ge fun h => by
+      have := hrun.time_mono h
+      linarith)
+    exact final_compatible_of_vote Q hDe (hv z q e hqr hz hvq hes)
+  · have hsl : Q.params.slot (Q.trace.time r) = l := by
+      obtain ⟨-, -, -, hsl, -⟩ := id hop
+      exact hsl
+    have hstart : Q.params.ts l ≤ Q.trace.time r :=
+      (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg r) (l : Int)).mpr
+        (by exact_mod_cast hsl.ge)
+    obtain ⟨-, -, -, -, -, hcs', -, -⟩ := final_native_regime Q hrd
+    have hf := hcs' _ (hrun.time_nonneg r) le_rfl l
+      (Healing.gbar_le_of_cutZ_le Q.params hcut) hstart
+    obtain ⟨z, q, e, hqr, hz, hvq, hes, hDe⟩ :=
+      Compose.Growing.SleepyKernel.optimistic_supporter_le_at hac hK.hP hpos hx hf hop
+    exact final_compatible_of_vote Q hDe (hv z q e hqr hz hvq hes)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- After a reset draining before slot `u + 1`, the reset is by the deadline and every label
+after `u` starts after `c_z`: the reset seed's label bounds `c_z`. -/
+private theorem final_label_cutZ (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts (u + 1 : Nat))
+    (hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline) :
+    a ≤ Q.deadline ∧
+      ∀ l, u + 1 ≤ l → Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hΔ := Q.params.toParams.hΔ
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have G : Generic.HeldStoreGeometry Q.deadline Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.deadline
+  have pairing := Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn Q.trace
+    (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+    (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+  obtain ⟨hpos, hz0, hzd, c₀, hsnap⟩ := final_cutZ_snapshot Q
+  have ha0 : 0 ≤ a := by
+    obtain ⟨⟨_, i, _, _, _, _, hi⟩, _⟩ := hreset
+    exact hi ▸ hrun.time_nonneg i
+  have hau : a < Q.params.ts (u + 1 : Nat) :=
+    (Healing.lt_drainTime (sp := Q.params) ha0).trans_le hR
+  have hsa' : Q.params.slot a < u := by
+    have hR' := hR
+    rw [Healing.drainTime_eq] at hR'
+    have := (AC.ts_le_iff Q.params).mp hR'
+    push_cast at this
+    have := Q.params.two_le_k
+    omega
+  have hats : a < Q.params.ts (Q.params.slot a + 1 : Nat) := lt_of_not_ge fun h => by
+    have := (AC.ts_le_iff_le_slot Q.params ha0 _).mp h
+    push_cast at this
+    omega
+  have had : a ≤ Q.deadline := by
+    have := (AC.ts_le_iff Q.params).mpr (show ((Q.params.slot a + 1 : Nat) : Int) ≤ u by omega)
+    linarith
+  obtain ⟨x₀, r₀, m₀, S₀, hS, hr₀a, hm₀⟩ := Generic.selected_reset_seed_of_geometry G src
+    pairing hrun hac.localRun hac.vstart hz0 hzd hsnap hreset had
+    (final_reset_quarantine Q hcover ha0 had)
+  have hcutS := Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos hS
+    (hr₀a.trans had) hz0 hzd hsnap
+  have hsa : Q.params.slot a ≤ u := by
+    have := (AC.ts_le_iff_le_slot Q.params ha0 ((u + 1 : Nat) : Int)).not.mp (not_le.mpr hau)
+    push_cast at this
+    omega
+  have hm₀' : m₀ ≤ Q.params.slot a := hm₀
+  have hcut : ∀ l, u + 1 ≤ l → Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l :=
+    fun l hl => hcutS.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast (by omega : m₀ ≤ l)))
+  exact ⟨had, hcut⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The earlier writes at a cut compare with the unanimous head.** At a cut `c` by a horizon
 `T`, in a slot at most `m + 1`, when the honest votes of the slots `u + 1 … m` by `T` and those of
 slot `m + 1` before `c` extend the unanimous post-drain head `P`, every high origin written before
@@ -298,37 +407,7 @@ private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : 
   have hsucc := AC.ts_succ u (sp := Q.params)
   have hcd : Q.trace.time c ≤ Q.deadline := hcT.trans hTd
   have hc0 := hrun.time_nonneg c
-  have ha0 : 0 ≤ a := by
-    obtain ⟨⟨_, i, _, _, _, _, hi⟩, _⟩ := hreset
-    exact hi ▸ hrun.time_nonneg i
-  have hau : a < Q.params.ts (u + 1 : Nat) :=
-    (Healing.lt_drainTime (sp := Q.params) ha0).trans_le hR
-  have hsa' : Q.params.slot a < u := by
-    have hR' := hR
-    rw [Healing.drainTime_eq] at hR'
-    have := (AC.ts_le_iff Q.params).mp hR'
-    push_cast at this
-    have := Q.params.two_le_k
-    omega
-  have hats : a < Q.params.ts (Q.params.slot a + 1 : Nat) := lt_of_not_ge fun h => by
-    have := (AC.ts_le_iff_le_slot Q.params ha0 _).mp h
-    push_cast at this
-    omega
-  have had : a ≤ Q.deadline := by
-    have := (AC.ts_le_iff Q.params).mpr (show ((Q.params.slot a + 1 : Nat) : Int) ≤ u by omega)
-    linarith
-  obtain ⟨x₀, r₀, m₀, S₀, hS, hr₀a, hm₀⟩ := Generic.selected_reset_seed_of_geometry G src
-    pairing hrun hac.localRun hac.vstart hz0 hzd hsnap hreset had
-    (final_reset_quarantine Q hcover ha0 had)
-  have hcutS := Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos hS
-    (hr₀a.trans had) hz0 hzd hsnap
-  have hsa : Q.params.slot a ≤ u := by
-    have := (AC.ts_le_iff_le_slot Q.params ha0 ((u + 1 : Nat) : Int)).not.mp (not_le.mpr hau)
-    push_cast at this
-    omega
-  have hm₀' : m₀ ≤ Q.params.slot a := hm₀
-  have hcut : ∀ l, u + 1 ≤ l → Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l :=
-    fun l hl => hcutS.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast (by omega : m₀ ≤ l)))
+  obtain ⟨had, hcut⟩ := final_label_cutZ Q hreset hcover hR hub
   have hcm : Q.trace.time c < Q.params.ts (m + 2 : Nat) := lt_of_not_ge fun h => by
     have := (AC.ts_le_iff_le_slot Q.params hc0 ((m + 2 : Nat) : Int)).mp h
     change ((m + 2 : Nat) : Int) ≤ (Q.params.slot (Q.trace.time c) : Int) at this
@@ -343,41 +422,22 @@ private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : 
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D P := by
     intro x r l D hrc hx hl hsrc
     have hrc' := hm hrc.le
-    have hrd : Q.trace.time r ≤ Q.deadline := hrc'.trans hcd
-    rcases hsrc with ⟨C, CV, hres, hDC⟩ | ⟨CV, hop⟩
-    · obtain ⟨z, q, e, hz, -, hv, hes, hDe⟩ := final_slot_source_supporter Q hx hrd (hcut l hl)
-        (Or.inl ⟨C, CV, hres, hDC⟩)
-      obtain ⟨ell, hu, -⟩ := hres
-      have htr : Q.trace.time r = Q.params.ts l + 6 * Q.params.Δ := hu.2.2.1
-      have h2 := AC.ts_succ (m + 1) (sp := Q.params)
-      have hlm : l ≤ m := by
-        by_contra hlm
-        have := (AC.ts_le_iff Q.params).mpr (show ((m + 1 : Nat) : Int) ≤ l by omega)
-        linarith
-      have hqt := final_vote_time_le Q hz hv
-      rw [hes] at hqt
-      exact final_compatible_of_vote Q hDe
-        (hprev l hl hlm z q e hz hv (by linarith) hes)
-    · have hsl : Q.params.slot (Q.trace.time r) = l := by
-        obtain ⟨-, -, -, hsl, -⟩ := id hop
-        exact hsl
-      have hstart : Q.params.ts l ≤ Q.trace.time r :=
-        (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg r) (l : Int)).mpr
-          (by exact_mod_cast hsl.ge)
-      obtain ⟨-, -, -, -, -, hcs', -, -⟩ := final_native_regime Q hrd
-      have hf := hcs' _ (hrun.time_nonneg r) le_rfl l
-        (Healing.gbar_le_of_cutZ_le Q.params (hcut l hl)) hstart
-      obtain ⟨z, q, e, hqr, hz, hv, hes, hDe⟩ :=
-        Compose.Growing.SleepyKernel.optimistic_supporter_le_at hac hK.hP hpos hx hf hop
-      have hlc : l ≤ m + 1 := by
-        have : Q.params.slot (Q.trace.time r) ≤ Q.params.slot (Q.trace.time c) :=
-          AC.slot_mono Q.params (hrun.time_nonneg r) hrc'
-        omega
-      rcases Nat.lt_or_ge l (m + 1) with hlm | hlm
-      · exact final_compatible_of_vote Q hDe
-          (hprev l hl (by omega) z q e hz hv ((hm hqr).trans (hrc'.trans hcT)) hes)
-      · exact final_compatible_of_vote Q hDe
-          (hcur z q e (lt_of_le_of_lt hqr hrc) hz hv (by omega))
+    have hlc : l ≤ m + 1 := by
+      have hsl : Q.params.ts l ≤ Q.trace.time r := by
+        rcases hsrc with ⟨C, CV, ⟨ell, hu, -⟩, -⟩ | ⟨CV, ell, A', -, hsl, -⟩
+        · have htr : Q.trace.time r = Q.params.ts l + 6 * Q.params.Δ := hu.2.2.1
+          linarith
+        · exact (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg r) (l : Int)).mpr
+            (by exact_mod_cast (show Q.params.slot (Q.trace.time r) = l from hsl).ge)
+      have := (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg c) (l : Int)).mp
+        (hsl.trans hrc')
+      change ((l : Nat) : Int) ≤ (Q.params.slot (Q.trace.time c) : Int) at this
+      omega
+    refine final_source_compatible_of_votes Q hx (hrc'.trans hcd) (hcut l hl) hsrc
+      fun z q e hqr hz hv hes => ?_
+    rcases Nat.lt_or_ge l (m + 1) with hlm | hlm
+    · exact hprev l hl (by omega) z q e hz hv ((hm hqr).trans (hrc'.trans hcT)) hes
+    · exact hcur z q e (lt_of_le_of_lt hqr hrc) hz hv (by omega)
   refine ⟨source, fun z r l O' ho hrc => ?_, fun _ C l x w O' OV hw hx hC hwr hCO hl => ?_⟩
   · have hrd : Q.trace.time r ≤ Q.deadline := (hm hrc.le).trans hcd
     have hx : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
@@ -904,6 +964,109 @@ theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     exact (final_renewal_votes_extend Q hreset hcover hP hslot hu hun hgu hR hTb hTd
       (Q.params.slot (Q.trace.time q))).resolve_left hesc (r + 1) (by omega) (by omega) x q e hx
       ⟨ell, hc⟩ hqT hes
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The writes by a horizon compare with a unanimous post-drain head, or a higher report
+exists.** After a unanimous post-drain slot `u` with head `P`, every high origin written by
+`T ≤ Q.deadline` and, under the cover, every healed origin written by `T` compares with `P`,
+unless a node honest at its report and at `c_z` reports a strictly higher descendant of `P` by
+`T`. Labels up to `u` are below `P`; a later write has an honest supporting vote of its label at
+or before it, and those votes extend `P` (`final_renewal_votes_extend`). -/
+theorem final_post_drain_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} {P : Blk Q.params} (hP : P ∈ Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+    (hslot : P.slot = u) (hu : 0 < u)
+    (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ Q.deadline →
+      e.msg.slot = u → e.msg.head = P.root)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts (u + 1 : Nat))
+    (hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline)
+    {T : Time} (hTd : T ≤ Q.deadline) :
+    Healing.Growing.HigherReportBy Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst P T ∨
+      ((∀ z r l O', Healing.Growing.HighOrigin Q.trace
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+        Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' P) ∧
+      (Healing.Growing.HighSourceCover Q.trace
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+        Compose.Growing.HealedOrigin Q.trace
+            (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+          (Healing.Growing.healedLockFloor Q.params a)
+          (Healing.Growing.healedOriginFloor Q.params a) C s T → Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C P)) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hΔ := Q.params.toParams.hΔ
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hm := hrun.time_mono
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hU := hac.localRun.coherent
+  have G : Generic.HeldStoreGeometry Q.deadline Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.deadline
+  by_cases hesc : Healing.Growing.HigherReportBy Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst P T
+  · exact Or.inl hesc
+  refine Or.inr ?_
+  have hsucc := AC.ts_succ u (sp := Q.params)
+  have hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline := by linarith
+  have hvotes := (final_renewal_votes_extend Q hreset hcover hP hslot hu hun hgu hR hTb hTd
+    (Q.params.slot T)).resolve_left hesc
+  obtain ⟨had, hcut⟩ := final_label_cutZ Q hreset hcover hR hub
+  -- a result or optimistic write of a label after `u`, by `T`, compares with `P`
+  have source : ∀ (x : Fin (Fintype.card V)) r l (D : Blk Q.params), Q.trace.time r ≤ T →
+      Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r) → u + 1 ≤ l →
+      ((∃ C CV, AC.ResultAt Q.trace.projAC x r l C CV ∧ Anc (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D C) ∨
+        ∃ CV, AC.OptimisticLockAt Q.trace.projAC x r l D CV) → Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D P := by
+    intro x r l D hrT hx hl hsrc
+    have hT0 : 0 ≤ T := (hrun.time_nonneg r).trans hrT
+    have hlT : l ≤ Q.params.slot T := by
+      have hsl : Q.params.ts l ≤ Q.trace.time r := by
+        rcases hsrc with ⟨C, CV, ⟨ell, hu', -⟩, -⟩ | ⟨CV, ell, A', -, hsl, -⟩
+        · have htr : Q.trace.time r = Q.params.ts l + 6 * Q.params.Δ := hu'.2.2.1
+          linarith
+        · exact (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg r) (l : Int)).mpr
+            (by exact_mod_cast (show Q.params.slot (Q.trace.time r) = l from hsl).ge)
+      have := (AC.ts_le_iff_le_slot Q.params hT0 (l : Int)).mp (hsl.trans hrT)
+      change ((l : Nat) : Int) ≤ (Q.params.slot T : Int) at this
+      omega
+    exact final_source_compatible_of_votes Q hx (hrT.trans hTd) (hcut l hl) hsrc
+      fun z q e hqr hz hv hes => hvotes l hl hlT z q e hz hv ((hm hqr).trans hrT) hes
+  have hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ T → Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' P := by
+    intro z r l O' ho hrT
+    have hrd : Q.trace.time r ≤ Q.deadline := hrT.trans hTd
+    have hx : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+      hrun.antitone (le_max_right _ _) ho.1
+    obtain ⟨-, D, CV, -, hfl, hOD⟩ := Generic.selected_highOrigin_raw_head_at G src hrun ho hrd
+    rcases Nat.lt_or_ge u l with hul | hlu
+    · exact Compose.Growing.compatible_of_anc_left hU hOD
+        (source z r l D hrT hx hul (final_lock_same_slot_source Q hx (Or.inl ⟨CV, hfl⟩)))
+    · exact Or.inl (final_high_origin_below_unanimous Q hcover hP hun hgu hub ho hlu hrd)
+  refine ⟨hO1, fun _ C s hC => ?_⟩
+  rcases Nat.lt_or_ge u s with hsu | hsu
+  · rcases Compose.Growing.healedOrigin_iff.1 hC with ⟨-, horig⟩ | ⟨-, hlock⟩ | ⟨x, i, hib, ho⟩
+    · obtain ⟨x, i, CV, hx, hib, hres | hop⟩ := Compose.Growing.originWithin_iff.1 horig
+      · exact source x i s C hib hx hsu (Or.inl ⟨C, CV, hres, .refl⟩)
+      · exact source x i s C hib hx hsu (Or.inr ⟨CV, hop⟩)
+    · obtain ⟨x, i, hx, hib, hl⟩ := Compose.Growing.lockWithin_iff.1 hlock
+      exact source x i s C hib hx hsu (final_lock_same_slot_source Q hx hl)
+    · exact hO1 x i s C ho hib
+  · exact Or.inl (final_healed_below_unanimous Q hcover hreset had hP hun hgu hub
+      (hC.mono hTd) (by omega))
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
