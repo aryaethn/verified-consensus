@@ -13,13 +13,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A high report inside its own quarantine is held below a later native
 proposal's actual parent. The later proposal uses the deadline cover, not a
 quarantine extension to its own time; no warm frame window is required. -/
-theorem final_high_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -81,7 +81,7 @@ theorem final_high_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Ti
 set_option backward.isDefEq.respectTransparency false in
 /-- The native high-report passage discharges the strict parent-growth
 supplier at the actual acceptance pre-cut, without a warm frame window. -/
-theorem final_seed_parent_above_high_report (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)

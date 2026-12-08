@@ -19,10 +19,10 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- Selected replay puts a maximum-height viable head above cached finality. -/
-theorem final_full_frame (Q : FinalQueryAt S A V cfg M)
+theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) :
     ∃ B ∈ (Node.frame (Q.trace.state y i)).tree,
@@ -56,7 +56,7 @@ theorem final_full_frame (Q : FinalQueryAt S A V cfg M)
     exact Anc.restrict .refl hfB
 
 /-- An actual own proposal inherits the plateau floor from its viable parent. -/
-theorem final_proposal_window_height (Q : FinalQueryAt S A V cfg M)
+theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -79,7 +79,7 @@ theorem final_proposal_window_height (Q : FinalQueryAt S A V cfg M)
     (Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid)).1
 
 open Consensus.Goldilocks.Dynasty.Simulation in
-private theorem held_tree_mono (Q : FinalQueryAt S A V cfg M)
+private theorem held_tree_mono (Q : HealthyQueryAt S A V cfg M cap)
     (y : Fin (Fintype.card V)) {a b : Nat} (hab : a ≤ b) :
     (Q.trace.state y a).fg.tree ⊆ (Q.trace.state y b).fg.tree := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
@@ -109,7 +109,7 @@ private theorem held_tree_mono (Q : FinalQueryAt S A V cfg M)
     rw [Trace.state, ite_eq_right hs]
 
 /-- Held proposal entries survive later cuts unchanged, even if those cuts refuse blocks. -/
-theorem final_held_height_carry (Q : FinalQueryAt S A V cfg M)
+theorem final_held_height_carry (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {a b : Nat} {B : Blk Q.params}
     (hab : a ≤ b) (hB : B ∈ (Q.trace.state y a).fg.tree)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time b)) :
@@ -132,7 +132,7 @@ theorem final_held_height_carry (Q : FinalQueryAt S A V cfg M)
 
 /-- Every honest proposal observation inherits the plateau floor from its
 actual accepted own source, including observations that refuse the block. -/
-theorem final_honest_proposal_window_height (Q : FinalQueryAt S A V cfg M)
+theorem final_honest_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)

@@ -22,9 +22,9 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
-private theorem previous_slot_after_renewal (Q : FinalQueryAt S A V cfg M)
+private theorem previous_slot_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     {u : Nat} {t : Time}
     (ht : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ t) :
     Q.params.ts u ≤ Q.params.ts ((Q.params.slot t : Int) - 1) := by
@@ -37,7 +37,7 @@ private theorem previous_slot_after_renewal (Q : FinalQueryAt S A V cfg M)
     (by linarith : Q.params.ts (u + 1 : Nat) ≤ t)
   exact (AC.ts_le_iff Q.params).mpr (by push_cast at hs; omega)
 
-private theorem final_joined_after_renewal (Q : FinalQueryAt S A V cfg M)
+private theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i u : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
@@ -57,7 +57,7 @@ private theorem final_joined_after_renewal (Q : FinalQueryAt S A V cfg M)
 
 /-- A strict-later signing acquires a report from this validator, retaining
 the source ancestry needed by per-validator row coverage. -/
-theorem final_report_of_later_renewals_source (Q : FinalQueryAt S A V cfg M)
+theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {u : Nat} {B : Blk Q.params} {t' : Time}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
       (max (Healing.cutZ Q.params.toParams Q.gst)
@@ -120,7 +120,7 @@ theorem final_report_of_later_renewals_source (Q : FinalQueryAt S A V cfg M)
 /-- A signing strictly after the warm update supplies the reset consumer's
 report. Healthy wakefulness discharges joining; renewal history and viability
 remain internal suppliers, and honesty is charged at the reset snapshot too. -/
-theorem final_report_of_later_renewals (Q : FinalQueryAt S A V cfg M)
+theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
     {z y : Fin (Fintype.card V)} {k u : Nat} {B : Blk Q.params} {t' : Time}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (k + 1)))
     (hB : B ∈ (Q.trace.state z (k + 1)).fg.tree)
@@ -190,7 +190,7 @@ theorem final_report_of_later_renewals (Q : FinalQueryAt S A V cfg M)
 /-- Acquire a report for each fixed signer by the inclusive signing deadline.
 The boundary signing uses an actual selected update; later signing uses
 renewal history at its actual source call, not the boundary update's frame. -/
-theorem final_source_by_sign_gap (Q : FinalQueryAt S A V cfg M)
+theorem final_source_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {u : Nat} {B : Blk Q.params}
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
@@ -271,18 +271,18 @@ theorem final_source_by_sign_gap (Q : FinalQueryAt S A V cfg M)
     exact ⟨i, R, hi, hR, ht ▸ hbt, ht ▸ htb, hBR⟩
 
 /-- The actual ready reader remains honest at every bounded reset observation. -/
-theorem final_reader_honest (Q : FinalQueryAt S A V cfg M) {t : Time}
+theorem final_reader_honest (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
     (ht : t ≤ Q.deadline) : Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt t := by
   intro hf
   have hh := Q.ready.1
   rw [Model.Run.point] at hh
   apply hh
-  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using
+  simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using
     Q.run.2.faultyAt_mono ht hf
 
 /-- Source ancestry in an actual report gives the first honest proposal's
 height bound, using honesty at its proposal clock, not a later successor clock. -/
-theorem final_honest_proposal_report_height (Q : FinalQueryAt S A V cfg M)
+theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg M cap)
     {u : Nat} {z y : Fin (Fintype.card V)} {k i : Nat} {B R : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
@@ -328,7 +328,7 @@ theorem final_honest_proposal_report_height (Q : FinalQueryAt S A V cfg M)
 
 /-- Reset warmup supplies the report clock bounds and a fixed honest reader;
 selection and renewal evidence are still supplied separately. -/
-theorem reset_report_timing (Q : FinalQueryAt S A V cfg M)
+theorem reset_report_timing (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {s₀ u : Nat}
     (haf : Q.start + 4 * Q.params.Δ ≤ af)
     (hs : af ≤ Q.params.toParams.slotTime s₀) (hwu : s₀ + 2 * S.k ≤ u)
@@ -363,7 +363,7 @@ theorem reset_report_timing (Q : FinalQueryAt S A V cfg M)
 
 /-- An actual source report from the ready reader supplies the reset report
 height. Native selection and renewal producers must supply this source. -/
-theorem reset_report_of_source (Q : FinalQueryAt S A V cfg M)
+theorem reset_report_of_source (Q : HealthyQueryAt S A V cfg M cap)
     {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
@@ -389,7 +389,7 @@ theorem reset_report_of_source (Q : FinalQueryAt S A V cfg M)
 
 /-- Selection is only confirmation plus fastSelect at the actual fixed reader.
 Geometry/no-veto, renewals and the report-to-parent bridge remain separate. -/
-theorem final_acquired_report_row (Q : FinalQueryAt S A V cfg M)
+theorem final_acquired_report_row (Q : HealthyQueryAt S A V cfg M cap)
     {v p : Fin (Fintype.card V)} {u k : Nat} {B P : Blk Q.params}
     {af bf ΔF hold T : Time} {m hfront : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
@@ -497,7 +497,7 @@ theorem final_acquired_report_row (Q : FinalQueryAt S A V cfg M)
 
 /-- A report above a held anchor is above the anchor's actual self-entry.
 Report acquisition remains separate from this entry transport. -/
-theorem final_report_entry_ancestry (Q : FinalQueryAt S A V cfg M)
+theorem final_report_entry_ancestry (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {k : Nat} {t : Time} {B R : Blk Q.params}
     (ht : 0 ≤ t) (hb : t ≤ Q.deadline)
     (hle : ∀ q < k, Q.trace.time q ≤ t)

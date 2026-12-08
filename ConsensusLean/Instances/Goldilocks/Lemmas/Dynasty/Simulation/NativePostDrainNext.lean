@@ -25,14 +25,14 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- After a unanimous slot `u` after GST, every honest slot-`(u + 1)` vote up to
 `b ≤ Q.deadline` extends the unanimous proposal, for a reset `a` before slot `u + 1`
 under the quarantine or the high-source cover. The reset voter floor puts the
 finalized tip of each slot-`(u + 1)` cast below `P` and keeps `P` viable there. -/
-theorem final_post_drain_next_votes_extend (Q : FinalQueryAt S A V cfg M)
+theorem final_post_drain_next_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
     {b : Time} (hb : b ≤ Q.deadline) {u : Nat} {P : Blk Q.params}
     (hP : P ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
     (hslot : P.slot = u)

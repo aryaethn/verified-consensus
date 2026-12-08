@@ -22,12 +22,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The accepted bounded native suppliers assemble the execution-independent
 hand-over core. Only the split-slot timing remains as geometric input. -/
-theorem final_seed_core (Q : FinalQueryAt S A V cfg M) {a T : Time} {r σ : Nat}
+theorem final_seed_core (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)
@@ -74,7 +74,7 @@ theorem final_seed_core (Q : FinalQueryAt S A V cfg M) {a T : Time} {r σ : Nat}
 set_option backward.isDefEq.respectTransparency false in
 /-- A low reader retains the actual reset seed, including its pre-floor label
 and the earlier seed-time holding cut. No quarantine is needed at the read. -/
-theorem final_low_seed_held (Q : FinalQueryAt S A V cfg M) {a T t : Time} {r σ i : Nat}
+theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T t : Time} {r σ i : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)

@@ -389,7 +389,7 @@ theorem final_anchors_captured (Q : FinalQueryAt S A V cfg M)
     (final_anchor_admitted Q ha hh hbudget)
   have capture := native_boundary_finalized_capture S policy Q.run.2 Q.hn
     Q.valid Q.noCollision deadline0 reader.1 reader.2 hpos cache
-  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using capture
+  simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using capture
 
 /-- Captured anchors carry their real decoded block time into the actual
 finalized read; neither root membership nor decoder metadata is assumed. -/

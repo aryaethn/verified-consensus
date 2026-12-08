@@ -1316,7 +1316,8 @@ theorem native_seeded_vote_witness_of_reset {V : Type} [Fintype V] [DecidableEq 
       Anc (tr.HonestBlocksAt H) C O → Q C l)
     (B : AC.Blk sp.n (List (FG.Att sp.n)))
     (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
-    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
       Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
     (_ : ∀ C l, Q C l → Anc (tr.HonestBlocksAt H) ell.frame.F C →
       ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
@@ -1361,11 +1362,11 @@ theorem native_seeded_vote_witness_of_reset {V : Type} [Fintype V] [DecidableEq 
       S P run hn hv hcol hobs g hnet hawake law labels proposer dg ini ownOrigin hrun
       pairing acIni hac a ΔF hold c hz0 hzb hsnap reset hab hq hsvc y i j s ell e
       hy hc hs hib hji hjfreeze hlow q b hpub hjoin hw hdelay hqj hcatch
-      (fun x r m O ho hr => (hhigh x r m O ho hr).1)
-    have hFO := (hhigh x r m O ho hr).1
+      (fun x r m O ho hr => (hhigh hlow x r m O ho hr).1)
+    have hFO := (hhigh hlow x r m O ho hr).1
     rw [hfr] at hFO
     exact ⟨O, hO, Generic.selected_high_of_ancestor_geometry G src hrun ho (hr.trans hab)
-      (hrun.time_nonneg i) hib hi hy (dom hO) .refl, hFO, (hhigh x r m O ho hr).2⟩
+      (hrun.time_nonneg i) hib hi hy (dom hO) .refl, hFO, (hhigh hlow x r m O ho hr).2⟩
   have h := result hseed (fun E C l X hC hEC hFE _ _ => by
     have hFC := hFE.trans hEC
     change Anc (tr.HonestBlocksAt H) (Goldilocks.Node.frame (tr.state y i)).F C at hFC
@@ -1431,7 +1432,8 @@ theorem native_seeded_vote_frame_of_members {V : Type} [Fintype V] [DecidableEq 
       Anc (tr.HonestBlocksAt H) C O → Q C l)
     (B : AC.Blk sp.n (List (FG.Att sp.n)))
     (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
-    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
       Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
     (_ : ∀ C l, Q C l → Anc (tr.HonestBlocksAt H) ell.frame.F C →
       ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
