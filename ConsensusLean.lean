@@ -402,6 +402,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedRecor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedSafe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyInclusion
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveConfirmed
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveFinal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyQuery
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthySeed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts
