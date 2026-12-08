@@ -159,13 +159,14 @@ def ConsentedSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
 def RequestIntegrity (E : ExecutionData S) : Prop :=
   ∀ x k, E.signed x k ↔ ∃ q, Request.decode (Fintype.card V) x = some q ∧ k = some q.owner
 
-/-- An authenticated table is canonical membership of an applied set of its own log. -/
+/-- An authenticated table is canonical membership of an applied set of its own log.
+Positivity is not part of binding: exits always apply, so a table may be empty. Budgets
+(`Below`) and passed quorum tests require positive total weight. -/
 def Bound (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
   (I.authentic r s ∧ s.log = I.commitLog r s.ledger ∧
     s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot) ∧ s.ledger <+: s.chain ∧
     AppliedSet (Fintype.card V) s.log s.applied ∧
-    s.snapshot.weights = pull (I.runKey r) (membersOn s.log s.applied) ∧
-    0 < total s.snapshot.weights
+    s.snapshot.weights = pull (I.runKey r) (membersOn s.log s.applied)
 
 /-- Predicates in this record are *instance obligations*. Their implementation
 is the trusted concrete extraction, not freely chosen L0 observations. Both
