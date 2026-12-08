@@ -458,7 +458,8 @@ noncomputable def interface (S : Setup) (epochOf : Nat → Nat) :
   readChain := readChain S epochOf
   transactions r roots := roots.flatMap fun root =>
     (decoder S epochOf r).decode ((decoder S epochOf r).input root)
-  entryTime r roots j := blockTime S epochOf r (entryRoot (decoder S epochOf r) roots j S.genesisRoot)
+  entryTime r roots j :=
+    blockTime S epochOf r (entryRoot (decoder S epochOf r) roots j S.genesisRoot)
   entryFinalizedEpoch r roots j :=
     let D := decoder S epochOf r
     let root := entryRoot D roots j S.genesisRoot
