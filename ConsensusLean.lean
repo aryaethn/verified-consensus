@@ -1031,6 +1031,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Qu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Reader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Repair
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Gate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.HolderReady
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Induction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
