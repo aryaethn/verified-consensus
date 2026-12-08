@@ -17,8 +17,9 @@ public section
 `healthy_seed_proposal`: for the reset `a` of a healthy query, the progress recurrence applied
 right before the drain time supplies a slot `u` within the recurrence gap after the drain whose
 designated proposer is honest and ready, proposes its own block at `t_u` and stays honest one
-delay later; the slot is after `ḡ + 4Δ` and `c_z − 6Δ`, and early enough that `δt` more slots end
-by the query. `final_seeded_designated` adds it to the four final anchors. -/
+delay later; the slot is after `ḡ + 4Δ` and `c_z − 6Δ`, at least `8Δ` before the query, and early
+enough that `δt` more slots end by the query. `final_seeded_designated` adds it to the four final
+anchors. -/
 
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
@@ -47,7 +48,7 @@ theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         4 * (((Q.index.1 : Nat) : Time) - 1) * Q.params.Δ ∧
       AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u ∧
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
-      Q.params.ts u + 6 * Q.params.Δ ≤ Q.query ∧
+      Q.params.ts u + 8 * Q.params.Δ ≤ Q.query ∧
       Q.params.ts u + 4 * (S.δt : Time) * Q.params.Δ ≤ Q.query + 1 := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
   have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
@@ -176,7 +177,12 @@ theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     linarith
   have hu0 : 0 < u :=
     Nat.lt_of_lt_of_le (show 0 < Q.params.slot a + 2 * Q.params.k + 5 from Nat.succ_pos _) hud
-  have hq6 : Q.params.ts u + 6 * Q.params.Δ ≤ Q.query := by rw [hΔs] at htu_hi ⊢; nlinarith
+  have hq6 : Q.params.ts u + 8 * Q.params.Δ ≤ Q.query := by
+    rw [hΔs] at htu_hi ⊢
+    have hGΔ : (0 : Time) ≤ A.signGap * Q.run.1.ΔAC := mul_nonneg hG (by linarith only [hΔ])
+    have hδΔ : 6 * Q.run.1.ΔAC ≤ (S.δt : Time) * Q.run.1.ΔAC :=
+      mul_le_mul_of_nonneg_right hδ6 (by linarith only [hΔ])
+    linarith only [htu_hi, hdhi, hGΔ, hδΔ, hΔ]
   obtain ⟨Bs, qs, ho, hslot, ht, -, -, hprop⟩ := final_designated_own Q hu0
     (by rw [hgu]; linarith) hr0
   refine ⟨u, Bs, Bs.proposer, qs, hslot, ho, ?_, ?_, ?_, hdrain ▸ htu_lo, hdrain ▸ htu_hi,
