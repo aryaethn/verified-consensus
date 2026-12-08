@@ -366,7 +366,8 @@ reason = "the concrete Goldilocks supplier contracts state the Goldilocks run, h
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorPair",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterAnchor"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterAnchor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindowFacts"]
 to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations"]
 reason = "the concrete Goldilocks supplier contracts state the Goldilocks run, healing and local data\nequations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectLocal`). The contract is\ninstance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the\nCompose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"
 
@@ -1029,7 +1030,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageProtection",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAncestor"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAncestor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindowFacts"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
@@ -2562,7 +2564,8 @@ reason = "Native final coverage transports actual selected anchor steps through 
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAssembly",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterAnchor"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterAnchor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindowFacts"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedAnchorStep"]
 reason = "Native final coverage transports actual selected anchor steps through held-store\nreplay, without a stock handler execution. Exact source and target modules only."
 

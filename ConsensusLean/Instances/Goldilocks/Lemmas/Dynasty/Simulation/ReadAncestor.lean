@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFinalDelivery
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 
 public section
 
@@ -100,6 +102,45 @@ theorem read_ancestor_captured (hv : run.2.ExecutionValid) (hcol : ¬ run.2.Hash
     · exact (hne hg).elim
     · exact List.mem_of_mem_getLast? hl
   exact (Store.chains_prefix_of_anc hr hBF).subset hlast
+
+/-- The store of a node honest at an engine cut holds only honest-run blocks. -/
+theorem honest_store_sub (hv : run.2.ExecutionValid) {v : V} {j : Nat}
+    (hj : j ≤ run.2.events.length) (hh : run.2.point.HonestAt v (run.2.cutTime j)) :
+    ((run.2.stateBefore j v).st.1 hn).fg.toStore.tree ⊆
+      (projectedTrace S P run.2 hn).HonestBlocksAt
+        (fun u => {z | run.2.key z ∉ run.2.faultyAt u}) := by
+  have h0 : 0 ≤ run.2.cutTime j := by
+    cases j with
+    | zero => simp [Model.Run.cutTime]
+    | succ j =>
+      simp only [Model.Run.cutTime]
+      split
+      · rename_i e he
+        exact (hv.in_horizon e (List.mem_of_getElem? he)).1
+      · exact le_rfl
+  intro X hX
+  refine ⟨run.2.key.symm v, nativeCutMap S P run.2 hn j, run.2.cutTime j, h0,
+    fun q hq => projectedTrace_prefix_before_boundary S P run.2 hn hv hj hq, ?_, ?_⟩
+  · change run.2.key (run.2.key.symm v) ∉ run.2.faultyAt (run.2.cutTime j)
+    rw [Equiv.apply_symm_apply]
+    exact hh
+  · rw [projectedTrace_state, project_eq, nativeTrace_state_boundary, Equiv.apply_symm_apply]
+    exact hX
+
+/-- Two nodes honest at engine cuts that both hold `B` store the same ancestry of `B`. -/
+theorem honest_shared_chain (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    {v w : V} {i j : Nat} (hi : i ≤ run.2.events.length) (hj : j ≤ run.2.events.length)
+    (hhi : run.2.point.HonestAt v (run.2.cutTime i))
+    (hhj : run.2.point.HonestAt w (run.2.cutTime j))
+    {B : Blk (S.params (pubOf run.1) hn)}
+    (hBi : B ∈ ((run.2.stateBefore i v).st.1 hn).fg.toStore.tree)
+    (hBj : B ∈ ((run.2.stateBefore j w).st.1 hn).fg.toStore.tree) :
+    ((run.2.stateBefore i v).st.1 hn).fg.chains B.root =
+      ((run.2.stateBefore j w).st.1 hn).fg.chains B.root :=
+  stores_shared_chain (engine_reachable S P run.2 hn v i) (engine_reachable S P run.2 hn w j)
+    ((projectedTrace_honest_blocks_root_injective S P run.2 hn hv hcol).mono
+      (Set.union_subset (honest_store_sub S P run hn hv hi hhi)
+        (honest_store_sub S P run hn hv hj hhj))) hBi hBj
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

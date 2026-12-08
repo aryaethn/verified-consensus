@@ -393,6 +393,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindowFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedRecord
