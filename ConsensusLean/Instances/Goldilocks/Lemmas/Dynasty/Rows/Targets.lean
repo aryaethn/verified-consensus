@@ -4,6 +4,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthySeed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalProgress
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -46,8 +49,10 @@ theorem healed_safe : HealedSafe S A V cfg C K := by
 theorem persists : Persists S A V cfg C K :=
   native_persists S A V cfg C K
 
-theorem final_progress : FinalProgress S A V cfg C K := by
-  sorry
+theorem final_progress : FinalProgress S A V cfg C K :=
+  FinalProgress.final_progress_of_seed_and_cover C K
+    (fun Q => FinalProgress.final_report_cover_post_drain_native Q)
+    (fun Q => FinalProgress.final_seeded_designated Q)
 
 end Consensus.Goldilocks.Dynasty
 end
