@@ -162,6 +162,28 @@ theorem stateTransitionW_eq_norm (σ : ChainState gp.n) (B : FGBlock gp.n) :
   rw [stateTransitionW_eq_some, stateTransition_eq_some, hfold, hcond]
   rfl
 
+/-- A block that today's transition accepts is accepted by the witnessed one with the same state:
+its timeouts at the parent's height already name the parent's entry, so normalizing changes
+nothing. -/
+theorem stateTransitionW_of_stateTransition {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
+    (h : gp.stateTransition σ B = some σ') : gp.stateTransitionW σ B = some σ' := by
+  have hv := (gp.stateTransition_eq_some.1 h).1.2
+  have hm : B.atts.map σ.normAtt = B.atts := by
+    conv_rhs => rw [← List.map_id B.atts]
+    refine List.map_congr_left fun a ha => ?_
+    by_cases hc : a.timeout = true ∧ a.h = σ.h
+    · rw [ChainState.normAtt_of_timeout hc.1 hc.2]
+      rcases (hv a ha).2 with ⟨-, hT⟩ | ⟨_, _, _, _, hlt⟩
+      · rw [← hT]
+        rfl
+      · have := hc.2
+        omega
+    · exact ChainState.normAtt_of_not hc
+  have hB : B.norm σ = B := by
+    unfold FGBlock.norm
+    rw [hm]
+  rw [stateTransitionW_eq_norm, hB, h]
+
 /-- A witnessed step counts progress, then keeps its height, entry and progress set `p`, or
 crosses with a quorum in `p`; each vote of `p` is old or a vote of the block at the parent
 state's height that is a timeout or names the parent state's entry. -/

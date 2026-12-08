@@ -347,22 +347,28 @@ private theorem slowLock_extending_vote_at {x : Fin sp.n} {i : Nat} (hx : x ∈ 
     obtain ⟨w, jw, ew, -, hvw, hws, hext⟩ := result_extending_vote_at D hxk hC'' (Or.inl le_rfl)
     exact ⟨w, jw, ew, hvw, by omega, extend C' ((Anc.mono hΦU hLbS).mono hsub) ew hext⟩
 
-/-- **The attestations at a restored vote are supported** (source support): at a slot-`(q+1)`
-vote of `y` honest at its cut `i`, every attestation of `y`'s tree by a validator honest at `t_i`
-has a source compatible with `P` ((SRC) before `i`), held by its signer, and extended by a vote,
+/-- **The attestations at a restored vote are supported, with their signing records** (source
+support): at a slot-`(q+1)` vote of `y` honest at its cut `i`, every attestation of `y`'s tree by
+a validator honest at `t_i` has a source compatible with `P` ((SRC) before `i`), held by its signer
+at a cut `≤ i` whose state there has the attestation's height and entry (`createAtt_some`, the
+entry's height read through `entry_state_of_source`), and extended by a vote,
 of a node honest at its cast, of a slot `≤ q`. A live fast or slow lock supplies an extending
 supporter at its write; a finalized fallback follows an honest quorum row to a strictly earlier
 report cut. The induction keeps honesty at the original reader cut. The supporting lock's slot
 is at most `q`: a later update is written after the vote, and an optimistic lock of slot `q + 1`
 before the original held attestation is excluded (`no_optimistic_before_held_row_at`, counted at
 the lock's cut). -/
-theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
+theorem rows_supported_signed_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ℓ e) {q : Nat}
     (hs : e.msg.slot = q + 1) :
-    HonestRowsSourcedAt tr H (fun Ds => Compatible (tr.HonestBlocksAt H) Ds D.P ∧
-      ∃ x k e', HVoteAt tr H x k e' ∧ e'.msg.slot ≤ q ∧
-        AC.VoteExtends (tr.HonestBlocksAt H) e'.msg Ds) y i := by
+    ∀ X ∈ (tr.state y i).fg.tree, ∀ a ∈ X.fgPayload, a.val ∈ H (tr.time i) →
+      ∃ src, (Compatible (tr.HonestBlocksAt H) src D.P ∧
+        ∃ x k e', HVoteAt tr H x k e' ∧ e'.msg.slot ≤ q ∧
+          AC.VoteExtends (tr.HonestBlocksAt H) e'.msg src) ∧
+        ∃ k ≤ i, src ∈ (tr.state a.val k).fg.tree ∧
+          ((tr.state a.val k).fg.σ src.root).Th = a.T ∧
+          ((tr.state a.val k).fg.σ src.root).h = a.h := by
   have hrun := D.hrun
   have hU := D.coherent
   have hΔ : 0 < sp.Δ := sp.toParams.hΔ
@@ -378,7 +384,7 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     simp only [ACParams.ts] at h ⊢
     push_cast at h
     linarith only [h]
-  refine honestRowsSourcedAt_iff.2 fun X hX a ha hav => ?_
+  intro X hX a ha hav
   obtain ⟨m, hmi, hmacc, k, hkm, hsg, havk⟩ := honest_row_signed_before_at hrun D.hnc hy hX ha hav
   obtain ⟨src, hcall⟩ := id hsg
   obtain ⟨j, rfl, ℓz, hcj, hcl, -, hC, hfg⟩ := attest_source hr.toLocalRun hav
@@ -399,11 +405,14 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     exact h'.1
   have hR := fg_reachable hr.toLocalRun hav (j + 1)
   rw [hst a.val (j + 1) hj1] at hR
-  obtain ⟨⟨E, -, hEr, -, -, hET⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hR _ hst'
-  have hT := createAtt_T (hrun.cutLaw a.val (j + 1) _ hcall havk).1
+  obtain ⟨⟨E, -, hEr, -, hEh, hET⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hR _ hst'
+  have hatt := (hrun.cutLaw a.val (j + 1) _ hcall havk).1
+  have hT := createAtt_T hatt
+  have hH := (FG.Record.createAtt_some hatt).2.2.1
   rw [← hEr, hET] at hT
-  refine ⟨src, ⟨hinv.sources a.val j (by omega) hav' ℓz src hto, ?_⟩, a.val, j + 1, hav, hj1,
-    hst', hT.symm⟩
+  rw [← hEr, hEh] at hH
+  refine ⟨src, ⟨hinv.sources a.val j (by omega) hav' ℓz src hto, ?_⟩, j + 1, hj1,
+    hst', hT.symm, hH.symm⟩
   suffices all : ∀ c ≤ j, ∀ z ellz S, z ∈ H (tr.time i) →
       AC.ToFGAt tr.projAC z c ellz S →
       ∃ x k e', HVoteAt tr H x k e' ∧ e'.msg.slot ≤ q ∧
@@ -523,6 +532,21 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
         simp only [ACParams.ts]; push_cast; ring
       change sp.ts (l₀.slot : Nat) ≤ tr.time j' at h'
       linarith only [h', this, hts, hj'i, hti, hΔ]
+
+
+/-- **Source support** (`rows_supported_signed_at` without the signing record): every attestation
+of `y`'s tree by a validator honest at `t_i` has a source compatible with `P`, held while honest,
+and extended by a vote of slot `≤ q` of a node honest at its cast. -/
+theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
+    (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ℓ e) {q : Nat}
+    (hs : e.msg.slot = q + 1) :
+    HonestRowsSourcedAt tr H (fun Ds => Compatible (tr.HonestBlocksAt H) Ds D.P ∧
+      ∃ x k e', HVoteAt tr H x k e' ∧ e'.msg.slot ≤ q ∧
+        AC.VoteExtends (tr.HonestBlocksAt H) e'.msg Ds) y i := by
+  refine honestRowsSourcedAt_iff.2 fun X hX a ha hav => ?_
+  obtain ⟨src, hG, k, hk, hst, hT, -⟩ := rows_supported_signed_at D hinv hy hc hs X hX a ha hav
+  exact ⟨src, hG, a.val, k, hav, hk, hst, hT⟩
 
 end Consensus.Goldilocks.Compose.Growing
 

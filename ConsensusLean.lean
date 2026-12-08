@@ -1236,6 +1236,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.HeldChains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Strict
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Embed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.G4
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Geometry
@@ -1640,6 +1641,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedW
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Witnessed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Premises
