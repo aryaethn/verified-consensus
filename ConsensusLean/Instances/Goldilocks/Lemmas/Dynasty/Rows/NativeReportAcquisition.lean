@@ -15,6 +15,14 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalFloor
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportPlacement
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
+import ConsensusLean.Lemmas.Tactic.Linarith
 public section
 
 /-! # Native report acquisition from a recent fast lock
@@ -683,6 +691,200 @@ theorem final_report_row_of_fast_update_origin (Q : FinalQueryAt S A V cfg M) {a
       final_finality_below_or_higher_report_of_origin_anc Q hcover
         (fun hf' => hy (Q.run.2.faultyAt_mono (hm hqi) hf')) ((hm hqi).trans hib) ho
         (hm hjq) hBO
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The report row of a validator by its signing deadline.** After a post-drain slot `u`
+(`gbar ≤ t_u`, `c_z ≤ t_u + 6Δ`) with signing window `[t_{u+1} + 2Δ, t_{u+1} + 2Δ + G·Δ]` by `c`
+and the deadline, a validator `y` honest through the window reports above `B` by `c`, or some
+earlier strictly higher held report above `B` exists by `c`. The report is at `y`'s first signing
+tick in the window (`SignGapAt`); its fast lock is the latest completed update of slot `r ≥ u`:
+the slot-`u` update at the window start when `y` signs there, a later renewal otherwise.
+Compositional inputs: `hsupply`, every such update of `y` by the window end is fast on a block
+above `B` (for `r = u`, `final_post_drain_update_selection` with `final_renewal_fast_update`; for
+`r > u`, the renewal selection); `hext`, every honest slot-`r + 1` vote by the window end extends
+`B` (for `r = u`, `final_post_drain_next_votes_extend`; for `r > u`, open); `hO1`/`hO2`/`hhigh`,
+the anchor target's compatibility and height. -/
+theorem final_report_row_by_sign_gap (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
+    (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound :
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+        ≤ Q.deadline) {c : Time} (hwc :
+            (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) ≤ c)
+    {y : Fin (Fintype.card V)}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)))
+    {B : Blk Q.params}
+    (hsupply : ∀ r j lr, u ≤ r → Q.trace.time j ≤
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      AC.UpdateAt Q.trace.projAC y j r lr →
+      ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hext : ∀ r, u ≤ r → ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q → Q.trace.time q ≤
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hd := Q.params.toParams.hΔ
+  have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
+  have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
+  have hsucc : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
+    simp only [AC.ACParams.ts]; push_cast; ring
+  have hG : (0 : Time) ≤ (A.signGap : Time) * Q.params.Δ := by positivity
+  have hb0 : 0 ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) := by
+    simp only [AC.ACParams.ts]; positivity
+  have hyle : ∀ t, t ≤
+      (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+      → Q.run.2.key y ∉ Q.run.2.faultyAt t :=
+    fun t ht hf => hy (Q.run.2.faultyAt_mono (ht.trans (le_max_right _ _)) hf)
+  have hgu : AC.gbar Q.gst ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) := by linarith
+  have haw : ∀ t, AC.gbar Q.gst ≤ t → t ≤
+      (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+      → Q.trace.awake y t := fun t hgt hte =>
+    (final_native_regime Q hbound).2.2.2.1 y t (hyle t hte) hgt hte
+  obtain ⟨t, hbt, htb, hpt, hst⟩ :=
+    (Obligations.signGapAt_of_assumptions A (Model.pubOf Q.run.1) Q.hn).of_public
+      (y := y) hb0 hpub
+  -- the latest completed update before `y`'s first signing tick, and that tick's report call
+  obtain ⟨j, r, lr, i, ell, hu, hji, hc, hcall, hti, hur, hslot⟩ :
+      ∃ j r lr i ell, AC.UpdateAt Q.trace.projAC y j r lr ∧ j < i ∧
+        Q.trace.projAC.CallAt y i ell ∧ ell.call = .toFG ∧ Q.trace.time i = t ∧ u ≤ r ∧
+        Q.params.slot t ≤ r + 2 := by
+    rcases hbt.eq_or_lt with heq | hstrict
+    · obtain ⟨k, l, hk⟩ := Simulation.projectedTrace_update_of_awake S policy Q.run.2 Q.hn
+        Q.valid Q.noCollision (y := y) (r := u) (b := AC.gbar Q.gst)
+        (hyle _ (by linarith)) hmargin (fun t' hlo hhi => haw t' hlo (by linarith))
+      have hkt : Q.trace.time k = t := by
+        rw [← heq, show Q.trace.time k = Q.params.ts u + 6 * Q.params.Δ from hk.2.2.1, hsucc]
+        ring
+      obtain ⟨i, ell, hki, hc, hcall, hti, -⟩ := Simulation.projectedTrace_report_after_update S
+        policy Q.run.2 Q.hn Q.valid hk (by rw [hkt]; exact hst)
+      refine ⟨k, u, l, i, ell, hk, hki, hc, hcall, hti.trans hkt, le_rfl, ?_⟩
+      have hsl : Q.params.slot t = u + 1 := by
+        rw [← hkt, show Q.trace.time k = Q.params.ts u + 6 * Q.params.Δ from hk.2.2.1]
+        apply AC.slot_of_mem Q.params (u + 1)
+        all_goals simp only [AC.ACParams.ts]; push_cast; linarith
+      omega
+    · obtain ⟨r, hur, hrt, hslot⟩ := Healing.Growing.completed_renewal_slot (hb0.trans hbt)
+        hstrict
+      obtain ⟨i, ell, hc, hcall, hti⟩ := Simulation.projectedTrace_toFG_of_signing_time S policy
+        Q.run.2 Q.hn Q.valid (hyle t htb) hpt (haw t (hgu.trans hbt) htb) hst
+      obtain ⟨j, lr, hu, hji, -⟩ := final_completed_renewal_update Q (hti ▸ hyle t htb)
+        (hti ▸ htb.trans hbound) hmargin hur (hti ▸ hrt)
+      exact ⟨j, r, lr, i, ell, hu, hji, hc, hcall, hti, hur, hslot⟩
+  have hyi : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) := hti ▸ hyle t htb
+  have hib : Q.trace.time i ≤ Q.deadline := hti ▸ htb.trans hbound
+  have hjoin := final_joined_after_renewal Q hyi hmargin (hti ▸ hbt) hib
+  have htj : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+  have hjt : Q.trace.time j ≤ t := hti ▸ hm hji.le
+  have hur' : Q.params.ts u ≤ Q.params.ts r := (AC.ts_le_iff Q.params).mpr (by exact_mod_cast hur)
+  obtain ⟨D, CV, hfu, hBD⟩ := hsupply r j lr hur (hjt.trans htb) hu
+  have hnext : Q.params.ts (r + 1 : Nat) ≤ Q.trace.time i := by
+    have : Q.params.ts (r + 1 : Nat) = Q.params.ts r + 4 * Q.params.Δ := by
+      simp only [AC.ACParams.ts]; push_cast; ring
+    rw [hti]; linarith
+  have hg1 : AC.gbar Q.gst ≤ Q.params.ts (r + 1 : Nat) :=
+    hmargin.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast (by omega : u ≤ r + 1)))
+  exact final_report_row_of_fast_update_origin Q hcover hyi hji (by linarith) hfu hBD
+    (hti ▸ hslot)
+    ((final_native_regime Q hib).2.2.2.2.2.1 (Q.trace.time i) (h0 i) le_rfl (r + 1) hg1 hnext)
+    (fun x q e hx hv hq hs => hext r hur x q e hx hv (hq.trans (hti ▸ htb)) hs) hc hcall hjoin
+    hib (hti ▸ htb.trans hwc) hO1 hO2
+    (fun q hjq hqi => hhigh q (by linarith [hm hjq]) ((hm hqi).trans (hti ▸ htb)))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The native report cover.** The report cover of `final_seed_height_native` for nodes honest
+at `d` after the signing window of a post-drain slot `u`: each such node reports above `B` by `c`,
+or some strictly higher held report above `B` exists by `c`. Rows are
+`final_report_row_by_sign_gap`, assembled by `final_report_cover_of_acquisition`; the inputs are
+those of the row, `hsupply` and `hhigh` for every validator. -/
+theorem final_report_cover_by_sign_gap (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
+    (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound :
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+        ≤ Q.deadline) {c d : Time} (hwc :
+            (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) ≤ c)
+    (hd : max (Healing.cutZ Q.params.toParams Q.gst)
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) ≤ d)
+    {B : Blk Q.params}
+    (hsupply : ∀ y r j lr, u ≤ r → Q.trace.time j ≤
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      AC.UpdateAt Q.trace.projAC y j r lr →
+      ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hext : ∀ r, u ≤ r → ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ y q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
+      Q.trace.time q ≤
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ)
+          → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h) :
+    (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
+  final_report_cover_of_acquisition Q fun z hz =>
+    final_report_row_by_sign_gap Q hcover hmargin hzu hpub hbound hwc
+      (fun hf => hz (Q.run.2.faultyAt_mono hd hf)) (hsupply z) hext hO1 hO2 (hhigh z)
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
