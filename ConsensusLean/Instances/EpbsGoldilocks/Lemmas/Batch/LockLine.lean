@@ -32,6 +32,16 @@ def PoolOnLine (Φ : Frame sp.n) (b : Node) (σ : Nat) (seats F : Finset (Fin sp
     (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
       Extends Φ b e.1.target ∨ Extends Φ e.1.target b)
 
+theorem locksOnLine_iff {Φ : Frame sp.n} {b : Node} {lo : Nat} {A : State sp.n} :
+    LocksOnLine Φ b lo A ↔ ∀ l ∈ A.locks, lo ≤ l.slot → (∃ B ∈ Φ.tree, B.root = l.target.root) →
+      Extends Φ b l.target ∨ Extends Φ l.target b := Iff.rfl
+
+theorem poolOnLine_iff {Φ : Frame sp.n} {b : Node} {σ : Nat} {seats F : Finset (Fin sp.n)}
+    {pool : Pool sp.n Node} : PoolOnLine Φ b σ seats F pool ↔
+      ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
+        (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
+          Extends Φ b e.1.target ∨ Extends Φ e.1.target b) := Iff.rfl
+
 theorem locksOnLine_of_locks_eq {B : State sp.n} {b : Node} {lo : Nat} (h : B.locks = A.locks)
     (hA : LocksOnLine Φ b lo A) : LocksOnLine Φ b lo B := by
   unfold LocksOnLine; rw [h]; exact hA
