@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReaderC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAcceptanceService
 
 public section
 
@@ -24,27 +25,6 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-private theorem source_prefix_time (hv : rho.ExecutionValid) {a : Nat}
-    {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
-    (he : rho.events[a]? = some e) {k : Nat}
-    (hk : k < nativeCutMap S P rho hn (a + 1)) :
-    (nativeTrace S P rho hn).time k ≤ e.time := by
-  have hlen : k < (nativeAddresses S P rho hn (a + 1)).length := by
-    rwa [nativeCutMap_eq] at hk
-  obtain ⟨⟨i, j⟩, ha⟩ : ∃ p, (nativeAddresses S P rho hn (a + 1))[k]? = some p :=
-    ⟨_, List.getElem?_eq_getElem hlen⟩
-  obtain ⟨f, hf, hi, hki, hj⟩ := nativeAddress_origin S P rho hn ha
-  have hg := List.getElem?_eq_getElem hj
-  have ht := nativeTrace_at S P rho hn hf hg
-  have htime := timedCutsAt_clock S P rho hn hv hf rfl (List.mem_of_getElem? hg)
-  rw [hki, ht.2.1, htime]
-  rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi | rfl
-  · exact (NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hf he hi).elim
-      le_of_lt (fun h => h.1.le)
-  · cases hf.symm.trans he
-    exact le_rfl
-
 private theorem source_post_tree_in_universe (hv : rho.ExecutionValid) {a : Nat}
     {e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
@@ -58,7 +38,7 @@ private theorem source_post_tree_in_universe (hv : rho.ExecutionValid) {a : Nat}
     (hv.in_horizon _ (List.mem_of_getElem? he)).1, ?_, hx, ?_⟩
   · intro k hk
     rw [projectedTrace_time]
-    exact source_prefix_time S P rho hn hv he hk
+    exact nativeTrace_time_before_post_event S P rho hn hv he hk
   · rwa [projectedTrace_state, project_eq, nativeTrace_state_boundary]
 
 private theorem acceptance_scope_earlier {U : Set (Blk (S.params (pubOf E) hn))}

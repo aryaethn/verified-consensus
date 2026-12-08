@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.S
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowEntry
 
 public section
 
@@ -225,13 +226,7 @@ theorem finalized_covers_of_window'' (hr : st.Reachable acp₀) {B₀ B₃ X W :
       D.slot < (st.σ Z.root).ThSlot + P.fg.δt ∨ (st.σ D.root).hj = (st.σ Z.root).h)
     (hB₀ : ∀ T ∈ st.tree, T.root = (st.σ X.root).Th → st.Anc B₀ T) :
     ∃ F, st.blocks (st.σ B₃.root).F = some F ∧ st.Anc B₀ F := by
-  obtain ⟨-, -, D₂, -, -, -, hD₂W, -, -, -, -, -, -, -, hhF, -⟩ :=
-    theorem_F_of_anc'' hr hX hXW hh hs
-  obtain ⟨⟨E, hE, hEr, hEX, hEh, hET⟩, -⟩ := entry_state_of_source P ACP acp₀ st hr X hX
-  obtain ⟨F, hF, hEF⟩ := self_entry_anc_finalized hr hE hB₃
-    (hEX.trans (hXW.trans hWB)) (hET.trans hEr.symm)
-    (by rw [hEh, ← hhF]; exact hF_mono hr (hD₂W.trans hWB))
-  exact ⟨F, hF, (hB₀ E hE hEr).trans hEF⟩
+  exact Consensus.ProtocolBlocks.finalized_covers_of_window'' hr hX hB₃ hXW hWB hh hs hB₀
 
 end Store
 

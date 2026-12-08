@@ -14,6 +14,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.HealingGrid
 
 public section
 
@@ -370,22 +371,17 @@ open Healing.Growing (HZ IsReset)
 theorem faults_lt_q {H : Time → Set (Fin P.n)} {b : Time}
     (hf : ∀ t, 0 ≤ t → t ≤ b → 3 * (H t)ᶜ.ncard ≤ P.n - 1) {t : Time} (ht : 0 ≤ t)
     (htb : t ≤ b) : (H t)ᶜ.ncard < P.fg.q := by
-  have h3 := hf t ht htb
-  have hn := P.hn
-  change _ < (2 * P.n + 2) / 3
-  omega
+  exact Consensus.ProtocolBlocks.faults_lt_q hf ht htb
 
 /-- Arithmetic form of the report-time shift, including its zero case. -/
 theorem shiftDelay_eq_add (P : Params) (d : Nat) (t : Time) :
     shiftDelay P d t = t + (d : Time) * P.Δ := by
-  cases d with
-  | zero => simp [shiftDelay]
-  | succ d => rfl
+  exact Consensus.ProtocolBlocks.shiftDelay_eq_add P d t
 
 /-- Shifting both deadline endpoints preserves their order. -/
 theorem shiftDelay_le {P : Params} (d : Nat) {t t' : Time} (h : t ≤ t') :
     shiftDelay P d t ≤ shiftDelay P d t' := by
-  simp only [shiftDelay_eq_add, add_le_add_iff_right, h]
+  exact Consensus.ProtocolBlocks.shiftDelay_le d h
 
 /-- **Leaf 10 under vote latency `D`**: a warm high honest proposal forces a reset by `D` after
 the next slot's report deadline. `ACHealing.report_follow` gives a report above the proposal by

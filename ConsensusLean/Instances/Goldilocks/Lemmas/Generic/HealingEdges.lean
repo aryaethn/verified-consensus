@@ -12,6 +12,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLagCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.HealingGrid
 
 public section
 
@@ -266,16 +267,12 @@ theorem timeout_grid_equation {P : Params} (ΔF : Time)
     (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) :
     (∀ s, P.slotTime s + 6 * P.Δ + ΔF ≤ P.slotTime (s + P.δt)) ↔
       6 * P.Δ + ΔF ≤ 4 * P.Δ * (P.δt : Time) := by
-  constructor
-  · intro h
-    linarith [h 0, grid_span hgrid 0 P.δt]
-  · intro h s
-    linarith [grid_span hgrid s P.δt]
+  exact Consensus.ProtocolBlocks.timeout_grid_equation ΔF hgrid
 
 /-- On the four-delay grid every slot is `4Δ` long. -/
 theorem slotLen_of_grid {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) :
-    ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1) := fun s => by
-  simp only [grid_span hgrid s 1, Nat.cast_one, mul_one, le_refl]
+    ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1) := by
+  exact Consensus.ProtocolBlocks.slotLen_of_grid hgrid
 
 /-- Selected-law reset dichotomy from native frontier-row extraction. No
 stock cardinality budget or stock run is introduced by this assembly edge. -/

@@ -38,6 +38,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNext
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UpdateSlot
 
 public section
 
@@ -70,11 +71,6 @@ variable {hold : Time}
 private theorem before_cut {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (k : Nat) : ∀ q < k, tr.time q ≤ tr.time k := fun _ hq => hrun.time_mono hq.le
-
-/-- The update deadline is in the next slot. -/
-private theorem slot_update_deadline {u : Nat} : sp.slot (sp.ts u + 6 * sp.Δ) = u + 1 := by
-  apply AC.slot_of_mem sp (u + 1) <;>
-    simp only [ACParams.ts] <;> push_cast <;> linarith [sp.toParams.hΔ]
 
 /-! ### The held target at the update -/
 
@@ -231,7 +227,7 @@ theorem unanimous_viable_or_higher_report_at
   obtain ⟨v, q, m, S, ho, hqb, _, hqt⟩ := hp.reset_seed_before_slot_at hR
   have hSP := high_origins_before_next_slot_below_at hp hP hun hgu hR
     (by linarith [sp.toParams.hΔ]) ho hqt hqb
-  have hslotj : sp.slot (tr.time j) = u + 1 := ht ▸ slot_update_deadline
+  have hslotj : sp.slot (tr.time j) = u + 1 := ht ▸ AC.update_slot sp
   have hcompare : ResetPremisesUpTo.CompatibleWithOrigins tr H g a b j (sp.slot (tr.time j)) P :=
     ResetPremisesUpTo.compatibleWithOrigins_iff.2
       ⟨fun x r l B hrj horig =>
@@ -373,7 +369,7 @@ theorem report_at_update_of_unanimous_at {cm : Time → Finset (Fin sp.n)} {βK 
       unanimous_next_optimistic_compatible_at hp hP hslot hu hun hgu hR hub
         (hrun.antitone ((hrun.time_mono hr.le).trans ht.le) hy) ho
         ((hrun.time_mono hr.le).trans (ht ▸ hTb)))
-  have hsl : sp.slot (tr.time j) = u + 1 := hjtime ▸ slot_update_deadline
+  have hsl : sp.slot (tr.time j) = u + 1 := hjtime ▸ AC.update_slot sp
   obtain ⟨r, e, R, hr, ht, hPR⟩ := report_of_viable_unanimous_pool_at hp hyj hjb hup hto htoeq
     hframe (hnexttime.trans hjtime.symm) hjoined hPg hPv (by linarith [sp.toParams.hΔ]) hpool
     (locks_at_deadline hup.1 hjtime)

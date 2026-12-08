@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Spec.Problem.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
 
 public section
 
@@ -24,25 +25,14 @@ theorem final_heal_horizon_fit_within {D Ld k δt X c latency : Time} {L : Nat}
     (hlat : latency ≤ (L : Time) * D) :
     (16 * Ld + 24 * δt + 24 * X + 40 + (12 * c - 2)) * D + 1 + 5 * latency ≤
       (16 * Ld + 8 * k + 28 * δt + 28 * X + 56 + 5 * (L : Time)) * D := by
-  have h1 : 0 ≤ (4 * δt - 12 * c) * D := mul_nonneg (by linarith only [h3c]) hD.le
-  have h2 : 0 ≤ k * D := mul_nonneg hk hD.le
-  have h3 : 0 ≤ X * D := mul_nonneg hX hD.le
-  have key : (16 * Ld + 8 * k + 28 * δt + 28 * X + 56) * D -
-      ((16 * Ld + 24 * δt + 24 * X + 40 + (12 * c - 2)) * D + 1) =
-      8 * (k * D) + (4 * δt - 12 * c) * D + 4 * (X * D) + 18 * D - 1 := by ring
-  have hD1 : (1 : Time) ≤ D := hD
-  calc
-    _ ≤ (16 * Ld + 8 * k + 28 * δt + 28 * X + 56) * D + 5 * ((L : Time) * D) := by
-      linarith only [key, h1, h2, h3, hD1, hlat]
-    _ = _ := by ring
+  exact Consensus.ProtocolBlocks.final_heal_horizon_fit_within hD hk hX h3c hlat
 
 /-- The same-tick heal margin covers a window of span `3c`. -/
 theorem final_heal_horizon_fit {D Ld k δt X c : Time} (hD : 0 < D) (hk : 0 ≤ k) (hX : 0 ≤ X)
     (h3c : 3 * c ≤ δt) :
     (16 * Ld + 24 * δt + 24 * X + 40 + (12 * c - 2)) * D + 1 ≤
       (16 * Ld + 8 * k + 28 * δt + 28 * X + 56) * D := by
-  simpa only [Nat.cast_zero, zero_mul, mul_zero, add_zero] using
-    final_heal_horizon_fit_within (L := 0) (latency := 0) hD hk hX h3c (by simp)
+  exact Consensus.ProtocolBlocks.final_heal_horizon_fit hD hk hX h3c
 
 end Consensus.Goldilocks.Obligations
 

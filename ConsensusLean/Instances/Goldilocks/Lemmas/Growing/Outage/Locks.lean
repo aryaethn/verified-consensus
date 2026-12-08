@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Saved
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.OutagePostStop
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLocks
 
 public section
 
@@ -65,10 +66,8 @@ private theorem ac_fastLockAt_upTo (hm : Monotone tr.time) {d : Time} {y : Fin s
 
 /-- A fast lock is written at a call of its writer. -/
 theorem fastLockAt_isCall {y : Fin sp.n} {c s : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    {CV : Set (Vote sp.n)} (hfl : AC.FastLockAt tr.projAC y c s B CV) : tr.IsCall y c := by
-  rcases hfl with ⟨ℓ, C, hu, -⟩ | ⟨ℓ, A, hpt, -⟩
-  · exact ⟨_, projAC_callAt.1 hu.1⟩
-  · exact ⟨_, projAC_callAt.1 hpt.1⟩
+    {CV : Set (Vote sp.n)} (hfl : AC.FastLockAt tr.projAC y c s B CV) : tr.IsCall y c :=
+  fastLockAt_isCall_with hfl
 
 /-- A fast lock of label `s` is written at or before `t_s + 6Δ`. -/
 theorem fastLockAt_time_le (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)

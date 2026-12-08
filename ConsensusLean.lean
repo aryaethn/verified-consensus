@@ -706,6 +706,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.StopCore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockTargetSelf
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockViewOpponents
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UpdateSlot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewAgree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
@@ -879,6 +880,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterAnchor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport
@@ -914,6 +916,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindowFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedReads
@@ -948,6 +951,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OnChainFresh
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
@@ -1050,6 +1054,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalizedHead
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeJustifiedWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes
@@ -1101,6 +1106,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAncestor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReaderCarrierFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
@@ -1193,6 +1199,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueueStamp
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.AncestorChain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
@@ -1204,6 +1211,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Keys
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Replay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Tree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.HandoffLag
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.HandoffLive
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountableStock
@@ -2115,8 +2124,10 @@ public import ConsensusLean.Lemmas.Problem.Facts.Properties
 public import ConsensusLean.Lemmas.Problem.Facts.Regimes
 public import ConsensusLean.Lemmas.Problem.Facts.Transfer
 public import ConsensusLean.Lemmas.Problem.Valset.Basic
+public import ConsensusLean.Lemmas.Problem.Valset.HandoffWindow
 public import ConsensusLean.Lemmas.Problem.Valset.Targets
 public import ConsensusLean.Lemmas.Shape.Payload
+public import ConsensusLean.Lemmas.Shape.Trace
 public import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Main
 public import ConsensusLean.Proofs.Behaviour.Main
@@ -2168,8 +2179,11 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Authentication
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Certificates
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.CleanWindow
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.FinalEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.JustifiedWindow
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Markers
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Signers

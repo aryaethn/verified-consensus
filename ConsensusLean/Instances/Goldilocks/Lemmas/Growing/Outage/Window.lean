@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OutageArming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Layer1Proofs
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
 public section
 
@@ -27,8 +28,20 @@ theorem outageWinStart_eq (sp : ACParams) (b₀ hor : Time) :
 theorem outageWinEnd_eq (sp : ACParams) (b₁ hor : Time) :
     outageWinEnd sp b₁ hor = min (b₁ + (4 * sp.k + 6) * sp.Δ) hor := by rfl
 
+/-- The window start is the protocol-generic `ProtocolBlocks.outageWinStart`. -/
+theorem outageWinStart_eq_copy (sp : ACParams) (b₀ hor : Time) :
+    outageWinStart sp b₀ hor = ProtocolBlocks.outageWinStart sp b₀ hor := by
+  rw [outageWinStart_eq, ProtocolBlocks.outageWinStart_eq]
+
+/-- The window end is the protocol-generic `ProtocolBlocks.outageWinEnd`. -/
+theorem outageWinEnd_eq_copy (sp : ACParams) (b₁ hor : Time) :
+    outageWinEnd sp b₁ hor = ProtocolBlocks.outageWinEnd sp b₁ hor := by
+  rw [outageWinEnd_eq, ProtocolBlocks.outageWinEnd_eq]
+
 theorem outageWinEnd_le_horizon (sp : ACParams) (b₁ hor : Time) :
-    outageWinEnd sp b₁ hor ≤ hor := by rw [outageWinEnd_eq]; exact min_le_right _ _
+    outageWinEnd sp b₁ hor ≤ hor := by
+  rw [outageWinEnd_eq_copy]
+  exact Consensus.ProtocolBlocks.outageWinEnd_le_horizon sp b₁ hor
 
 /-- The first slot label whose vote offset reaches the stop. -/
 noncomputable def outageRestoredLabel (sp : ACParams) (b₁ : Time) : Nat := by
@@ -41,6 +54,11 @@ theorem outageRestoredLabel_eq (sp : ACParams) (b₁ : Time) :
       exact if h : ∃ s : Nat, b₁ ≤ sp.ts s + sp.Δ then Nat.find h else 0) := by
   classical
   rfl
+
+/-- The restored label is the protocol-generic `ProtocolBlocks.outageRestoredLabel`. -/
+theorem outageRestoredLabel_eq_copy (sp : ACParams) (b₁ : Time) :
+    outageRestoredLabel sp b₁ = ProtocolBlocks.outageRestoredLabel sp b₁ := by
+  rw [outageRestoredLabel_eq, ProtocolBlocks.outageRestoredLabel_eq]
 
 variable {sp : ACParams} {T b₀ b₁ hor : Time}
 
@@ -59,43 +77,16 @@ theorem outage_window_numbers (hT : 0 ≤ T) (hlag : T + (4 * sp.k + 6) * sp.Δ 
       ∀ d ≤ 6 * sp.Δ, sp.ts j₀ + d ≤ hor → sp.ts j₀ + d ≤ outageWinEnd sp b₁ hor) ∧
     max 0 (outageWinEnd sp b₁ hor - (12 * sp.k + 7) * sp.Δ) ≤
       outageWinStart sp b₀ hor := by
-  intro j₀
-  have hΔ := sp.toParams.hΔ
-  have hk : (0 : Time) ≤ sp.k := by positivity
-  have hb0 : 2 * sp.Δ ≤ b₀ := by linarith [mul_nonneg hk hΔ.le]
-  obtain ⟨hg₁, hg₂⟩ := coverLabel_gates (sp := sp) hb0
-  have hkj := (armed_label_lt (σ := 0) hT hlag
-    (by simpa [AC.ACParams.ts] using hT)).2
-  have hkj' : (sp.k : Int) < j₀ := by exact_mod_cast hkj
-  have hjnonneg : (0 : Time) ≤ (j₀ : Int) - sp.k := by
-    exact_mod_cast (show (0 : Int) ≤ (j₀ : Int) - sp.k by omega)
-  change 4 * sp.Δ * (j₀ : Int) + 2 * sp.Δ ≤ b₀ at hg₁
-  change b₀ < 4 * sp.Δ * (j₀ : Int) + 6 * sp.Δ at hg₂
-  rw [outageWinStart_eq, outageWinEnd_eq]
-  simp only [AC.ACParams.ts]
-  push_cast
-  refine ⟨⟨hg₁, by linarith, by linarith, hb, by linarith, by linarith,
-    fun t ht hth => le_min (by linarith) hth⟩,
-    ⟨le_min (le_max_left _ _) hhor, (min_le_left _ _).trans (max_le ?_ ?_),
-      fun d hd hdh => le_min (by linarith [mul_nonneg hk hΔ.le]) hdh⟩, ?_⟩
-  · exact mul_nonneg (by positivity) hjnonneg
-  · linarith
-  · have hz := min_le_left (b₁ + (4 * sp.k + 6) * sp.Δ) hor
-    have hzh := min_le_right (b₁ + (4 * sp.k + 6) * sp.Δ) hor
-    have hη : (0 : Time) ≤ (12 * sp.k + 7) * sp.Δ := by positivity
-    exact le_min (max_le (le_max_left _ _) (le_trans (by linarith) (le_max_right _ _)))
-      (max_le hhor (by linarith))
+  simp only [coverLabel_eq_copy, outageWinStart_eq_copy, outageWinEnd_eq_copy]
+  exact Consensus.ProtocolBlocks.outage_window_numbers hT hlag hb hbud hhor
 
 theorem outageRestoredLabel_spec (hT : 0 ≤ T)
     (hlag : T + (4 * sp.k + 6) * sp.Δ ≤ b₀) (hb : b₀ ≤ b₁)
     (hbud : b₁ ≤ b₀ + (4 * (sp.k : Time) - 5) * sp.Δ) :
     b₁ ≤ sp.ts (outageRestoredLabel sp b₁) + sp.Δ ∧
       ∀ s : Nat, b₁ ≤ sp.ts s + sp.Δ → outageRestoredLabel sp b₁ ≤ s := by
-  classical
-  have hn := (outage_window_numbers hT hlag hb hbud (hor := 0) le_rfl).1.2.2.2.2.1
-  have h : ∃ s : Nat, b₁ ≤ sp.ts s + sp.Δ := ⟨_, hn⟩
-  simp only [outageRestoredLabel_eq, h, ↓reduceDIte]
-  exact ⟨Nat.find_spec h, fun s hs => Nat.find_min' h hs⟩
+  rw [outageRestoredLabel_eq_copy]
+  exact Consensus.ProtocolBlocks.outageRestoredLabel_spec hT hlag hb hbud
 
 /-- Every slot start of the cover band `[j₀, j₀ + k]` within the horizon lies in the look-back
 `[max 0 (z − (12k + 7)Δ), z]` of the window end `z`. -/

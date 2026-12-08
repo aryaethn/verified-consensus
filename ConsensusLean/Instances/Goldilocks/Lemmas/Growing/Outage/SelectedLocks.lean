@@ -68,7 +68,9 @@ theorem fastLockAt_ts_le_with {y : Fin sp.n} {c s : Nat}
   · exact (AC.ts_le_iff_le_slot sp (D.hrun.time_nonneg c) (s : Int)).mpr
       (by rw [show sp.slot (tr.time c) = s from hslot])
 
-private theorem selected_ac_state_by {y : Fin sp.n} {n : Nat} {t : Time}
+/-- At a cut whose earlier events are by `t`, the truncated AC projection is the node's AC
+state. -/
+theorem selected_ac_state_by {y : Fin sp.n} {n : Nat} {t : Time}
     (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) (hy : y ∈ H t) :
     (tr.projAC.upTo t).state y n = (tr.state y n).ac := by
   have hp := projAC_stateWith (D.hrun.upTo ht0).toLocalRun hy n

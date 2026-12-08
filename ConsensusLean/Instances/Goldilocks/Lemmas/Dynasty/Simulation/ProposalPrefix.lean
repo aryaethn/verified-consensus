@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutiesCuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -107,41 +108,13 @@ theorem scheduled_proposal_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
   · rw [hc.2]
   · rw [nativeACTrace_state, hstate]
 
-omit [DecidableEq V] in
-private theorem act_now
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
-        hn).envelope.now =
-      (st.1 hn).envelope.now := by
-  cases d with
-  | act s k => rfl
-  | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (propose_identity _ _ _ s)
-  | pollPropose t =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (nodeTick_identity _ _ _)
-  | poll t =>
-    dsimp only [protoOf, compiled, compile,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (pollBatch_identity _ _ (t : Time))
-
 /-- The scheduled prefix retains the tick's actual clock through the leading duties. -/
 theorem proposalPrefix_now (v : V) (i : Nat) (t : Time) :
     ((proposalPrefix S P rho v i t).st.1 hn).envelope.now = t := by
   rw [proposalPrefix_eq]
   apply rho.runDuties_invariant (fun st => (st.1 hn).envelope.now = t)
   · intro st d _ hi
-    exact (act_now S P hn st d).trans hi
+    exact (congrArg Prod.snd (Simulation.act_envelope_identity S P hn st d)).trans hi
   · intro st o hs _ hi
     exact (congrArg Prod.snd (recordOwn_identity (st.1 hn) o hs)).trans hi
   · rfl

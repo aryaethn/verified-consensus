@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Family.ServiceEquivalence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.Inclusion
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Outage.RetainedCount
 
 public section
 
@@ -194,28 +195,7 @@ theorem retained_count_of_join {A : NodeAC sp.toParams} {tr : RunTrace A}
       (p.faultyAt d ∩ S).card : Nat) : ℚ) < ((p.retain d).readyAt c t ∩ S).card) :
     ((S : Set (Fin sp.n)) ∩ (H d)ᶜ).ncard <
       ((S : Set (Fin sp.n)) ∩ {y | y ∈ H d ∧ tr.awake y t ∧ tr.JoinedAt y t}).ncard := by
-  classical
-  have hlt : (p.faultyAt d ∩ S).card < ((p.retain d).readyAt c t ∩ S).card := by
-    have : ((p.faultyAt d ∩ S).card : ℚ) < ((p.retain d).readyAt c t ∩ S).card := by
-      push_cast at h
-      linarith
-    exact_mod_cast this
-  have hf : (S : Set (Fin sp.n)) ∩ (H d)ᶜ = ↑(p.faultyAt d ∩ S) := by
-    ext y
-    simp only [Set.mem_inter_iff, Set.mem_compl_iff, Finset.mem_coe, Finset.mem_inter]
-    rw [hbind.2.1 y d]
-    simp only [EnvPoint.HonestAt, not_not, and_comm]
-  rw [hf, Set.ncard_coe_finset]
-  apply hlt.trans_le
-  rw [← Set.ncard_coe_finset]
-  apply Set.ncard_le_ncard (ht := Set.toFinite _)
-  intro y hy
-  obtain ⟨hyr, hyS⟩ := Finset.mem_inter.mp hy
-  have hyr := (Finset.mem_filter.mp hyr).2
-  have hyd : y ∈ H d := (hbind.2.1 y d).mpr hyr.1
-  obtain ⟨hw, hj⟩ := hjoin y (hanti htd hyd)
-    fun u hu hut => (hbind.2.2.1 y u).mpr (hyr.2 u hu hut)
-  exact ⟨hyS, hyd, hw, hj⟩
+  exact Consensus.ProtocolBlocks.retained_count_of_join hanti hbind htd hjoin S h
 
 /-- The sleepy catch-up covers joining: `catchUp ≤ c` gives `8Δ ≤ c + 1`. -/
 theorem join_le_of_catchUp {c : Time} (hc : Regimes.catchUp sp ≤ c) : 8 * sp.Δ ≤ c + 1 := by

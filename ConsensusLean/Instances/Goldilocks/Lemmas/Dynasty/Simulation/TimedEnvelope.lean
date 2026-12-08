@@ -69,5 +69,19 @@ theorem dutyStep_envelope_identity (v : V)
     · exact act_envelope_identity S P hn nd.st d
   · rfl
 
+omit [DecidableEq V] in
+/-- A whole duty list keeps the envelope's own key and clock. -/
+theorem runDuties_envelope_identity (v : V)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    let post := (rho.runDuties v nd ds).1.st.1 hn
+    (post.envelope.self, post.envelope.now) =
+      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
+  induction ds generalizing nd with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [rho.runDuties_cons]
+    exact (ih (rho.dutyStep v nd d).1).trans (dutyStep_envelope_identity S P rho hn v nd d)
+
 end Consensus.Goldilocks.Dynasty.Simulation
 end

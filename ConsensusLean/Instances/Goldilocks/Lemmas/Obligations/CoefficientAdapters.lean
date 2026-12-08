@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ContractDefs
 public import ConsensusLean.Lemmas.Blocks.Facts
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.CoefficientAdapters
 
 public section
 
@@ -20,6 +21,6 @@ open Blocks
 /-- Maturity includes catch-up inside healing, with the readiness unit charged once. -/
 theorem ready_le_heal {g d c h : Time} (hd : 1 ≤ d) (hh : c + 1 ≤ h) :
     max g 0 + c * d + 1 ≤ max g 0 + h * d := by
-  linarith [mul_le_mul_of_nonneg_right hh (zero_le_one.trans hd)]
+  exact Consensus.ProtocolBlocks.ready_le_heal hd hh
 
 end Consensus.Goldilocks.Obligations

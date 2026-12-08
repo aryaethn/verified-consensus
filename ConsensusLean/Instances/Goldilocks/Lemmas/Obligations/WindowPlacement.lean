@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Spec.Blocks.Progress
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowPlacement
 
 public section
 
@@ -62,35 +63,7 @@ theorem two_query_placement {p : EnvPoint V} {key : Fin (Fintype.card V) ≃ V}
       G.slotTime (s₀ + ρ.pattern.span) ≤ q + (ρ.len : Time) * G.slotLen ∧
       ∀ j ∈ ρ.pattern.offsets, HonestReadyIn p key sel (s₀ + j) c (G.slotTime (s₀ + j))
         ((ρ.hold : Time) * p.env.ΔAC) := by
-  set t₁ := max (max start 0) (G.slotTime u_min - 1) with ht₁
-  have hL := G.slotLen_pos
-  have hfit := query_one_fit G ρ hP
-  obtain ⟨u, hu1, hu2, hdu⟩ := hrec t₁ (le_max_left _ _) (hfit.trans hstop) (hfit.trans hhor)
-  obtain ⟨s₀, hs1, hs2, hds⟩ := hrec q hq hstop hhor
-  have hmin : u_min ≤ u := by
-    refine slot_le_of_slotTime_le G ?_
-    have : G.slotTime u_min - 1 < G.slotTime u := lt_of_le_of_lt (le_max_right _ _) hu1
-    exact Int.le_of_sub_one_lt this
-  have hpos : 0 < u := by
-    refine Nat.pos_of_ne_zero fun hz => ?_
-    subst hz
-    have : (0 : Time) ≤ t₁ := (le_max_right start 0).trans (le_max_left _ _)
-    simp [TimeGrid.slotTime] at hu1
-    linarith
-  have hsep : u + δt ≤ s₀ := by
-    have hlt : ((u + δt : Nat) : Time) * G.slotLen < (s₀ + 1 : Int) * G.slotLen := by
-      unfold TimeGrid.slotTime at hu2 hs1
-      push_cast at hP hu2 hs1 ⊢
-      linarith
-    have h1 := lt_of_mul_lt_mul_right hlt hL.le
-    have h2 : u + δt < s₀ + 1 := by exact_mod_cast h1
-    exact Nat.lt_succ_iff.mp h2
-  have hspan : G.slotTime (s₀ + ρ.pattern.span) ≤ q + (ρ.len : Time) * G.slotLen := by
-    unfold TimeGrid.slotTime at hs2 ⊢
-    unfold Recurrence.len
-    push_cast at hs2 ⊢
-    linarith
-  exact ⟨u, s₀, hmin, hpos, hsep, hu1, hu2, hdu 0 h0, hs1, hs2, hspan, hds⟩
+  exact Consensus.ProtocolBlocks.two_query_placement hrec h0 hP hq hstop hhor
 
 end Consensus.Goldilocks.Obligations
 

@@ -180,6 +180,52 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     le_rfl hpX ho ht hpar hB1 hBP1 heq (hhigh p (q + 1) _ h0 hpb hpk1 hp hB1) hbudget hrep
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **A height floor across an anchor step.** A block `A` held at an honest
+store cut no later than the deadline and two heights above the snapshot at
+every honest store, with an anchor step to `X`, puts `X` two heights above the
+snapshot at every honest store. -/
+theorem final_floor_of_anchor_step (Q : FinalQueryAt S A V cfg M) {Ab X : Blk Q.params}
+    (hs : Obligations.Growing.AnchorStepAt Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Ab X)
+    {pA : Fin (Fintype.card V)} {k : Nat}
+    (hAp : Ab ∈ (Q.trace.state pA (k + 1)).fg.tree)
+    (hpa : Q.run.2.key pA ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hta : Q.trace.time k ≤ Q.deadline)
+    (hhigh : ∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+      Q.run.2.key y ∉ Q.run.2.faultyAt t → Ab ∈ (Q.trace.state y j).fg.tree →
+      Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+        ((Q.trace.state y j).fg.σ Ab.root).h) :
+    ∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+      Q.run.2.key y ∉ Q.run.2.faultyAt t → X ∈ (Q.trace.state y j).fg.tree →
+      Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+        ((Q.trace.state y j).fg.σ X.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  intro y j t ht0 htd hjt hy hX
+  obtain ⟨z, j1, j2, hz1, hz2, hA, hX2, hstep⟩ := Obligations.Growing.anchorStepAt_iff.mp hs
+  let b := max t (max (Q.trace.time j1) (max (Q.trace.time j2) Q.deadline))
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn b Q.valid Q.noCollision
+  have hpre (k : Nat) : ∀ m < k, Q.trace.time m ≤ Q.trace.time k :=
+    fun _ hm => hr.time_mono hm.le
+  have shA := G.shared_state z j1 _ pA (k + 1) (Q.trace.time k) (hr.time_nonneg _)
+    (le_max_of_le_right (le_max_left _ _)) (hpre j1) hz1 (hr.time_nonneg _)
+    (hta.trans (le_max_of_le_right (le_max_of_le_right (le_max_right _ _))))
+    (fun m hm => hr.time_mono (by omega)) hpa _ hA hAp
+  have shX := G.shared_state z j2 _ y j t (hr.time_nonneg _)
+    (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))) (hpre j2) hz2 ht0
+    (le_max_left _ _) hjt hy _ hX2 hX
+  have hA1 := hhigh _ _ _ (hr.time_nonneg _) hta (fun m hm => hr.time_mono (by omega)) hpa hAp
+  have e1 : ((Q.trace.state z j1).fg.σ Ab.root).h =
+      ((Q.trace.state pA (k + 1)).fg.σ Ab.root).h := congrArg FG.ChainState.h shA
+  have e2 : ((Q.trace.state z j2).fg.σ X.root).h =
+      ((Q.trace.state y j).fg.σ X.root).h := congrArg FG.ChainState.h shX
+  change _ ≤ ((Q.trace.state y j).fg.σ X.root).h
+  change _ ≤ ((Q.trace.state pA (k + 1)).fg.σ Ab.root).h at hA1
+  omega
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The anchor chain from native anchor pairs.** For the run's reset, a
 proposal-head passage `hpass`, four designated anchors with the facts of
 `final_four_designated`, the first anchor two heights above the snapshot, and
@@ -312,41 +358,9 @@ theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
         Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.castSucc ∈ (Q.trace.state y j).fg.tree →
         Healing.Growing.HZ Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
-          ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) :
-      ∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
-        Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.succ ∈ (Q.trace.state y j).fg.tree →
-        Healing.Growing.HZ Q.trace
-          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
-          ((Q.trace.state y j).fg.σ (B i.succ).root).h := by
-    intro y j t ht0 htd hjt hy hX
-    obtain ⟨z, j1, j2, hz1, hz2, hA, hX2, hstep⟩ :=
-      Obligations.Growing.anchorStepAt_iff.mp (pair i hhigh).2
-    obtain ⟨hAp, hpa⟩ := held i.castSucc
-    obtain ⟨_, _, _, _, hca, _, _, _, _⟩ := hd i.castSucc
-    let b := max t (max (Q.trace.time j1) (max (Q.trace.time j2) Q.deadline))
-    have G := heldStoreGeometry S policy Q.run.2 Q.hn b Q.valid Q.noCollision
-    have hpre (k : Nat) : ∀ m < k, Q.trace.time m ≤ Q.trace.time k :=
-      fun _ hm => hr.time_mono hm.le
-    have hta : Q.trace.time (q i.castSucc + 1) ≤ Q.deadline := by linarith
-    have shA := G.shared_state z j1 _ (B i.castSucc).proposer (q i.castSucc + 1 + 1)
-      (Q.trace.time (q i.castSucc + 1)) (hr.time_nonneg _)
-      (le_max_of_le_right (le_max_left _ _)) (hpre j1) hz1 (hr.time_nonneg _)
-      (hta.trans (le_max_of_le_right (le_max_of_le_right (le_max_right _ _))))
-      (fun m hm => hr.time_mono (by omega)) hpa _ hA hAp
-    have shX := G.shared_state z j2 _ y j t (hr.time_nonneg _)
-      (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))) (hpre j2) hz2 ht0
-      (le_max_left _ _) hjt hy _ hX2 hX
-    have hA1 := hhigh _ _ _ (hr.time_nonneg _) hta (fun m hm => hr.time_mono (by omega))
-      hpa hAp
-    have e1 : ((Q.trace.state z j1).fg.σ (B i.castSucc).root).h =
-        ((Q.trace.state (B i.castSucc).proposer (q i.castSucc + 1 + 1)).fg.σ
-          (B i.castSucc).root).h := congrArg FG.ChainState.h shA
-    have e2 : ((Q.trace.state z j2).fg.σ (B i.succ).root).h =
-        ((Q.trace.state y j).fg.σ (B i.succ).root).h := congrArg FG.ChainState.h shX
-    change _ ≤ ((Q.trace.state y j).fg.σ (B i.succ).root).h
-    change _ ≤ ((Q.trace.state (B i.castSucc).proposer (q i.castSucc + 1 + 1)).fg.σ
-      (B i.castSucc).root).h at hA1
-    omega
+          ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) :=
+    final_floor_of_anchor_step Q (pair i hhigh).2 (held i.castSucc).1 (held i.castSucc).2
+      (by obtain ⟨_, _, _, _, hca, _, _, _, _⟩ := hd i.castSucc; linarith) hhigh
   have h1 := lift 0 h0
   have h2 := lift 1 h1
   have hh (i : Fin 3) : ∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →

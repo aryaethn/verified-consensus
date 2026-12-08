@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GoldilocksBridge
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.CommitteeFaults
 
 public section
 
@@ -29,20 +30,7 @@ theorem CommitteeFaultsUpTo.committee_cs2_at {cm : Time → Finset (Fin sp.n)} {
     (hsize : ((dictOfTime sp cm).committee s).ncard = sp.committeeSize)
     (hgs : gbar g ≤ sp.ts s) (hsb : sp.ts s ≤ b) {d : Time} (hd0 : 0 ≤ d) (hdb : d ≤ b) :
     2 * ((dictOfTime sp cm).committee s ∩ (H d)ᶜ).ncard < sp.committeeSize := by
-  have hcard : (cm (sp.toParams.slotTime s)).card = sp.committeeSize := by
-    rwa [dictOfTime, AC.CommitteeDict.committee, Set.ncard_coe_finset] at hsize
-  have hne : (cm (sp.toParams.slotTime s)).Nonempty := Finset.card_pos.1 (hcard ▸ hpos)
-  have hts : sp.toParams.slotTime s = sp.ts s := sp.slotTime_eq s
-  have h := hcf (sp.toParams.slotTime s) d (by rw [hts]; exact hgs)
-    (by rw [hts]; exact hsb) hd0 hdb hne
-  have hc : (0 : ℚ) ≤ (cm (sp.toParams.slotTime s)).card := Nat.cast_nonneg _
-  have h2 : ((2 * ((dictOfTime sp cm).committee s ∩ (H d)ᶜ).ncard : Nat) : ℚ) <
-      (cm (sp.toParams.slotTime s)).card := by
-    push_cast
-    change 2 * (((↑(cm (sp.toParams.slotTime s)) : Set (Fin sp.n)) ∩ (H d)ᶜ).ncard : ℚ) < _
-    linarith [mul_le_mul_of_nonneg_right hβ hc]
-  rw [← hcard]
-  exact_mod_cast h2
+  exact Consensus.ProtocolBlocks.committee_cs2_at hcf hβ hpos hsize hgs hsb hd0 hdb
 
 end Consensus.Goldilocks.Generic
 

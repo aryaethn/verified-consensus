@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.PrefixSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Committee
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 
 public section
 
@@ -37,8 +38,8 @@ open AC (ACParams Payload gbar)
 theorem entry_at_height {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {C : NodeBlock P ACP} (hC : C ∈ st.tree) {h : Nat} (h1 : 1 ≤ h)
     (hle : h ≤ (st.σ C.root).h) :
-    ∃ Z ∈ st.tree, st.Anc Z C ∧ (st.σ Z.root).h = h ∧ (st.σ Z.root).Th = Z.root :=
-  Goldilocks.Store.entry_at_height P ACP hr hC h1 hle
+    ∃ Z ∈ st.tree, st.Anc Z C ∧ (st.σ Z.root).h = h ∧ (st.σ Z.root).Th = Z.root := by
+  exact Consensus.ProtocolBlocks.entry_at_height hr hC h1 hle
 
 /-- **A chain that left an entry carries an honest attestation naming it** (the contrapositive of
 `Store.entry_kept`, G0.2 (f)): fewer than `q` faulty validators cannot leave a height. -/
@@ -47,10 +48,7 @@ theorem honest_att_of_left {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store 
     {E C : NodeBlock P ACP} (hET : (st.σ E.root).Th = E.root) (hEC : st.Anc E C)
     (hlt : (st.σ E.root).h < (st.σ C.root).h) :
     ∃ W ∈ st.tree, ∃ att ∈ W.fgPayload, att.T = E.root ∧ att.val ∈ H := by
-  by_contra hn
-  push Not at hn
-  have := (Goldilocks.Store.entry_kept P ACP hr hq hn hEC hET).1
-  omega
+  exact Consensus.ProtocolBlocks.honest_att_of_left hr hq hET hEC hlt
 
 variable {sp : ACParams}
   {proposer : Nat → Fin sp.n}

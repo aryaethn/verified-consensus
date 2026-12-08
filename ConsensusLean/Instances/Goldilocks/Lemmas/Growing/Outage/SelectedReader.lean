@@ -29,19 +29,13 @@ variable {sp : ACParams}
 
 include D
 
-private theorem ac_state_by {y : Fin sp.n} {m : Nat} {t : Time}
-    (ht0 : 0 ≤ t) (hm : ∀ k < m, tr.time k ≤ t) (hy : y ∈ H t) :
-    (tr.projAC.upTo t).state y m = (tr.state y m).ac := by
-  have h := projAC_stateWith (D.hrun.upTo ht0).toLocalRun hy m
-  rwa [RunTrace.upTo_projAC, Trace.upTo_state tr y hm] at h
-
 private theorem record_held_by {y : Fin sp.n} {m : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (hm : ∀ k < m, tr.time k ≤ t) (hy : y ∈ H t) :
     ∃ E ∈ (tr.state y m).fg.tree, E.root = (tr.state y m).ac.latestConfirmed := by
   have hr := D.acRun.upTo ht0
   have state : ∀ {m}, (∀ k < m, tr.time k ≤ t) → y ∈ H t →
       (tr.projAC.upTo t).state y m = (tr.state y m).ac :=
-    fun hm hy => ac_state_by D ht0 hm hy
+    fun hm hy => selected_ac_state_by D ht0 hm hy
   induction m with
   | zero =>
     obtain ⟨v, hv⟩ := AC.voteStart_iff.mp (hr.vstart y)
@@ -90,7 +84,7 @@ theorem lockInv_state_by_with {y : Fin sp.n} {m : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (hm : ∀ k < m, tr.time k ≤ t) (hy : y ∈ H t) :
     AC.LockInv (tr.HonestBlocksAt H) (tr.state y m).ac (Node.frame (tr.state y m)) := by
   have hr := (D.acRun.upTo ht0).localRun
-  have hs := ac_state_by D ht0 hm hy
+  have hs := selected_ac_state_by D ht0 hm hy
   obtain ⟨E, hE, hEr⟩ := record_held_by D ht0 hth hm hy
   have hEU : E ∈ tr.HonestBlocksAt H := ⟨y, m, t, ht0, hm, hy, hE⟩
   refine AC.lockInv_iff.mpr ⟨E, hEU, hEr, fun hFE => ?_, fun l hl X hX hXr => ?_⟩

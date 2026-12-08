@@ -32,6 +32,45 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
+/-- An accepted own block of slot `s` after `gbar` is held by its proposer at
+the proposer's tick one delay after the slot start. -/
+theorem final_accepted_held_at_tick (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {k : Nat} {X : Blk Q.params} {s : Nat}
+    (hacc : Q.trace.AcceptAt y k X) (htk : Q.trace.time k = Q.params.ts s)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts s) (hdl : Q.params.ts s + Q.params.Δ ≤ Q.deadline)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.params.ts s + Q.params.Δ)) :
+    ∃ c, Q.trace.time c = Q.params.ts s + Q.params.Δ ∧
+      X ∈ (Q.trace.state y c).fg.tree := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have hΔ := Q.params.toParams.hΔ
+  obtain ⟨-, -, -, hawake, -⟩ := final_native_regime Q.toHealthyQueryAt le_rfl
+  have haw := hawake y _ hy (by linarith) hdl
+  have hwn : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).awake y
+      (Q.params.ts s + Q.params.Δ) := by
+    rw [Simulation.nativeACTrace_awake_iff]
+    exact (projectedTrace_awake S policy Q.run.2 Q.hn y _).mp haw
+  have hpub : Q.params.toParams.IsPublic (Q.params.ts s + Q.params.Δ) := by
+    refine ⟨4 * (s : Int) + 1, ?_⟩
+    simp only [AC.ACParams.ts]
+    ring
+  obtain ⟨c, _, _, _, hct⟩ := Simulation.nativeACTrace_tick_of_awake S policy Q.run.2 Q.hn
+    Q.valid hy hpub hwn
+  have hc : Q.trace.time c = Q.params.ts s + Q.params.Δ := by
+    simpa only [Simulation.nativeACTrace_time_eq, projectedTrace_time] using hct
+  have hkc : k + 1 ≤ c := by
+    by_contra hn
+    have := hr.time_mono (show c ≤ k by omega)
+    linarith
+  have hm : X ∈ (Q.trace.state y (k + 1)).fg.tree := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact Simulation.nativeTrace_accept_mem S policy Q.run.2 Q.hn
+      ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp hacc)
+  exact ⟨c, hc, G.tree_mono y c _ (hr.time_nonneg c) (by rw [hc]; exact hdl)
+    (fun m hm => hr.time_mono hm.le) (by rw [hc]; exact hy) (k + 1) hkc hm⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The anchor inputs from a seed and the report cover.** For the run's reset,
 four designated final anchors and a post-drain seed slot within `4(X - 1)`
 delays of the drain and at least the timeout before the first anchor, the report
@@ -195,37 +234,8 @@ theorem final_seed_anchor_inputs (Q : FinalQueryAt S A V cfg M)
       final_high_origin_below_proposal_head Q.toHealthyQueryAt ha hp hc hcall hdh hti hib
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   obtain ⟨-, -, -, hawake, -⟩ := final_native_regime Q.toHealthyQueryAt le_rfl
-  -- an accepted own block is held one delay after its slot start, at a tick
-  have heldAt : ∀ (y : Fin (Fintype.card V)) (k : Nat) (X : Blk Q.params) (s : Nat),
-      Q.trace.AcceptAt y k X → Q.trace.time k = Q.params.ts s →
-      AC.gbar Q.gst ≤ Q.params.ts s → Q.params.ts s + Q.params.Δ ≤ Q.deadline →
-      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.params.ts s + Q.params.Δ) →
-      ∃ c, Q.trace.time c = Q.params.ts s + Q.params.Δ ∧
-        X ∈ (Q.trace.state y c).fg.tree := by
-    intro y k X s hacc htk hg hdl hy
-    have haw := hawake y _ hy (by linarith) hdl
-    have hwn : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).awake y
-        (Q.params.ts s + Q.params.Δ) := by
-      rw [Simulation.nativeACTrace_awake_iff]
-      exact (projectedTrace_awake S policy Q.run.2 Q.hn y _).mp haw
-    have hpub : Q.params.toParams.IsPublic (Q.params.ts s + Q.params.Δ) := by
-      refine ⟨4 * (s : Int) + 1, ?_⟩
-      simp only [AC.ACParams.ts]
-      ring
-    obtain ⟨c, _, _, _, hct⟩ := Simulation.nativeACTrace_tick_of_awake S policy Q.run.2 Q.hn
-      Q.valid hy hpub hwn
-    have hc : Q.trace.time c = Q.params.ts s + Q.params.Δ := by
-      simpa only [Simulation.nativeACTrace_time_eq, projectedTrace_time] using hct
-    have hkc : k + 1 ≤ c := by
-      by_contra hn
-      have := hr.time_mono (show c ≤ k by omega)
-      linarith
-    have hm : X ∈ (Q.trace.state y (k + 1)).fg.tree := by
-      rw [projectedTrace_state, Simulation.project_eq]
-      exact Simulation.nativeTrace_accept_mem S policy Q.run.2 Q.hn
-        ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp hacc)
-    exact ⟨c, hc, G.tree_mono y c _ (hr.time_nonneg c) (by rw [hc]; exact hdl)
-      (fun m hm => hr.time_mono hm.le) (by rw [hc]; exact hy) (k + 1) hkc hm⟩
+  have heldAt := fun (y : Fin (Fintype.card V)) (k : Nat) (X : Blk Q.params) (s : Nat) =>
+    final_accepted_held_at_tick Q (y := y) (k := k) (X := X) (s := s)
   -- a height floor at one honest store holds at every honest store
   have spread : ∀ (X : Blk Q.params) (n : Nat) (y₀ : Fin (Fintype.card V)) (c₀ : Nat),
       Q.trace.time c₀ ≤ Q.deadline → Q.run.2.key y₀ ∉ Q.run.2.faultyAt (Q.trace.time c₀) →

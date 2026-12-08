@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.DrainedAnchorSlot
 
 public section
 
@@ -26,23 +27,7 @@ variable {sp : ACParams}
 theorem drained_anchor_slot {g a : Time} {s : Nat} (hca : Healing.cutZ sp.toParams g < a)
     (hR : Healing.drainTime sp a ≤ sp.ts s) :
     sp.slot a + 2 * sp.k + 5 ≤ s ∧ gbar g + 4 * sp.Δ ≤ sp.ts s := by
-  have hΔ := sp.toParams.hΔ
-  have hcz := Healing.lt_cutZ sp g
-  have ha0 : 0 ≤ a := by
-    have := AC.gbar_nonneg g
-    linarith
-  have hau : sp.slot a + 2 * sp.k + 5 ≤ s := by
-    rw [Healing.drainTime_eq] at hR
-    exact_mod_cast (AC.ts_le_iff sp).1 hR
-  refine ⟨hau, ?_⟩
-  have ha' : a < sp.ts ((sp.slot a : Int) + 1) := not_le.1 fun h => by
-    have := (AC.ts_le_iff_le_slot sp ha0 _).1 h
-    omega
-  have hle : sp.ts ((sp.slot a : Int) + 2) ≤ sp.ts s := (AC.ts_le_iff sp).2 (by omega)
-  have hgap : sp.ts ((sp.slot a : Int) + 2) = sp.ts ((sp.slot a : Int) + 1) + 4 * sp.Δ := by
-    simp only [ACParams.ts]; ring
-  rw [hgap] at hle
-  linarith
+  exact Consensus.ProtocolBlocks.drained_anchor_slot hca (Healing.drainTime_eq_copy a ▸ hR)
 
 end Consensus.Goldilocks.Obligations
 

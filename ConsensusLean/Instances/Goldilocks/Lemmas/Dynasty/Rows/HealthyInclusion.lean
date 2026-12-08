@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.ReadRecord
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
@@ -34,40 +35,12 @@ open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
-/-- Every reset of a healthy query drains before the query: the heal margin pays the reset
-envelope, the signing gap and the drain `2k + 5` slots. -/
+/-- Every reset of a healthy query drains before the query (`final_drain_before_query`). -/
 theorem healthy_drain_le_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
-    Healing.drainTime Q.params a ≤ Q.query := by
-  obtain ⟨_, k, _, _, _, _, hk⟩ := ha.1
-  have ha0 : 0 ≤ a := hk ▸ Simulation.projectedTrace_time_nonneg S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid k
-  have henv := final_reset_envelope Q ha
-  have hslot : Q.params.ts (Q.params.slot a) ≤ a :=
-    (AC.ts_le_iff_le_slot Q.params ha0 (Q.params.slot a)).2 le_rfl
-  have hm := Q.mature
-  change max Q.gst 0 + ((19 + healMargin S A Q.index : Nat) : Time) *
-    Q.run.1.ΔAC ≤ Q.query at hm
-  rw [Healing.drainTime_eq]
-  have hkk : Q.params.k = S.k := rfl
-  rw [hkk]
-  change a ≤ max Q.gst 0 + 19 * Q.run.1.ΔAC + 1 +
-    (Obligations.healthyResetCoeff S Q.index.1 : Time) * Q.run.1.ΔAC +
-      4 * (A.signGap : Time) * Q.run.1.ΔAC at henv
-  simp only [AC.ACParams.ts] at hslot ⊢
-  rw [Obligations.healMargin_val] at hm
-  rw [Obligations.healthyResetCoeff_val] at henv
-  have hδ : 3 ≤ S.δt := by have := Obligations.signGap_δt A; omega
-  have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
-  have hd : (Q.params.Δ : Time) = Q.run.1.ΔAC := rfl
-  rw [hd] at hslot ⊢
-  push_cast at hm henv hslot ⊢
-  have hk' : (0 : Time) ≤ S.k := Nat.cast_nonneg _
-  have hδ' : (3 : Time) ≤ S.δt := by exact_mod_cast hδ
-  have hx : (0 : Time) ≤ (Q.index.1 : Nat) := Nat.cast_nonneg _
-  have hG : (0 : Time) ≤ A.signGap := Nat.cast_nonneg _
-  nlinarith
+    Healing.drainTime Q.params a ≤ Q.query :=
+  final_drain_before_query Q ha
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Healed read equality.** After the reader's own honest slot-`u` update at cut `j₀`, its

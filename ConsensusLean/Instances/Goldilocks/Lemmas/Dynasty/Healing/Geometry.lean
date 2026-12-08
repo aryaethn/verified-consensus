@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatib
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceInput
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.WeakBase
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReaderCarrier
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
@@ -181,21 +183,12 @@ theorem store_J_self_entry (hs : Store.Reachable encode acp₀ st) :
   subst B
   rwa [hh] at hc
 
-private theorem update_hj_le (s : Goldilocks.Store P ACP) (q : FG.ChainState P.n) :
-    s.hj ≤ (s.updateFinality q).hj := by
-  rcases (Goldilocks.Store.updateFinality_spec s q).2.2.2.2.1 with h | ⟨_, he, _, hlex⟩
-  · exact le_of_eq h.2.symm
-  · rw [he]
-    rcases hlex with h | h
-    · exact h.le
-    · exact le_of_eq h.1
-
 private theorem update_hj_ge (s : Goldilocks.Store P ACP) (q : FG.ChainState P.n)
     {X : NodeBlock P ACP} (hx : X ∈ s.tree) (hr : X.root = q.J)
     (ha : s.Anc s.F X) : q.hj ≤ (s.updateFinality q).hj := by
   classical
   by_cases h : q.hj ≤ s.hj
-  · exact h.trans (update_hj_le s q)
+  · exact h.trans (Healing.updateFinality_hj_le s q)
   change s.blocks X.root = some X at hx
   rw [hr] at hx
   have ht : ({ s with hmax := max s.hmax q.h } : Goldilocks.Store P ACP).Anc s.F X ∧
@@ -216,7 +209,7 @@ private theorem accepted_hj_le {st' : Store P ACP R} {B : NodeBlock P ACP}
         blocks := Function.update st.blocks B.root (some B)
         σ := Function.update st.σ B.root next.toChainState } next.toChainState) B.fgPayload
   rw [he]
-  exact update_hj_le
+  exact Healing.updateFinality_hj_le
     { st.toStore with
       blocks := Function.update st.blocks B.root (some B)
       σ := Function.update st.σ B.root next.toChainState } next.toChainState
@@ -304,7 +297,7 @@ theorem store_jmax (hs : Store.Reachable encode acp₀ st) :
         have ha : pre.toStore.Anc pre.F X :=
           old_ancestry hr hn (by rw [← htree, ← ht]; exact hfx') hxs
         exact (ih D hd X hxs hxr ha).trans
-          (by rw [hpost]; exact update_hj_le stock next.toChainState)
+          (by rw [hpost]; exact Healing.updateFinality_hj_le stock next.toChainState)
     · obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq pre.toStore a
       rw [he]
       exact ih
@@ -354,7 +347,7 @@ private theorem store_final_carrier (hs : Store.Reachable encode acp₀ st) :
         · rw [oldσ W hw, hwr]
           exact congrArg Block.root (show pre.F = post.F from by rw [hpost]; exact hf.symm)
         · rw [oldσ W hw, hpost]
-          exact hwh.trans (update_hj_le stock next.toChainState)
+          exact hwh.trans (Healing.updateFinality_hj_le stock next.toChainState)
       · have hfr : (post.σ B.root).F = post.F.root := by
           rw [newσ]
           exact (Store.root_eq_key (hr.tail (Or.inl ⟨B, hb⟩))
@@ -485,27 +478,8 @@ theorem nativeTrace_hj_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ 
 theorem nativeTrace_finalized_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :
     Anc (((Simulation.nativeTrace S P rho hn).state y j).fg.toStore.tree)
       ((Simulation.nativeTrace S P rho hn).state y i).fg.F
-      ((Simulation.nativeTrace S P rho hn).state y j).fg.F := by
-  classical
-  induction j, hij using Nat.le_induction with
-  | base => exact .refl
-  | succ j _ ih =>
-    have old := ih.mono (Simulation.nativeTrace_tree_succ S P rho hn y j)
-    by_cases ha : ∃ b, (Simulation.nativeTrace S P rho hn).CallAt y j (.fg (.block b true))
-    · obtain ⟨b, hb⟩ := ha
-      have step := (Simulation.nativeTrace_accept_frame_step S P rho hn hb).1.F_anc_F'
-      apply old.trans
-      apply step.mono
-      intro X hx
-      rcases hx with rfl | hx
-      · exact Simulation.nativeTrace_accept_mem S P rho hn hb
-      · exact Simulation.nativeTrace_tree_succ S P rho hn y j hx.1
-    · have he := congrArg Frame.F (Simulation.nativeTrace_frame_succ S P rho hn
-        (fun b hb => ha ⟨b, hb⟩))
-      change ((Simulation.nativeTrace S P rho hn).state y (j + 1)).fg.F =
-        ((Simulation.nativeTrace S P rho hn).state y j).fg.F at he
-      rw [he]
-      exact old
+      ((Simulation.nativeTrace S P rho hn).state y j).fg.F :=
+  Simulation.nativeTrace_finalized_anc S P rho hn y hij
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Native stores supply the shared geometry at bounded honest observations.
