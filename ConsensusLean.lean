@@ -394,6 +394,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedReads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedRecord
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyInclusion
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveConfirmed

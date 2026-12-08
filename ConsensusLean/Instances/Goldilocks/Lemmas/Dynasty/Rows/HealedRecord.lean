@@ -338,7 +338,7 @@ private theorem add_delta_le_drainTime (sp : AC.ACParams) {a : Time} (ha0 : 0 �
 set_option backward.isDefEq.respectTransparency false in
 /-- A write at a cut at or after `t_u` has a label at least `u − 1`: an update of
 label `l` runs at `t_l + 6Δ`, an optimistic lock at a time of its slot `l`. -/
-private theorem write_label_ge (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem write_label_ge (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
     {y : Fin (Fintype.card V)} {m l : Nat} {C : Blk Q.params}
     {CV : Set (AC.Vote (Fintype.card V))} (hm0 : 0 ≤ Q.trace.time m)
     (hu : Q.params.ts u ≤ Q.trace.time m)
@@ -606,6 +606,69 @@ private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a 
       hrt.trans htb, horig⟩), hXD⟩
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **The record after an honest post-drain update is held and healed.** At any cut `i`
+of a reader after its own honest slot-`u` update at cut `j`, every earlier cut at a time
+`≤ t ≤` deadline, the record is the root of a held block that is genesis or a member of
+the reset's healed family. -/
+theorem final_healed_record_held (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell)
+    {i : Nat} (hji : j < i) {t : Time} (hi : ∀ m < i, Q.trace.time m ≤ t)
+    (htb : t ≤ Q.deadline) (hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t) :
+    ∃ C ∈ (Q.trace.state y i).fg.tree, C.root = (Q.trace.state y i).ac.latestConfirmed ∧
+      (C.root = Q.params.genesisRoot ∨ ∃ s, Compose.Growing.HealedOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hmono := hrun.time_mono
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
+  have hjt := hi j hji
+  have ht0 : 0 ≤ t := (hrun.time_nonneg j).trans hjt
+  have honest : ∀ m, Q.trace.time m ≤ t →
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time m) :=
+    fun m hm h => hyt (Q.run.2.faultyAt_mono hm h)
+  have hjts : Q.params.ts u ≤ Q.trace.time j := by
+    have h : Q.trace.time j = Q.params.ts u + 6 * Q.params.Δ := hup.2.2.1
+    rw [h]; linarith [Q.params.toParams.hΔ]
+  have h₀ := final_healed_record_base Q hreset hcover hR hgu hBs ho hta hdes hz hup hjt htb hyt
+  have hwi := final_healed_record_extend Q hreset hcover hR ht0 htb hyt hji
+    (hjts.trans (hmono j.le_succ)) hi h₀
+  have hst : (Q.trace.projAC.upTo t).state y i = (Q.trace.state y i).ac := by
+    rw [Trace.upTo_state Q.trace.projAC y hi]
+    exact Generic.selected_ac_state_at hrun ht0 hi hyt
+  rcases Compose.recordWriter_iff.1 hwi with hg | ⟨m, hmi, ellm, hc, C, hC, hCr, hw⟩
+  · refine ⟨_, (G.genesis y i t ht0 htb hi hyt).1, ?_, Or.inl rfl⟩
+    rw [← hst]
+    exact hg.symm
+  · have hcm := ((Trace.upTo_callAt _).mp hc).2
+    have hfr := src.frame y m ellm (honest m (hi m hmi)) ((hi m hmi).trans htb)
+      (Compose.projAC_callAt.mp hcm)
+    have hCm : C ∈ (Q.trace.state y m).fg.tree := (hfr ▸ hC).1
+    refine ⟨C, G.tree_mono y i t ht0 htb hi hyt m hmi.le hCm, hCr.trans (by rw [hst]), ?_⟩
+    rcases hw with ⟨s, -, -, hO⟩ | ⟨-, hO, -⟩
+    · exact Or.inr ⟨s, hO⟩
+    · exact Or.inr ⟨_, hO⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **Both record source arms after an honest post-drain update** (HS-3). At any
 cut `i` of a reader after its own honest slot-`u` update at cut `j`, every earlier cut
 at a time `≤ t ≤` deadline (a read point; no call at `i` is needed), the record is
@@ -697,23 +760,7 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     exact (final_healed_member_viable_at Q hreset hcover hab ht0 htb
       (fun q hq => hi q (by omega)) hyt (c := j) (by omega) hup.1 (haΔ.trans hjts) hjt
       hO hC).symm
-  · have hwi := final_healed_record_extend Q hreset hcover hR ht0 htb hyt hji
-      (hjts.trans (hmono j.le_succ)) hi h₀
-    have hst : (Q.trace.projAC.upTo t).state y i = (Q.trace.state y i).ac := by
-      rw [Trace.upTo_state Q.trace.projAC y hi]
-      exact Generic.selected_ac_state_at hrun ht0 hi hyt
-    rcases Compose.recordWriter_iff.1 hwi with hg | ⟨m, hmi, ellm, hc, C, hC, hCr, hw⟩
-    · refine ⟨_, (G.genesis y i t ht0 htb hi hyt).1, ?_, Or.inl rfl⟩
-      rw [← hst]
-      exact hg.symm
-    · have hcm := ((Trace.upTo_callAt _).mp hc).2
-      have hfr := src.frame y m ellm (honest m (hi m hmi)) ((hi m hmi).trans htb)
-        (Compose.projAC_callAt.mp hcm)
-      have hCm : C ∈ (Q.trace.state y m).fg.tree := (hfr ▸ hC).1
-      refine ⟨C, G.tree_mono y i t ht0 htb hi hyt m hmi.le hCm, hCr.trans (by rw [hst]), ?_⟩
-      rcases hw with ⟨s, -, -, hO⟩ | ⟨-, hO, -⟩
-      · exact Or.inr ⟨s, hO⟩
-      · exact Or.inr ⟨_, hO⟩
+  · exact final_healed_record_held Q hreset hcover hR hgu hBs ho hta hdes hz hup hji hi htb hyt
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The effective record stays above the post-drain proposal** (HS-4). After a
