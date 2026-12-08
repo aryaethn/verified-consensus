@@ -385,6 +385,65 @@ theorem changeLiveness_of_window (S : WSystem V) (I : Valset.Interface S) {Prog 
   simp only [List.length_append, List.length_singleton, hprelen] at this
   omega
 
+/-! ### Governing tables apply their whole log -/
+
+/-- Every marker capture is empty or ends with a handoff marker. -/
+private theorem markerCapture_ends (L : Valset.CommittedLog) (m : Nat) :
+    markerCapture L m = [] ∨ ∃ b h f, markerCapture L m = b ++ [.handoff h f] := by
+  unfold markerCapture
+  split
+  · exact Or.inl rfl
+  · rw [List.getD_eq_getElem?_getD]
+    rcases hc : (markerPrefixes L)[m - 1]? with _ | c
+    · exact Or.inl rfl
+    · right
+      obtain ⟨n, -, hn⟩ := List.mem_filterMap.mp (List.mem_of_getElem? hc)
+      rcases he : (L[n]? : Option Valset.Entry) with _ | e
+      · simp [he] at hn
+      · cases e with
+        | request _ _ => simp [he] at hn
+        | handoff h f =>
+          simp only [he, Option.some.injEq] at hn
+          refine ⟨L.take n, h, f, ?_⟩
+          rw [Option.getD_some, ← hn, List.take_add_one, he]
+          rfl
+
+/-- **Governing tables apply their whole log**, given the canonical registry's capture law: a
+replay whose committed log ends with a handoff marker applies every occurrence of that log. A
+governing table whose log is an installed capture of the pair schedule then applies all of
+it. -/
+theorem governing_applies_log (S : AsChainShape.Setup) {V : Type} [Fintype V] [DecidableEq V]
+    (epochOf : Nat → Nat)
+    (hcapR : ∀ (base : FG.FGParams) chain st,
+      replay { base with registry := canonicalRegistry base.n epochOf } chain = some st →
+      ∀ b h f, (st.cfg.app : CanonApp).log = b ++ [.handoff h f] →
+        (st.cfg.app : CanonApp).applied = Finset.range (st.cfg.app : CanonApp).log.length)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run) (v : V) (i : Nat)
+    (hpair : ∀ s ∈ (AsChainShape.interface S epochOf).governing r v i,
+      s.log ∈ (markerPair ((AsChainShape.interface S epochOf).commitLog r
+        ((AsChainShape.interface S epochOf).adoptedChain r v i))).logs) :
+    ∀ s ∈ (AsChainShape.interface S epochOf).governing r v i,
+      ∀ j < s.log.length, j ∈ s.applied := by
+  intro s hs j hj
+  have hends : s.log = [] ∨ ∃ b h f, s.log = b ++ [.handoff h f] := by
+    have hm := hpair s hs
+    simp only [InstalledPair.logs, markerPair, List.mem_cons, List.not_mem_nil,
+      or_false] at hm
+    rcases hm with hm | hm <;> rw [hm] <;> exact markerCapture_ends _ _
+  have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
+  change s ∈ AsChainShape.governingAt S epochOf r.1 r.2.key (r.2.stateBefore i v).st at hs
+  rw [AsChainShape.governingAt, dite_eq_left hn] at hs
+  obtain ⟨p, -, rfl⟩ := hs
+  simp only [AsChainShape.reindexSource, AsChainShape.source, AsChainShape.committedLog,
+    AsChainShape.committedApplied] at hj hends ⊢
+  rcases hrep : replay _ _ with _ | st
+  · simp [hrep] at hj
+  · simp only [hrep, Option.map_some, Option.getD_some] at hj hends ⊢
+    rcases hends with he | ⟨b, h, f, he⟩
+    · simp [he] at hj
+    · rw [hcapR _ _ st hrep b h f he]
+      exact Finset.mem_range.mpr hj
+
 end Consensus.Goldilocks.Dynasty
 
 end
