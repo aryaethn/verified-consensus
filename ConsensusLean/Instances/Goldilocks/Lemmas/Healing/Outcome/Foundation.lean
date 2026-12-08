@@ -18,6 +18,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Inclusion
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.H2Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
+public import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.DrainTime
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ResultAnc
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
@@ -66,14 +67,14 @@ theorem cleanLabel_eq (a : Time) : cleanLabel sp a = sp.slot a + 3 := by rfl
 theorem drainTime_eq (a : Time) : drainTime sp a = sp.ts (sp.slot a + 2 * sp.k + 5 : Nat) := by
   rfl
 
+/-- The drain time is the protocol-generic `ProtocolBlocks.drainTime`. -/
+theorem drainTime_eq_copy (a : Time) : drainTime sp a = ProtocolBlocks.drainTime sp a := by
+  rw [drainTime_eq, ProtocolBlocks.drainTime_eq]
+
 /-- A time `a ≥ 0` is before its drain time. -/
 theorem lt_drainTime {a : Time} (ha0 : 0 ≤ a) : a < drainTime sp a := by
-  have ha : a < sp.ts ((sp.slot a : Int) + 1) := not_le.1 fun h => by
-    have := (AC.ts_le_iff_le_slot sp ha0 _).1 h
-    omega
-  have hle : sp.ts ((sp.slot a : Int) + 1) ≤ drainTime sp a :=
-    (AC.ts_le_iff sp).2 (by push_cast; omega)
-  exact ha.trans_le hle
+  rw [drainTime_eq_copy]
+  exact Consensus.ProtocolBlocks.lt_drainTime ha0
 
 variable {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {K : AC.CommitteeDict sp.n}
