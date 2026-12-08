@@ -240,6 +240,12 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   no slot or time. Its first consumer is optimistic inclusion, whose count at `t_p + 2Δ` exists only against
   backdated second votes (`OptimisticInclusionForwardSecure`). The Spec and the certified statements keep ordinary
   keys.
+  In the execution model the same restriction is `Model.Run.ForwardUnforgeable` (`Results/Spec/ForwardSecureModel`),
+  read on the role an object is signed in: the committee vote role of slot `s` has deadline `t_s + ΔAC`, the
+  proposer and poll roles have none. The deadline is a public number per role, not a protocol predicate, and it is
+  held to honest behaviour by `Model.Run.SignsByDeadline`: a deadline earlier than honest signing would restrict the
+  adversary below any deployment. At the population vote binding votes are signed in the poll role, which carries
+  no slot, so the model-level statements are made at committee bindings.
 - **Charging at consumption.** An honest signature made at `t` and consumed at `d` could be counted twice if its
   signer were compromised in between and signed a conflicting object. Every participation budget is therefore the
   static count on the view retained through the consumption horizon (`EnvPoint.retain`, `lookAhead`): support at

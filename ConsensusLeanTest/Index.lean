@@ -7,6 +7,7 @@ public import ConsensusLeanTest.Goldilocks.Refinement.Obligations
 public import ConsensusLeanTest.Goldilocks.Refinement.Simulation
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHold
 public import ConsensusLeanTest.Goldilocks.Regimes.OptimisticInclusionForwardSecureRun
+public import ConsensusLeanTest.Goldilocks.Regimes.ForwardSecureModel
 public import ConsensusLeanTest.Goldilocks.Run.LateRelease
 public import ConsensusLeanTest.Problem.Continuation
 public import ConsensusLeanTest.Problem.CorrectProtocol
@@ -708,6 +709,15 @@ example := ``Consensus.Goldilocks.Regimes.Growing.OptimisticInclusionForwardSecu
 example := ``Consensus.Goldilocks.Regimes.Growing.HonestVotesByDeadline
 example := ``Consensus.Goldilocks.Regimes.Growing.honest_votes_by_deadline
 example := ``Consensus.Goldilocks.Regimes.Growing.optimistic_inclusion_forward_secure
+example := ``Consensus.Model.Run.ForwardUnforgeable
+example := ``Consensus.Model.Run.SignsByDeadline
+example := ``Consensus.Goldilocks.ForwardSecure.voteRoleDeadline
+example := ``Consensus.Goldilocks.ForwardSecure.GoldilocksSignsByDeadline
+example := ``Consensus.Goldilocks.ForwardSecure.ForwardSecureVotesOfModel
+example := ``Consensus.Goldilocks.Test.ForwardSecureModel.forwardUnforgeable_none
+example := ``Consensus.Goldilocks.Test.ForwardSecureModel.signsByDeadline_none
+example := ``Consensus.Goldilocks.Test.ForwardSecureModel.forwardUnforgeable_of_const
+example := ``Consensus.Goldilocks.Test.ForwardSecureModel.voteRoleDeadline_duty
 example := ``Consensus.Goldilocks.Growing.ForwardSecureVotes
 example := ``Consensus.Goldilocks.Growing.voteDeadline
 example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_receipt

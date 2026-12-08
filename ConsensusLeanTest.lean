@@ -137,6 +137,7 @@ public import ConsensusLeanTest.Goldilocks.Refinement.Obligations
 public import ConsensusLeanTest.Goldilocks.Refinement.Simulation
 public import ConsensusLeanTest.Goldilocks.Refinement.Sleepy
 public import ConsensusLeanTest.Goldilocks.Regimes.BudgetTightness
+public import ConsensusLeanTest.Goldilocks.Regimes.ForwardSecureModel
 public import ConsensusLeanTest.Goldilocks.Regimes.OptimisticInclusionForwardSecureRun
 public import ConsensusLeanTest.Goldilocks.Regimes.OptimisticInclusionRun
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHold

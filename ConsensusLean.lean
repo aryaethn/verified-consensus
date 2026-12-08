@@ -2082,8 +2082,10 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclus
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.CanonicalTrace
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.ForwardSecure
+public import ConsensusLean.Instances.Goldilocks.Results.Spec.ForwardSecureModel
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.NodeCanonicalTrace
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.SleepyGrowth
+public import ConsensusLean.Instances.Goldilocks.Results.Statements.ForwardSecureModel
 public import ConsensusLean.Instances.Goldilocks.Results.Statements.OptimisticInclusion
 public import ConsensusLean.Instances.Goldilocks.Results.Statements.OptimisticInclusionForwardSecure
 public import ConsensusLean.Instances.Goldilocks.Results.Statements.SleepyGrowth

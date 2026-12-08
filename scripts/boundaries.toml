@@ -241,6 +241,14 @@ reason = """The Goldilocks trace and growth row read the concrete family and its
 reach the generic encoder via NodeCanonicalTrace. Exact source modules only."""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Results.Statements.ForwardSecureModel"]
+to = ["ConsensusLean.Instances.Goldilocks.AsChainShape",
+      "ConsensusLean.Instances.Goldilocks.NodeAsChainShape"]
+reason = """The model-level forward-secure statements read the concrete family and its setup and
+the canonical node trace of its runs (Simulation.simTraceAt, through CanonicalTrace and
+NodeCanonicalTrace). Exact source modules only."""
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Results.Spec.NodeCanonicalTrace"]
 to = ["ConsensusLean.Instances.Goldilocks.NodeAsChainShape"]
 reason = "The generic canonical trace reads the actual codec, adapter and encoder assembly."
