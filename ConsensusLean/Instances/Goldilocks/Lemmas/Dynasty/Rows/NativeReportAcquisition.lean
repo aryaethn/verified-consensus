@@ -5,6 +5,11 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPropos
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 public section
 
@@ -123,6 +128,41 @@ theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a 
   final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
     (Or.inl ⟨hX, hBt, (final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt).imp_right
       fun h => ⟨h, hne h⟩⟩)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The reading frame of an honest `toFG` cut holds a block that the reader holds and that
+extends the reader's finalized block. With `Kernel.Provenance.held_locks_on_chain`, which gives
+every held lock a held block, this reduces `X ∈ Φ.tree` in `final_report_of_recent_fast_lock` to
+`Φ.F ⪯ X`. -/
+theorem final_toFG_frame_mem (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y j ell)
+    {X : Blk Q.params} (hX : X ∈ (Q.trace.state y j).fg.tree)
+    (hFX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+      (Q.trace.state y j).fg.F X) :
+    X ∈ ell.frame.tree := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have sub : ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y j).fg.toStore.tree ⊆
+      Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
+    intro Z hZ
+    refine ⟨y, j, Q.trace.time j,
+      Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid j,
+      fun q hq => Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid hq.le,
+      hy, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hZ
+  have hX' := hX
+  rw [projectedTrace_state, Simulation.project_eq] at hX' hFX
+  have anc := store_lift_ancestry
+    (Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y j) sub
+    (Simulation.projectedTrace_honest_blocks_root_injective S policy Q.run.2 Q.hn
+      Q.valid Q.noCollision) hFX hX'
+  rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn (Compose.projAC_callAt.mp hc),
+    Node.frame_eq, Goldilocks.Store.toFrame_tree]
+  refine ⟨hX, ?_⟩
+  rw [projectedTrace_state, Simulation.project_eq]
+  exact anc
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
