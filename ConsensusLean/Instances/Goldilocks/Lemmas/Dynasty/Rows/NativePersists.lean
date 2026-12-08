@@ -22,9 +22,10 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Native persistence** of the dynasty adapter: the outage protection on the native projected
 trace, read through the end-of-time engine cuts as header-chain prefixes. -/
 theorem native_persists (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V]
-    [DecidableEq V] (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) : Persists S A V cfg C K := by
-  intro M _ sys g hg T b₀ b₁ r hv hA
+    [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
+    (K : DynamicContract S A) : Persists S A V cfg K := by
+  let sys := WSys (AsChainShape.dynamicAdapter S cfg).shape V
+  intro g hg T b₀ b₁ r hv hA
   obtain ⟨E, rho⟩ := r
   by_cases hcol : rho.HashCollision
   · exact Or.inr hcol
@@ -34,8 +35,8 @@ theorem native_persists (S : Setup) (A : ContractAssumptions S) (V : Type) [Fint
   subst hg'
   intro v hvT t hrec hth w hwt
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let P := cfg.policies M
-  let policy := fun n => (P n).toFGPolicy
+  let P := cfg.epochOf
+  let policy := cfg.epochOf
   let sp := S.params (Model.pubOf E) hn
   let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   let base := K.toCapabilityContract.base

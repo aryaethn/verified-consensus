@@ -112,8 +112,8 @@ private theorem visitListCuts_att_object (io : VoteAuth sp.n binding)
 end
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- A released row has an actual native signing cut before the end of its
@@ -121,11 +121,11 @@ release event, including when its signing happened in an earlier event. -/
 private theorem released_att_nativeSignAt {v : V} {i : Nat} {t : Time}
     (hs : rho.SendsAt v i t) {a : FG.Att (Fintype.card V)}
     (hr : attObj a ∈ rho.releasesAt i) :
-    ∃ k < nativeCutMap S P rho hn (i + 1),
-      (projectedTrace S P rho hn).SignAt (rho.ownKey v) k a := by
-  obtain ⟨j, q, hj, hsign⟩ := Guard.released_att_signed_at_bounded S P rho hn hs hr
-  obtain ⟨k, hk, hs⟩ := engineSignsAt_nativeSignAt S P rho hn hsign
-  exact ⟨k, hk.trans_le (nativeCutMap_mono S P rho hn (Nat.add_le_add_right hj 1)), hs⟩
+    ∃ k < nativeCutMap S epochOf rho hn (i + 1),
+      (projectedTrace S epochOf rho hn).SignAt (rho.ownKey v) k a := by
+  obtain ⟨j, q, hj, hsign⟩ := Guard.released_att_signed_at_bounded S epochOf rho hn hs hr
+  obtain ⟨k, hk, hs⟩ := engineSignsAt_nativeSignAt S epochOf rho hn hsign
+  exact ⟨k, hk.trans_le (nativeCutMap_mono S epochOf rho hn (Nat.add_le_add_right hj 1)), hs⟩
 
 /-- A standalone or carried row in an actual delivery traversal was signed
 strictly before that delivery's first cut while its signer remains honest.
@@ -134,18 +134,18 @@ private theorem delivery_att_nativeSignAt (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     {a : FG.Att (Fintype.card V)} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : c ∈ visitCuts (stateAt S P rho hn v i).envelope.voteIO
+    (hc : c ∈ visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
       (digestsOf (sp := S.params (pubOf E) hn) (binding := S.vote) rho.hash o)
-        (stateAt S P rho hn v i) o)
+        (stateAt S epochOf rho hn v i) o)
     (ha : c = .fg (.attestation a) ∨ ∃ B acc, c = .fg (.block B acc) ∧ a ∈ B.fgPayload)
     (hh : rho.key a.val ∉ rho.faultyAt t) :
-    ∃ k < nativeCutMap S P rho hn i, (projectedTrace S P rho hn).SignAt a.val k a := by
+    ∃ k < nativeCutMap S epochOf rho hn i, (projectedTrace S epochOf rho hn).SignAt a.val k a := by
   have ho := visitCuts_att_object _ _ _ _ a c hc ha
   have hsign : rho.signerOf (attObj (binding := S.vote) a) = some (rho.key a.val) := rfl
   obtain ⟨j, u, hj, hs, hr⟩ := hv.unforgeable i v o t he _ ho _ hsign hh
-  obtain ⟨k, hk, hsig⟩ := released_att_nativeSignAt S P rho hn hs hr
+  obtain ⟨k, hk, hsig⟩ := released_att_nativeSignAt S epochOf rho hn hs hr
   rw [show rho.ownKey (rho.key a.val) = a.val from rho.key.symm_apply_apply _] at hsig
-  exact ⟨k, hk.trans_le (nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt hj)), hsig⟩
+  exact ⟨k, hk.trans_le (nativeCutMap_mono S epochOf rho hn (Nat.succ_le_of_lt hj)), hsig⟩
 
 /-- At an actual flattened receipt position, standalone and carried rows
 have strict earlier signing witnesses. This includes refused block calls. -/
@@ -153,24 +153,24 @@ theorem projectedTrace_delivery_att_unforgeable (hv : rho.ExecutionValid)
     {v : V} {i p : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     {a : FG.Att (Fintype.card V)} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : (visitCuts (stateAt S P rho hn v i).envelope.voteIO
+    (hc : (visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
       (digestsOf (sp := S.params (pubOf E) hn) (binding := S.vote) rho.hash o)
-        (stateAt S P rho hn v i) o)[p]? = some c)
+        (stateAt S epochOf rho hn v i) o)[p]? = some c)
     (ha : c = .fg (.attestation a) ∨ ∃ B acc, c = .fg (.block B acc) ∧ a ∈ B.fgPayload)
     (hh : rho.key a.val ∉ rho.faultyAt
-      ((projectedTrace S P rho hn).time (nativeCutMap S P rho hn i + p))) :
-    ∃ k < nativeCutMap S P rho hn i + p,
-      (projectedTrace S P rho hn).SignAt a.val k a := by
-  have hpos : (timedCutsAt S P rho hn v i)[p]? =
-      some ((stateAt S P rho hn v i).envelope.now, c) := by
-    rw [timedCutsAt_deliver S P rho hn v i t o he, List.getElem?_map]
+      ((projectedTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i + p))) :
+    ∃ k < nativeCutMap S epochOf rho hn i + p,
+      (projectedTrace S epochOf rho hn).SignAt a.val k a := by
+  have hpos : (timedCutsAt S epochOf rho hn v i)[p]? =
+      some ((stateAt S epochOf rho hn v i).envelope.now, c) := by
+    rw [timedCutsAt_deliver S epochOf rho hn v i t o he, List.getElem?_map]
     rw (config := { transparency := .default })
       [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hc).1, hc]
     rfl
-  have hclock := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hpos)
-  have ht := (nativeTrace_at S P rho hn he hpos).2.1
+  have hclock := timedCutsAt_clock S epochOf rho hn hv he rfl (List.mem_of_getElem? hpos)
+  have ht := (nativeTrace_at S epochOf rho hn he hpos).2.1
   rw [projectedTrace_time, ht, hclock] at hh
-  obtain ⟨k, hk, hs⟩ := delivery_att_nativeSignAt S P rho hn hv he
+  obtain ⟨k, hk, hs⟩ := delivery_att_nativeSignAt S epochOf rho hn hv he
     (List.mem_of_getElem? hc) ha hh
   exact ⟨k, by omega, hs⟩
 

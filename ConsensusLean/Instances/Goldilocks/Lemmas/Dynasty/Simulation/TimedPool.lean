@@ -90,12 +90,12 @@ private theorem proposal_payload_valid_of_pool {sp : AC.ACParams} {FGP : Type}
     exact hl.trans (hd ▸ (hpool _).2 i)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 theorem nativeACTrace_init_pool (y : Fin (Fintype.card V)) (s : Nat) :
-    ((nativeACTrace S P rho hn).init y).pool s = [] := by
+    ((nativeACTrace S epochOf rho hn).init y).pool s = [] := by
   rw [nativeACTrace_init_eq, nativeTrace_init_eq]
   change ((rho.initWorld (rho.key y)).st.1 hn).node.ac.pool s = []
   dsimp only [Model.Run.initWorld, protoOf, compiled, compile, withMempool,
@@ -112,8 +112,8 @@ theorem nativeACTrace_init_pool (y : Fin (Fintype.card V)) (s : Nat) :
 /-- Pool slots and the per-validator capacity hold along native execution,
 independently of input payload validity or frame coherence. -/
 theorem nativeACTrace_pool_cap (y : Fin (Fintype.card V)) (k : Nat) :
-    ∀ s, (∀ m ∈ ((nativeACTrace S P rho hn).state y k).pool s, m.slot = s) ∧
-      ∀ x, ((((nativeACTrace S P rho hn).state y k).pool s).filter
+    ∀ s, (∀ m ∈ ((nativeACTrace S epochOf rho hn).state y k).pool s, m.slot = s) ∧
+      ∀ x, ((((nativeACTrace S epochOf rho hn).state y k).pool s).filter
         (fun m => m.val = x)).dedup.length ≤ 2 := by
   induction k with
   | zero =>
@@ -125,7 +125,7 @@ theorem nativeACTrace_pool_cap (y : Fin (Fintype.card V)) (k : Nat) :
     split
     · rename_i h
       obtain ⟨l, hl⟩ := Option.ne_none_iff_exists'.mp h.2
-      have he := congrArg Prod.fst (nativeACTrace_exec S P rho hn hl)
+      have he := congrArg Prod.fst (nativeACTrace_exec S epochOf rho hn hl)
       dsimp only at he
       rw [← he, h.1]
       exact AC.step_pool_cap (sp := S.params (pubOf E) hn) y _ _ _ l.call ih
@@ -133,7 +133,7 @@ theorem nativeACTrace_pool_cap (y : Fin (Fintype.card V)) (k : Nat) :
 
 /-- Native admission and restart preserve duplicate-free pools. -/
 theorem nativeACTrace_pool_nodup (y : Fin (Fintype.card V)) (k : Nat) :
-    ∀ s, (((nativeACTrace S P rho hn).state y k).pool s).Nodup := by
+    ∀ s, (((nativeACTrace S epochOf rho hn).state y k).pool s).Nodup := by
   induction k with
   | zero => intro s; rw [Trace.state, nativeACTrace_init_pool]; exact List.nodup_nil
   | succ k ih =>
@@ -141,7 +141,7 @@ theorem nativeACTrace_pool_nodup (y : Fin (Fintype.card V)) (k : Nat) :
     split
     · rename_i h
       obtain ⟨l, hl⟩ := Option.ne_none_iff_exists'.mp h.2
-      have he := congrArg Prod.fst (nativeACTrace_exec S P rho hn hl)
+      have he := congrArg Prod.fst (nativeACTrace_exec S epochOf rho hn hl)
       dsimp only at he
       rw [← he, h.1]
       exact step_pool_nodup (sp := S.params (pubOf E) hn) y _ _ _ l.call ih
@@ -154,12 +154,12 @@ theorem nativeACTrace_proposal_payload_valid (y : Fin (Fintype.card V)) (k s : N
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((nativeACTrace S P rho hn).state y k) f
+      ((nativeACTrace S epochOf rho hn).state y k) f
       ((S.params (pubOf E) hn).toParams.slotTime s)).2 = some (d, p))
     {b : (goldilocksNode (S.params (pubOf E) hn)).Blk}
     (hs : b.slot = s) (hb : b.acPayload = p) :
     (goldilocksNode (S.params (pubOf E) hn)).validPayload b := by
-  exact proposal_payload_valid_of_pool _ f s (nativeACTrace_pool_cap S P rho hn y k)
-    (nativeACTrace_pool_nodup S P rho hn y k) hp hs hb
+  exact proposal_payload_valid_of_pool _ f s (nativeACTrace_pool_cap S epochOf rho hn y k)
+    (nativeACTrace_pool_nodup S epochOf rho hn y k) hp hs hb
 
 end Consensus.Goldilocks.Dynasty.Simulation

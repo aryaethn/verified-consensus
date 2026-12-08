@@ -20,16 +20,16 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Selected replay puts a maximum-height viable head above cached finality. -/
-theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_full_frame (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) :
     ∃ B ∈ (Node.frame (Q.trace.state y i)).tree,
       B ∈ (Node.frame (Q.trace.state y i)).viableHeads ∧
       (Node.frame (Q.trace.state y i)).Anc (Node.frame (Q.trace.state y i)).F B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y i).fg
   have hr := Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y i
   obtain ⟨hF, _, _, _, hmax, ⟨B, hB, hh⟩, C, hC, hCF⟩ := Store.cache_invariants hr
@@ -38,7 +38,7 @@ theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
     have hc := hmax C hC
     rw [hh]
     exact lt_of_lt_of_le (lt_of_le_of_lt inv.hF_le_hj inv.hj_lt_h) hc
-  have hfB := native_finalized_cover S (cfg.policies M) Q.run Q.hn Q.valid
+  have hfB := native_finalized_cover S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget y y i i (Q.trace.time i) (Q.trace.time i)
     (Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid i)
     (fun q hq => Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid hq.le)
@@ -58,7 +58,7 @@ theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- The frame of an honest AC call has a nonempty viable tree: the maximum-height viable head
 above cached finality (`final_full_frame`) is in it. -/
-theorem final_call_viableTree_nonempty (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_call_viableTree_nonempty (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y j ell) :
@@ -68,7 +68,7 @@ theorem final_call_viableTree_nonempty (Q : HealthyQueryAt S A V cfg M cap)
   exact ⟨B, Frame.mem_viableTree_iff.mpr ⟨hB, hFB, B, hB, hv, .refl⟩⟩
 
 /-- An actual own proposal inherits the plateau floor from its viable parent. -/
-theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -80,7 +80,7 @@ theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     (hlo : af ≤ Q.trace.time k)
     (hhi : Q.trace.time k ≤ bf) :
     m - 1 ≤ ((Q.trace.state z (k + 1)).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   obtain ⟨ell, _, _, _, _, _, hq, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hfull := final_full_frame Q (hq ▸ hz)
@@ -91,10 +91,10 @@ theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     (Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid)).1
 
 open Consensus.Goldilocks.Dynasty.Simulation in
-private theorem held_tree_mono (Q : HealthyQueryAt S A V cfg M cap)
+private theorem held_tree_mono (Q : HealthyQueryAt S A V cfg cap)
     (y : Fin (Fintype.card V)) {a b : Nat} (hab : a ≤ b) :
     (Q.trace.state y a).fg.tree ⊆ (Q.trace.state y b).fg.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   suffices hs : ∀ k, ((nativeTrace S policy Q.run.2 Q.hn).state y k).fg.tree ⊆
       ((nativeTrace S policy Q.run.2 Q.hn).state y (k + 1)).fg.tree by
     have hm : ((nativeTrace S policy Q.run.2 Q.hn).state y a).fg.tree ⊆
@@ -121,13 +121,13 @@ private theorem held_tree_mono (Q : HealthyQueryAt S A V cfg M cap)
     rw [Trace.state, ite_eq_right hs]
 
 /-- Held proposal entries survive later cuts unchanged, even if those cuts refuse blocks. -/
-theorem final_held_height_carry (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_held_height_carry (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {a b : Nat} {B : Blk Q.params}
     (hab : a ≤ b) (hB : B ∈ (Q.trace.state y a).fg.tree)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time b)) :
     B ∈ (Q.trace.state y b).fg.tree ∧
       ((Q.trace.state y a).fg.σ B.root).h = ((Q.trace.state y b).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hBb := held_tree_mono Q y hab hB
   have ha : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time a) := by
     intro hf
@@ -144,7 +144,7 @@ theorem final_held_height_carry (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Every honest proposal observation inherits the plateau floor from its
 actual accepted own source, including observations that refuse the block. -/
-theorem final_honest_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_honest_proposal_window_height (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -155,7 +155,7 @@ theorem final_honest_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     (hlo : af ≤ Q.params.toParams.slotTime u)
     (hhi : Q.params.toParams.slotTime u ≤ bf) :
     m - 1 ≤ ((Q.trace.state z (k + 1)).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
     intro hf
     apply hp.honest

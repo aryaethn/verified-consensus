@@ -25,14 +25,14 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- After a unanimous slot `u` after GST, every honest slot-`(u + 1)` vote up to
 `b ≤ Q.deadline` extends the unanimous proposal, for a reset `a` before slot `u + 1`
 under the quarantine or the high-source cover. The reset voter floor puts the
 finalized tip of each slot-`(u + 1)` cast below `P` and keeps `P` viable there. -/
-theorem final_post_drain_next_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_post_drain_next_votes_extend (Q : HealthyQueryAt S A V cfg cap)
     {b : Time} (hb : b ≤ Q.deadline) {u : Nat} {P : Blk Q.params}
     (hP : P ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
     (hslot : P.slot = u)
@@ -51,7 +51,7 @@ theorem final_post_drain_next_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
       AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ b → e.msg.slot = u + 1 →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hnext : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
     simp only [AC.ACParams.ts]

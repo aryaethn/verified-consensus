@@ -13,15 +13,15 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Holding before a reader comes from an actual earlier release or receipt.
 The release case cannot be replaced by a fictitious network delivery. -/
 theorem held_before_origin (hv : rho.ExecutionValid) {w : V} {r : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[r]? = some e) {o : Wire (Fintype.card V) S.vote} {d : Time}
     (hh : rho.log.Held rho.point w o d) (hd : d < e.time) :
     ∃ j < r, ∃ u ≤ d, (rho.SendsAt w j u ∧ o ∈ rho.releasesAt j) ∨
@@ -48,25 +48,25 @@ obligation; received rows use the actual native handler, even if already held. -
 theorem held_attestation_deliveredBy (hv : rho.ExecutionValid)
     {w : V} {r : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[r]? = some e) {a : FG.Att (Fintype.card V)}
     (hwf : a.WellFormed) {d τ ΔF : Time}
     (hh : rho.log.Held rho.point w (attObj (binding := S.vote) a) d)
     (hd : d < e.time) (hdeadline : d < τ + ΔF)
     (hown : ∀ j < r, ∀ u ≤ d, rho.SendsAt w j u →
       attObj (binding := S.vote) a ∈ rho.releasesAt j →
-      ∃ k < nativeCutMap S P rho hn r,
-        (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
-        (projectedTrace S P rho hn).time k < τ + ΔF) :
-    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey w)
-      (nativeCutMap S P rho hn r) τ ΔF a := by
-  obtain ⟨j, hj, u, hu, horigin⟩ := held_before_origin S P rho hv he hh hd
-  have hp : ∃ k < nativeCutMap S P rho hn r,
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
-      (projectedTrace S P rho hn).time k < τ + ΔF := by
+      ∃ k < nativeCutMap S epochOf rho hn r,
+        (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+        (projectedTrace S epochOf rho hn).time k < τ + ΔF) :
+    (projectedTrace S epochOf rho hn).AttDeliveredBy (rho.ownKey w)
+      (nativeCutMap S epochOf rho hn r) τ ΔF a := by
+  obtain ⟨j, hj, u, hu, horigin⟩ := held_before_origin S epochOf rho hv he hh hd
+  have hp : ∃ k < nativeCutMap S epochOf rho hn r,
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+      (projectedTrace S epochOf rho hn).time k < τ + ΔF := by
     rcases horigin with ⟨hs, ho⟩ | hrecv
     · exact hown j hj u hu hs ho
-    · exact received_attestation_before S P rho hn hv hrecv hwf hj
+    · exact received_attestation_before S epochOf rho hn hv hrecv hwf hj
         (hu.trans_lt hdeadline)
   obtain ⟨k, hk, ha, ht⟩ := hp
   exact ⟨k, hk.le, ha, ht.trans_le
@@ -86,17 +86,17 @@ theorem publication_attestation_deliveredBy (hv : rho.ExecutionValid)
     (hh : rho.point.HonestAt w (dlF b)) (hawake : rho.point.AwakeOnClosed w b (dlF b))
     {r : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[r]? = some e) (hread : dlF b < e.time)
     (hdeadline : dlF b < τ + ΔF)
     (hown : ∀ j < r, ∀ u ≤ dlF b, rho.SendsAt w j u →
       attObj (binding := S.vote) a ∈ rho.releasesAt j →
-      ∃ k < nativeCutMap S P rho hn r,
-        (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
-        (projectedTrace S P rho hn).time k < τ + ΔF) :
-    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey w)
-      (nativeCutMap S P rho hn r) τ ΔF a := by
-  exact held_attestation_deliveredBy S P rho hn hv he hwf
+      ∃ k < nativeCutMap S epochOf rho hn r,
+        (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+        (projectedTrace S epochOf rho hn).time k < τ + ΔF) :
+    (projectedTrace S epochOf rho hn).AttDeliveredBy (rho.ownKey w)
+      (nativeCutMap S epochOf rho hn r) τ ΔF a := by
+  exact held_attestation_deliveredBy S epochOf rho hn hv he hwf
     (hnet.fgAtts v _ s hrel hs hrow w b hsb hcut hhor hh hawake)
     hread hdeadline hown
 

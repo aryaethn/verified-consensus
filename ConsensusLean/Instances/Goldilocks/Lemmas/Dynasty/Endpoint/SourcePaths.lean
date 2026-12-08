@@ -51,31 +51,31 @@ theorem captured_prefix_eq (gp : FGParams)
 
 /-- Source identities on two authenticated histories share both capture ledger
 and committed log; only their enclosing candidate chain can differ. -/
-theorem captured_source_eq (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+theorem captured_source_eq (base : FG.FGParams) (epochOf : Nat → Nat)
     {c d : List (FGBlock base.n)} {p : Snapshot (Fin base.n)}
-    (ha : OuterAuthenticated ⟨base, policyRegistry P⟩ c d)
-    (pc : Captured ⟨base, policyRegistry P⟩ c p)
-    (pd : Captured ⟨base, policyRegistry P⟩ d p) :
-    (AsChainShape.source base P c p).ledger = (AsChainShape.source base P d p).ledger ∧
-      (AsChainShape.source base P c p).log = (AsChainShape.source base P d p).log := by
-  have he := captured_prefix_eq ⟨base, policyRegistry P⟩ ha pc pd
+    (ha : OuterAuthenticated ⟨base, canonicalRegistry _ epochOf⟩ c d)
+    (pc : Captured ⟨base, canonicalRegistry _ epochOf⟩ c p)
+    (pd : Captured ⟨base, canonicalRegistry _ epochOf⟩ d p) :
+    (AsChainShape.source base epochOf c p).ledger = (AsChainShape.source base epochOf d p).ledger ∧
+      (AsChainShape.source base epochOf c p).log = (AsChainShape.source base epochOf d p).log := by
+  have he := captured_prefix_eq ⟨base, canonicalRegistry _ epochOf⟩ ha pc pd
   dsimp only [AsChainShape.source]
   rw [he]
   exact ⟨rfl, rfl⟩
 
 /-- Restriction to an authenticated prefix changes a source's enclosing chain,
 but preserves its capture ledger and log whenever that snapshot is on the prefix. -/
-theorem captured_source_prefix (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+theorem captured_source_prefix (base : FG.FGParams) (epochOf : Nat → Nat)
     {chain pre other : List (FGBlock base.n)} {p : Snapshot (Fin base.n)}
-    (ha : OuterAuthenticated ⟨base, policyRegistry P⟩ chain other)
+    (ha : OuterAuthenticated ⟨base, canonicalRegistry _ epochOf⟩ chain other)
     (hpre : pre.IsPrefix chain)
-    (hc : Captured ⟨base, policyRegistry P⟩ chain p)
-    (hp : Captured ⟨base, policyRegistry P⟩ pre p) :
-    (AsChainShape.source base P chain p).ledger =
-      (AsChainShape.source base P pre p).ledger ∧
-    (AsChainShape.source base P chain p).log =
-      (AsChainShape.source base P pre p).log := by
-  have self : OuterAuthenticated ⟨base, policyRegistry P⟩ chain chain := by
+    (hc : Captured ⟨base, canonicalRegistry _ epochOf⟩ chain p)
+    (hp : Captured ⟨base, canonicalRegistry _ epochOf⟩ pre p) :
+    (AsChainShape.source base epochOf chain p).ledger =
+      (AsChainShape.source base epochOf pre p).ledger ∧
+    (AsChainShape.source base epochOf chain p).log =
+      (AsChainShape.source base epochOf pre p).log := by
+  have self : OuterAuthenticated ⟨base, canonicalRegistry _ epochOf⟩ chain chain := by
     refine ⟨ha.1, ha.1, ?_, ?_⟩
     · intro B hB
       exact ha.2.2.1 B (List.mem_append_left _
@@ -84,27 +84,27 @@ theorem captured_source_prefix (base : FG.FGParams) (P : Valset.FGPolicy base.n)
       exact ha.2.2.2 B (List.mem_append_left _
         ((List.mem_append.mp hB).elim id id)) C
         (List.mem_append_left _ ((List.mem_append.mp hC).elim id id)) eq
-  exact captured_source_eq base P
+  exact captured_source_eq base epochOf
     (outerAuthenticated_prefix _ self List.prefix_rfl hpre) hc hp
 
 /-- Resolving the roots of an actual held chain recovers precisely its concrete
 blocks. Collision freedom is used here, not to manufacture read provenance. -/
 theorem resolve_held_chain (S : Goldilocks.AsChainShape.Setup)
-    (P : ∀ n, Valset.FGPolicy n) {V : Type} [Fintype V] [DecidableEq V]
-    (run : (Shape.WSys (AsChainShape.goldilocks S P) V).Run)
+    (epochOf : Nat → Nat) {V : Type} [Fintype V] [DecidableEq V]
+    (run : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (v : V) (i : Nat)
     (hi : i ≤ run.2.events.length) (hh : run.2.point.HonestAt v (run.2.cutTime i))
     (chain : List (FGBlock (Fintype.card V)))
-    (held : ∀ b ∈ chain, ∃ B ∈ (Simulation.stateAt S P run.2 hn v i).fg.toStore.tree,
+    (held : ∀ b ∈ chain, ∃ B ∈ (Simulation.stateAt S epochOf run.2 hn v i).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b) :
-    AsChainShape.resolveChain S P run hn (chain.map (·.root)) = some chain := by
+    AsChainShape.resolveChain S epochOf run hn (chain.map (·.root)) = some chain := by
   unfold AsChainShape.resolveChain
   induction chain with
   | nil => rfl
   | cons b chain ih =>
     obtain ⟨B, hB, he⟩ := held b List.mem_cons_self
-    have hb := Binding.heldBlock_eq S P run hn hv hcol v i hi hh hB
+    have hb := Binding.heldBlock_eq S epochOf run hn hv hcol v i hi hh hB
     have root : B.root = b.root := congrArg (·.root) he
     rw [root] at hb
     simp only [List.map_cons, List.mapM_cons, hb, Option.map_some, he]
@@ -114,8 +114,8 @@ theorem resolve_held_chain (S : Goldilocks.AsChainShape.Setup)
 /-- A counted test on the resolved read authenticates a path source on that
 read itself, rather than on a later finality certificate candidate. -/
 theorem counted_source_onReadPath (S : Goldilocks.AsChainShape.Setup)
-    (P : ∀ n, Valset.FGPolicy n) {V : Type} [Fintype V] [DecidableEq V]
-    (run : (Shape.WSys (AsChainShape.goldilocks S P) V).Run)
+    (epochOf : Nat → Nat) {V : Type} [Fintype V] [DecidableEq V]
+    (run : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (g : Goldilocks.AsChainShape.Out) (v : V) (i : Nat)
     (chain : List (FGBlock (Fintype.card V)))
     (resolved : chain =
@@ -125,47 +125,45 @@ theorem counted_source_onReadPath (S : Goldilocks.AsChainShape.Setup)
         | .confirmed => (goldilocksNode (S.params (Model.pubOf run.1) hn)).confirmed
             node.envelope.node.ac node.fg.toStore.toFrame node.envelope.now
       (node.fg.chains tip.root).map (Store.blockView AsChainShape.encodeAC))
-    {j : Nat} {c : Cfg (Fintype.card V) (policyRegistry (P _)).App}
+    {j : Nat} {c : Cfg (Fintype.card V) (canonicalRegistry _ epochOf).App}
     {votes : Finset (Fin (Fintype.card V))} {candidate}
     (hc : CountedAt { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P _) } chain j c votes candidate)
+      registry := canonicalRegistry _ epochOf } chain j c votes candidate)
     (p : Snapshot (Fin (Fintype.card V))) (hp : Uses c p) :
-    AsChainShape.onReadPath S P run g v i
+    AsChainShape.onReadPath S epochOf run g v i
       (AsChainShape.reindexSource run.2.key
         (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-          (P _) chain p)) := by
+          epochOf chain p)) := by
   rw [AsChainShape.onReadPath, dite_eq_left hn]
   subst chain
   exact ⟨p, rfl, Or.inr ⟨j, c, votes, candidate, hc, hp⟩⟩
 
 /-- A source used by an actual consumed receipt inherits the operational event
 binding. This does not assume the receipt passed or accepted the current read. -/
-theorem consumed_source_bound (S : Goldilocks.AsChainShape.Setup) (A : ContractAssumptions S)
+theorem consumed_source_bound (S : Goldilocks.AsChainShape.Setup)
     (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) (hC : K.advertisement V = some C)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
+    (cfg : AsChainShape.AdapterConfig V)
     (run : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
     (r : AsChainShape.Receipt (S.params (Model.pubOf run.1) hn)
-      (policyRegistry (cfg.policies M _).toFGPolicy))
-    (hr : r ∈ (Simulation.stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn
+      (canonicalRegistry _ cfg.epochOf))
+    (hr : r ∈ (Simulation.stateAt S cfg.epochOf run.2 hn
       v (i + 1)).consumed.drop (Simulation.stateAt S
-        (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).consumed.length)
+        cfg.epochOf run.2 hn v i).consumed.length)
     (hv : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Valid run ∧
+      cfg.epochOf) V).Valid run ∧
       ¬ (Shape.WSys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).Excuse run)
+        cfg.epochOf) V).Excuse run)
     (p : Snapshot (Fin (Fintype.card V)))
     (hp : p = r.test.previous ∨ p = r.test.current) :
-    Valset.Bound M (AsChainShape.interface S (cfg.policies M)) run
+    Valset.Bound (AsChainShape.interface S cfg.epochOf) run
       (AsChainShape.reindexSource run.2.key
         (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-          (cfg.policies M _).toFGPolicy r.candidate p)) := by
-  have he := Simulation.receipt_engine_event S (fun n => (cfg.policies M n).toFGPolicy)
+          cfg.epochOf r.candidate p)) := by
+  have he := Simulation.receipt_engine_event S cfg.epochOf
     run hn v i r hr
-  have bounds := Binding.event_bounds S A V cfg C K hC M hM run v (i + 1) _ hv he
+  have bounds := Binding.event_bounds S V cfg run v (i + 1) _ hv he
   rcases hp with rfl | rfl
   · exact bounds.1
   · exact bounds.2

@@ -11,37 +11,39 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- A released canonical candidate records the native proposal call before its block handler. -/
 theorem own_proposal_duty_cuts (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Nat) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (B : Blk (S.params (pubOf E) hn))
     (hcand : rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.propose s hs)).2 =
       [blockObj (S.params (pubOf E) hn) B])
     (hg : Model.releasable nd.seen (blockObj (S.params (pubOf E) hn) B) = true ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure nd.seen) (blockObj (S.params (pubOf E) hn) B) = true)
     (hparent : B.parent ≠ none)
     (hroot : B.root = taggedRoot S.genesisRoot
       (rho.hash (headerOf (S.params (pubOf E) hn) B))) :
-    let post := (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
+    let post := (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
       nd.st (.propose s hs)).1.1 hn)
-    dutyCuts S P rho hn v nd (.propose s hs) =
+    dutyCuts S epochOf rho hn v nd (.propose s hs) =
       proposalCuts (nd.st.1 hn) ++
         (Node.onBlock AsChainShape.encodeAC post.envelope.self post.node
           post.envelope.now B).2 := by
   classical
   dsimp only
   rw (config := { transparency := .default }) [dutyCuts_eq, ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs))
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.propose s hs))
         from hsel)]
   rw (config := { transparency := .default }) [actCuts_propose]
   dsimp only
@@ -56,7 +58,7 @@ theorem own_proposal_duty_cuts (v : V)
 omit [DecidableEq V] in
 /-- Successful native proposals retain the actual prefix transaction input. -/
 theorem own_proposal_candidate (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Nat) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
@@ -71,10 +73,10 @@ theorem own_proposal_candidate (v : V)
     let B : Blk sp := ⟨taggedRoot sp.genesisRoot (rho.hash h), some d.head.root,
       s, rho.ownKey v, encodeTxs nd.st.2, atts, p⟩
     rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.propose s hs)).2 =
       [blockObj sp B] := by
-  rw [proposal_candidates S P rho hn v nd s hs hsel]
+  rw [proposal_candidates S epochOf rho hn v nd s hs hsel]
   unfold NodeAsChainShape.propose
   dsimp only [AsChainShape.adapter]
   rw (config := { transparency := .default }) [hp]
@@ -83,35 +85,36 @@ theorem own_proposal_candidate (v : V)
 omit [DecidableEq V] in
 /-- Successful admission places the accepted block immediately after the proposal call. -/
 theorem own_proposal_duty_accept (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Nat) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (B : Blk (S.params (pubOf E) hn))
     (hcand : rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.propose s hs)).2 =
       [blockObj (S.params (pubOf E) hn) B])
     (hg : Model.releasable nd.seen (blockObj (S.params (pubOf E) hn) B) = true ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure nd.seen) (blockObj (S.params (pubOf E) hn) B) = true)
     (hparent : B.parent ≠ none)
     (hroot : B.root = taggedRoot S.genesisRoot
       (rho.hash (headerOf (S.params (pubOf E) hn) B)))
     (ht : B.slot ≤ (S.params (pubOf E) hn).toParams.slotOf (nd.st.1 hn).envelope.now)
     {next : Store (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))
-      (policyRegistry (P (Fintype.card V)))}
+      (canonicalRegistry (Fintype.card V) epochOf)}
     (ha : (nd.st.1 hn).fg.onBlock AsChainShape.encodeAC B = some next) :
-    (dutyCuts S P rho hn v nd (.propose s hs))[1]? = some (.fg (.block B true)) := by
-  rw [own_proposal_duty_cuts S P rho hn v nd s hs hsel B hcand hg hparent hroot,
+    (dutyCuts S epochOf rho hn v nd (.propose s hs))[1]? = some (.fg (.block B true)) := by
+  rw [own_proposal_duty_cuts S epochOf rho hn v nd s hs hsel B hcand hg hparent hroot,
     proposalCuts_eq]
   simp only [List.singleton_append, List.getElem?_cons_succ]
-  have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
+  have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
       nd.st (.propose s hs)).1.1 hn).fg = (nd.st.1 hn).fg := by
     dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_fg _ _ _ _
-  have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
+  have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
       nd.st (.propose s hs)).1.1 hn).envelope.now = (nd.st.1 hn).envelope.now := by
     dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
@@ -119,7 +122,7 @@ theorem own_proposal_duty_accept (v : V)
     exact congrArg Prod.snd (propose_identity _ _ _ _)
   unfold Node.onBlock
   rw [hnow, ite_eq_right (not_lt.mpr ht)]
-  have hfg' : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
+  have hfg' : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
       nd.st (.propose s hs)).1.1 hn).node.fg = (nd.st.1 hn).fg := hfg
   rw [hfg', ha]
   rfl
@@ -129,14 +132,16 @@ theorem scheduled_proposal_cuts_split (hv : rho.ExecutionValid) {v : V} {i s : N
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s))) :
     let t := (S.params (pubOf E) hn).ts s
-    let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+    let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E) :=
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
         (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
         (rho.stateBefore i v).seen⟩
-    let xs := dutiesCuts S P rho hn v clk
+    let xs := dutiesCuts S epochOf rho hn v clk
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
-    ∃ ys, engineTickCuts S P rho hn v t (rho.stateBefore i v) =
-      xs ++ dutyCuts S P rho hn v (proposalPrefix S P rho v i t) (.propose s hs) ++ ys := by
+    ∃ ys, engineTickCuts S epochOf rho hn v t (rho.stateBefore i v) =
+      xs ++ dutyCuts S epochOf rho hn v (proposalPrefix S epochOf rho v i t) (.propose s
+          hs) ++ ys := by
   let t := (S.params (pubOf E) hn).ts s
   have ht : 0 ≤ t := le_trans (Int.natCast_nonneg s)
     (Goldilocks.Simulation.le_slotTime (S.params (pubOf E) hn).toParams s)
@@ -144,7 +149,7 @@ theorem scheduled_proposal_cuts_split (hv : rho.ExecutionValid) {v : V} {i s : N
     (Goldilocks.Simulation.slotAt?_zero_iff _ _ _).mpr
       ((S.params (pubOf E) hn).slotTime_eq s |>.symm |>.trans
         (Goldilocks.Simulation.slotTime_eq S hn s))
-  have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+  have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
         .propose s hs :: [.poll t.toNat, .poll t.toNat] := by
     have hd := Goldilocks.Simulation.duties_eq (E := E) S t ht
@@ -158,8 +163,8 @@ theorem scheduled_proposal_cuts_split (hv : rho.ExecutionValid) {v : V} {i s : N
     ite_eq_left rfl, dutiesGossipCuts_eq, hd]
   dsimp only
   rw [dutiesCuts_append, ← proposalPrefix_eq]
-  rw (config := { transparency := .default }) [dutiesCuts_cons S P rho hn v
-    (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs)]
+  rw (config := { transparency := .default }) [dutiesCuts_cons S epochOf rho hn v
+    (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs)]
   simp only [List.append_assoc]
   exact ⟨_, rfl⟩
 
@@ -168,41 +173,42 @@ private theorem scheduled_proposal_accept_index_source (hv : rho.ExecutionValid)
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (B : Blk (S.params (pubOf E) hn))
-    (hc0 : (dutyCuts S P rho hn v
-      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[0]? =
-      some (.ac ⟨.proposal, ((proposalPrefix S P rho v i
+    (hc0 : (dutyCuts S epochOf rho hn v
+      (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[0]? =
+      some (.ac ⟨.proposal, ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame, []⟩))
-    (hc1 : (dutyCuts S P rho hn v
-      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[1]? =
+    (hc1 : (dutyCuts S epochOf rho hn v
+      (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[1]? =
       some (.fg (.block B true))) :
-    ∃ q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+    ∃ q l, (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
       l.call = .proposal ∧
-      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).state (rho.ownKey v) q =
-        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
-      l.frame = ((proposalPrefix S P rho v i
+      (nativeTrace S epochOf rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
-      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
-      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) = Nat.pair i 0 := by
+      (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S epochOf rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).pos (q + 1) ≠ 0 ∧
+      (nativeTrace S epochOf rho hn).event (q + 1) = Nat.pair i 0 := by
   let t := (S.params (pubOf E) hn).ts s
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
-  let xs := dutiesCuts S P rho hn v clk
+  let xs := dutiesCuts S epochOf rho hn v clk
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
-  let pre := proposalPrefix S P rho v i t
+  let pre := proposalPrefix S epochOf rho v i t
   let l : ACLabel (goldilocksNode (S.params (pubOf E) hn)) :=
     ⟨.proposal, (pre.st.1 hn).fg.toStore.toFrame, []⟩
-  obtain ⟨ys, split⟩ := scheduled_proposal_cuts_split S P rho hn hv hs he
-  change engineTickCuts S P rho hn v t (rho.stateBefore i v) =
-    xs ++ dutyCuts S P rho hn v pre (.propose s hs) ++ ys at split
+  obtain ⟨ys, split⟩ := scheduled_proposal_cuts_split S epochOf rho hn hv hs he
+  change engineTickCuts S epochOf rho hn v t (rho.stateBefore i v) =
+    xs ++ dutyCuts S epochOf rho hn v pre (.propose s hs) ++ ys at split
   have hget (j : Nat) (c : Cut (goldilocksNode (S.params (pubOf E) hn)))
-      (hc : (dutyCuts S P rho hn v pre (.propose s hs))[j]? = some c) :
-      (timedCutsAt S P rho hn v i)[xs.length + j]? = some (t, c) := by
-    rw [timedCutsAt_tick S P rho hn v i t he, split, List.map_append,
+      (hc : (dutyCuts S epochOf rho hn v pre (.propose s hs))[j]? = some c) :
+      (timedCutsAt S epochOf rho hn v i)[xs.length + j]? = some (t, c) := by
+    rw [timedCutsAt_tick S epochOf rho hn v i t he, split, List.map_append,
       List.map_append, List.append_assoc]
     rw [List.getElem?_append_right (by simp only [List.length_map]; omega)]
     simp only [List.length_map, Nat.add_sub_cancel_left]
@@ -213,23 +219,23 @@ private theorem scheduled_proposal_accept_index_source (hv : rho.ExecutionValid)
   have hq := hget 0 (.ac l) hc0
   have hk := hget 1 (.fg (.block B true)) hc1
   simp only [Nat.add_zero] at hq
-  have aq := nativeTrace_at S P rho hn he hq
-  have ak := nativeTrace_at S P rho hn he hk
-  refine ⟨nativeCutMap S P rho hn i + xs.length, l, ⟨aq.1, aq.2.2.2.2.1⟩,
+  have aq := nativeTrace_at S epochOf rho hn he hq
+  have ak := nativeTrace_at S epochOf rho hn he hk
+  refine ⟨nativeCutMap S epochOf rho hn i + xs.length, l, ⟨aq.1, aq.2.2.2.2.1⟩,
     rfl, aq.2.1, ?_, rfl, ?_, ?_⟩
-  · have hstate := nativeTrace_state_at S P rho hn he
+  · have hstate := nativeTrace_state_at S epochOf rho hn he
       (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hq).1)
     dsimp only [Model.Event.node] at hstate
     rw [hstate, timedMicroState_eq, timedNativeState_eq,
-      timedCutsAt_tick S P rho hn v i t he, split,
+      timedCutsAt_tick S epochOf rho hn v i t he, split,
       List.map_append, List.map_append, List.append_assoc,
       ← List.length_map (f := fun c => (t, c)) (as := xs),
       ]
     rw (config := { transparency := .default }) [List.take_left, List.foldl_map]
-    have hk : (clk.st.1 hn).envelope.self = rho.ownKey v := self_eq_ownKey S P rho hn v i
+    have hk : (clk.st.1 hn).envelope.self = rho.ownKey v := self_eq_ownKey S epochOf rho hn v i
     have htclk : (clk.st.1 hn).envelope.now = t := rfl
-    have hnode : (clk.st.1 hn).node = (stateAt S P rho hn v i).node := rfl
-    have hf := foldl_dutiesCuts S P rho hn v clk
+    have hnode : (clk.st.1 hn).node = (stateAt S epochOf rho hn v i).node := rfl
+    have hf := foldl_dutiesCuts S epochOf rho hn v clk
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
     rw [hk, htclk, hnode, ← proposalPrefix_eq] at hf
     exact hf
@@ -257,38 +263,39 @@ theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s :
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (B : Blk (S.params (pubOf E) hn))
-    (hc0 : (dutyCuts S P rho hn v
-      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[0]? =
-      some (.ac ⟨.proposal, ((proposalPrefix S P rho v i
+    (hc0 : (dutyCuts S epochOf rho hn v
+      (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[0]? =
+      some (.ac ⟨.proposal, ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame, []⟩))
-    (hc1 : (dutyCuts S P rho hn v
-      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[1]? =
+    (hc1 : (dutyCuts S epochOf rho hn v
+      (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[1]? =
       some (.fg (.block B true))) :
-    ∃ q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+    ∃ q l, (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
       l.call = .proposal ∧
-      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).state (rho.ownKey v) q =
-        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
-      l.frame = ((proposalPrefix S P rho v i
+      (nativeTrace S epochOf rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
-      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
-      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+      (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S epochOf rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).pos (q + 1) ≠ 0 := by
   obtain ⟨q, l, hq, hl, ht, hst, hf, hb, hbt, hp, _⟩ :=
-    scheduled_proposal_accept_index_source S P rho hn hv hs he B hc0 hc1
+    scheduled_proposal_accept_index_source S epochOf rho hn hv hs he B hc0 hc1
   exact ⟨q, l, hq, hl, ht, hst, hf, hb, hbt, hp⟩
 
 /-- A release at this scheduled duty is observed at the next event boundary. -/
 theorem scheduled_candidate_observed (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
-    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (ho : o ∈ (rho.dutyStep v
-      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs)).2) :
+      (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs)).2) :
     o ∈ rho.Observed := by
   let t := (S.params (pubOf E) hn).ts s
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
   have ht : 0 ≤ t := le_trans (Int.natCast_nonneg s)
@@ -297,7 +304,7 @@ theorem scheduled_candidate_observed (hv : rho.ExecutionValid) {v : V} {i s : Na
     (Goldilocks.Simulation.slotAt?_zero_iff _ _ _).mpr
       ((S.params (pubOf E) hn).slotTime_eq s |>.symm |>.trans
         (Goldilocks.Simulation.slotTime_eq S hn s))
-  have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+  have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
         .propose s hs :: [.poll t.toNat, .poll t.toNat] := by
     have hd := Goldilocks.Simulation.duties_eq (E := E) S t ht
@@ -336,29 +343,29 @@ theorem scheduled_proposal_accepted_pair_source (hv : rho.ExecutionValid)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
-    ∃ B q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+    ∃ B q l, (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
       l.call = .proposal ∧
-      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).state (rho.ownKey v) q =
-        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
-      l.frame = ((proposalPrefix S P rho v i
+      (nativeTrace S epochOf rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
-      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
-      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S epochOf rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
       B.slot = s ∧ B.proposer = rho.ownKey v ∧ B.parent = some d.head.root ∧
-      B.input = encodeTxs (proposalPrefix S P rho v i
+      B.input = encodeTxs (proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.2 ∧
-      B.fgPayload = ((proposalPrefix S P rho v i
+      B.fgPayload = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
       B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
         (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) = Nat.pair i 0 := by
+      (nativeTrace S epochOf rho hn).pos (q + 1) ≠ 0 ∧
+      (nativeTrace S epochOf rho hn).event (q + 1) = Nat.pair i 0 := by
   let sp := S.params (pubOf E) hn
-  let pre := proposalPrefix S P rho v i (sp.ts s)
+  let pre := proposalPrefix S epochOf rho v i (sp.ts s)
   let st := pre.st.1 hn
   let atts := st.fg.toStore.proposalAttestations d.head
   let h : Blocks.Header Info := ⟨parentRef sp.genesisRoot (some d.head.root), s,
@@ -368,37 +375,38 @@ theorem scheduled_proposal_accepted_pair_source (hv : rho.ExecutionValid)
   have hpnode : (NodeAsChainShape.propose (wireCodec sp S.vote st.envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) st s).2 =
       some (parentRef sp.genesisRoot (some d.head.root), encodeInfo atts p,
-        payloadObjs atts p) := proposalPrefix_propose_eq S P rho hn hp
+        payloadObjs atts p) := proposalPrefix_propose_eq S epochOf rho hn hp
   have hg := proposal_guards st (S.sign (pubOf E)) (S.release (pubOf E)) s pre.seen
-    (proposalPrefix_published S P rho hn hv v i s) hpnode (rho.ownKey v)
+    (proposalPrefix_published S epochOf rho hn hv v i s) hpnode (rho.ownKey v)
     (encodeTxs pre.st.2)
   have hg' : Model.releasable pre.seen (blockObj sp B) = true ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure pre.seen) (blockObj sp B) = true := hg
   have hrel : (rho.dutyStep v pre (.propose s hs)).2 = [blockObj sp B] :=
-    proposalPrefix_duty_released S P rho hn hv v i s hs hsel _ _ _ hpnode
+    proposalPrefix_duty_released S epochOf rho hn hv v i s hs hsel _ _ _ hpnode
   have hobs : blockObj sp B ∈ rho.Observed :=
-    scheduled_candidate_observed S P rho hn hv hs he (hrel ▸ List.mem_singleton_self _)
-  obtain ⟨next, ha⟩ := scheduled_proposal_admitted S P rho hn hv hcol hs he hsel hh
+    scheduled_candidate_observed S epochOf rho hn hv hs he (hrel ▸ List.mem_singleton_self _)
+  obtain ⟨next, ha⟩ := scheduled_proposal_admitted S epochOf rho hn hv hcol hs he hsel hh
     hp hobs rfl rfl rfl rfl
   have hp' : ((goldilocksNode sp).proposal st.node.ac st.fg.toStore.toFrame
       st.envelope.now).2 = some (d, p) := by
-    rw [proposalPrefix_now S P rho hn]
+    rw [proposalPrefix_now S epochOf rho hn]
     exact hp
-  have hcand := own_proposal_candidate S P rho hn v pre s hs hsel hp'
+  have hcand := own_proposal_candidate S epochOf rho hn v pre s hs hsel hp'
   have hparent : B.parent ≠ none := Option.some_ne_none _
   have hroot : B.root = taggedRoot S.genesisRoot (rho.hash (headerOf sp B)) := rfl
-  have hc1 := own_proposal_duty_accept S P rho hn v pre s hs hsel B hcand hg'
+  have hc1 := own_proposal_duty_accept S epochOf rho hn v pre s hs hsel B hcand hg'
     hparent hroot (by
-      rw [proposalPrefix_now S P rho hn]
+      rw [proposalPrefix_now S epochOf rho hn]
       exact (Goldilocks.Simulation.slotOf_slotTime sp.toParams s).ge) ha
-  have hc0 : (dutyCuts S P rho hn v pre (.propose s hs))[0]? =
+  have hc0 : (dutyCuts S epochOf rho hn v pre (.propose s hs))[0]? =
       some (.ac ⟨.proposal, st.fg.toStore.toFrame, []⟩) := by
-    rw [own_proposal_duty_cuts S P rho hn v pre s hs hsel B hcand hg' hparent hroot,
+    rw [own_proposal_duty_cuts S epochOf rho hn v pre s hs hsel B hcand hg' hparent hroot,
       proposalCuts_eq]
     rfl
   obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk, hpos, hid⟩ :=
-    scheduled_proposal_accept_index_source S P rho hn hv hs he B hc0 hc1
+    scheduled_proposal_accept_index_source S epochOf rho hn hv hs he B hc0 hc1
   exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     hpos, hid⟩
 
@@ -412,28 +420,29 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
-    ∃ B q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+    ∃ B q l, (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
       l.call = .proposal ∧
-      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).state (rho.ownKey v) q =
-        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
-      l.frame = ((proposalPrefix S P rho v i
+      (nativeTrace S epochOf rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
-      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
-      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S epochOf rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S epochOf rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
       B.slot = s ∧ B.proposer = rho.ownKey v ∧ B.parent = some d.head.root ∧
-      B.input = encodeTxs (proposalPrefix S P rho v i
+      B.input = encodeTxs (proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.2 ∧
-      B.fgPayload = ((proposalPrefix S P rho v i
+      B.fgPayload = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
       B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
         (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+      (nativeTrace S epochOf rho hn).pos (q + 1) ≠ 0 := by
   obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hs, hpr, hpar, hin, hatts, hac,
-      hroot, hpos, _⟩ := scheduled_proposal_accepted_pair_source S P rho hn hv hcol hs he hsel hh hp
+      hroot, hpos, _⟩ := scheduled_proposal_accepted_pair_source S epochOf rho hn hv hcol hs he
+          hsel hh hp
   exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hs, hpr, hpar, hin, hatts, hac, hroot, hpos⟩
 
 end Consensus.Goldilocks.Dynasty

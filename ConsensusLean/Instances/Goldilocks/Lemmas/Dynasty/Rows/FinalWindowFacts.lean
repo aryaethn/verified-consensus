@@ -14,12 +14,12 @@ replay of `B 3`'s stored chain at an honest engine cut. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 /-- The anchor-window facts of a final query. In the justified window `a₁` enters a height
 after `B 0`, `a₂` justifies exactly that height and `a₃ ≤ B 3` justifies exactly `a₂`'s
 height, all on the replay of `B 3`'s stored chain at an honest engine cut. -/
-def FinalWindowFacts (Q : FinalQueryAt S A V cfg M) : Prop :=
+def FinalWindowFacts (Q : FinalQueryAt S A V cfg) : Prop :=
   ∃ (a : Time) (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
     Healing.Growing.IsReset Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a ∧
     (∀ i, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
@@ -47,31 +47,31 @@ def FinalWindowFacts (Q : FinalQueryAt S A V cfg M) : Prop :=
       B 3 ∈ ((Q.run.2.stateBefore j y).st.1 Q.hn).fg.toStore.tree ∧
       ∃ (q₁ m₁ m₂ m₃ : List (FGBlock (Fintype.card V))) (a₁ a₂ a₃ : FGBlock (Fintype.card V))
         (u₁ w₁ u₂ w₂ u₃ w₃ : ChainState (Fintype.card V)
-          (PolicyApp (cfg.policies M (Fintype.card V)).toFGPolicy)),
+          CanonApp),
         (((Q.run.2.stateBefore j y).st.1 Q.hn).fg.chains (B 3).root).map
             (Store.blockView AsChainShape.encodeAC) =
           q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂ ++ [a₃] ++ m₃ ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } q₁ = some u₁ ∧
+          registry := canonicalRegistry _ cfg.epochOf } q₁ = some u₁ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₁ a₁ = some w₁ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₁ a₁ = some w₁ ∧
         u₁.h < w₁.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } (q₁ ++ [a₁] ++ m₁) =
+          registry := canonicalRegistry _ cfg.epochOf } (q₁ ++ [a₁] ++ m₁) =
             some u₂ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₂ a₂ = some w₂ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₂ a₂ = some w₂ ∧
         u₂.h = w₁.h ∧ u₂.h < w₂.h ∧ w₂.hj = u₂.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy }
+          registry := canonicalRegistry _ cfg.epochOf }
             (q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂) = some u₃ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₃ a₃ = some w₃ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₃ a₃ = some w₃ ∧
         u₃.h = w₂.h ∧ u₃.h < w₃.h ∧ w₃.hj = u₃.h ∧
         (B 0).slot < a₁.slot ∧ a₃.slot ≤ (B 3).slot
 
 /-- The body of `FinalWindowFacts`. -/
-theorem finalWindowFacts_iff (Q : FinalQueryAt S A V cfg M) :
+theorem finalWindowFacts_iff (Q : FinalQueryAt S A V cfg) :
     FinalWindowFacts Q ↔
   ∃ (a : Time) (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
     Healing.Growing.IsReset Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a ∧
@@ -100,26 +100,26 @@ theorem finalWindowFacts_iff (Q : FinalQueryAt S A V cfg M) :
       B 3 ∈ ((Q.run.2.stateBefore j y).st.1 Q.hn).fg.toStore.tree ∧
       ∃ (q₁ m₁ m₂ m₃ : List (FGBlock (Fintype.card V))) (a₁ a₂ a₃ : FGBlock (Fintype.card V))
         (u₁ w₁ u₂ w₂ u₃ w₃ : ChainState (Fintype.card V)
-          (PolicyApp (cfg.policies M (Fintype.card V)).toFGPolicy)),
+          CanonApp),
         (((Q.run.2.stateBefore j y).st.1 Q.hn).fg.chains (B 3).root).map
             (Store.blockView AsChainShape.encodeAC) =
           q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂ ++ [a₃] ++ m₃ ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } q₁ = some u₁ ∧
+          registry := canonicalRegistry _ cfg.epochOf } q₁ = some u₁ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₁ a₁ = some w₁ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₁ a₁ = some w₁ ∧
         u₁.h < w₁.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } (q₁ ++ [a₁] ++ m₁) =
+          registry := canonicalRegistry _ cfg.epochOf } (q₁ ++ [a₁] ++ m₁) =
             some u₂ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₂ a₂ = some w₂ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₂ a₂ = some w₂ ∧
         u₂.h = w₁.h ∧ u₂.h < w₂.h ∧ w₂.hj = u₂.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy }
+          registry := canonicalRegistry _ cfg.epochOf }
             (q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂) = some u₃ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M _).toFGPolicy } u₃ a₃ = some w₃ ∧
+          registry := canonicalRegistry _ cfg.epochOf } u₃ a₃ = some w₃ ∧
         u₃.h = w₂.h ∧ u₃.h < w₃.h ∧ w₃.hj = u₃.h ∧
         (B 0).slot < a₁.slot ∧ a₃.slot ≤ (B 3).slot := Iff.rfl
 

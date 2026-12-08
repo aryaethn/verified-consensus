@@ -125,16 +125,21 @@ to = ["ConsensusLean.Dynamic.Spec.Shape", "ConsensusLean.Dynamic.Statements"]
 reason = "The dynamic proof vocabulary is isolated from the static problem through exact module imports."
 
 [[exception]]
+from = ["ConsensusLean.Lemmas.Problem.Valset.Members"]
+to = ["ConsensusLean.Dynamic.Spec.Membership"]
+reason = """The canonical membership lemma library characterises the Spec's members fold;
+exact source and target only."""
+
+[[exception]]
 from = ["ConsensusLean.Lemmas.Problem.Valset.Targets"]
 to = ["ConsensusLean.Dynamic.Statements"]
 reason = """The dynamic Review obligation endpoints are stated over the dynamic statements;
 dynasty-side like Valset.Basic. Exact source and target modules only."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit"]
 to = ["ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.State"]
-reason = "Only the policy replay and unit-weight bridge proofs read the dynamic FG extension."
+reason = "Only the unit-weight bridge proofs read the dynamic FG extension."
 
 # `allow`: the other layers it may import directly, written out in full (the checker requires the lists to
 # be downward-closed, so this row also bounds everything the layer reaches). `trusted`: the Spec surface
@@ -6742,7 +6747,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedAssembly
 reason = "Native outage protection applies the law-generic selected lock protection (outage_lock_protected_from_service_with) to the native lock package. Exact source and target module only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Lift"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Lift",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Headlines"]
 to = ["ConsensusLean.Proofs.RegimesRealizable.Main"]
 reason = """The dynasty witness-row lift consumes the stock witness kernels and the placed
 selections through the milestone's entry module; nothing static imports the lift. Exact source

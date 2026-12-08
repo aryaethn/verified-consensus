@@ -54,42 +54,43 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V]
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (run : (WSys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+  (S : Setup) (epochOf : Nat → Nat)
+  (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run) (hn : 1 ≤ Fintype.card V)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Honest ancestors of a captured block are captured.** At an honest engine boundary, a
 positive-slot honest-run ancestor of a block on the reader's finalized chain is on it. -/
 theorem read_ancestor_captured (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     {y : Fin (Fintype.card V)} {r : Nat} {t : Time} (ht : 0 ≤ t)
-    (hprefix : ∀ q < nativeCutMap S P run.2 hn r, (projectedTrace S P run.2 hn).time q ≤ t)
+    (hprefix : ∀ q < nativeCutMap S epochOf run.2 hn r, (projectedTrace S epochOf run.2 hn).time q
+        ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {B C : Blk (S.params (pubOf run.1) hn)} (hpos : 0 < B.slot)
-    (hC : C ∈ (stateAt S P run.2 hn (run.2.key y) r).fg.chains
-      (stateAt S P run.2 hn (run.2.key y) r).fg.F.root)
-    (hBC : Anc ((projectedTrace S P run.2 hn).HonestBlocksAt
+    (hC : C ∈ (stateAt S epochOf run.2 hn (run.2.key y) r).fg.chains
+      (stateAt S epochOf run.2 hn (run.2.key y) r).fg.F.root)
+    (hBC : Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
       (fun u => {z | run.2.key z ∉ run.2.faultyAt u})) B C) :
-    B ∈ (stateAt S P run.2 hn (run.2.key y) r).fg.chains
-      (stateAt S P run.2 hn (run.2.key y) r).fg.F.root := by
-  have hr := engine_reachable S P run.2 hn (run.2.key y) r
+    B ∈ (stateAt S epochOf run.2 hn (run.2.key y) r).fg.chains
+      (stateAt S epochOf run.2 hn (run.2.key y) r).fg.F.root := by
+  have hr := engine_reachable S epochOf run.2 hn (run.2.key y) r
   have hF := (Store.cache_invariants hr).1
-  have sub : (stateAt S P run.2 hn (run.2.key y) r).fg.tree ⊆
-      (projectedTrace S P run.2 hn).HonestBlocksAt
+  have sub : (stateAt S epochOf run.2 hn (run.2.key y) r).fg.tree ⊆
+      (projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun u => {z | run.2.key z ∉ run.2.faultyAt u}) := by
     intro X hX
-    refine ⟨y, nativeCutMap S P run.2 hn r, t, ht, hprefix, hy, ?_⟩
+    refine ⟨y, nativeCutMap S epochOf run.2 hn r, t, ht, hprefix, hy, ?_⟩
     rw [projectedTrace_state, project_eq, nativeTrace_state_boundary]
     exact hX
-  have hCF : (stateAt S P run.2 hn (run.2.key y) r).fg.toStore.Anc C
-      (stateAt S P run.2 hn (run.2.key y) r).fg.F := by
+  have hCF : (stateAt S epochOf run.2 hn (run.2.key y) r).fg.toStore.Anc C
+      (stateAt S epochOf run.2 hn (run.2.key y) r).fg.F := by
     have h := Store.linked_anc (Store.tree_coherent hr).2.2 (Store.chains_mem hr _)
       (Store.chains_linked hr _) (Or.inr hC)
     rwa [Store.chains_last hr hF] at h
   have hBF := store_lift_ancestry hr sub
-    (projectedTrace_honest_blocks_coherent S P run.2 hn hv hcol).1
+    (projectedTrace_honest_blocks_coherent S epochOf run.2 hn hv hcol).1
     (hBC.trans (Goldilocks.Anc.mono sub hCF)) hF
-  have hBt : B ∈ (stateAt S P run.2 hn (run.2.key y) r).fg.toStore.tree := by
-    by_cases he : B = (stateAt S P run.2 hn (run.2.key y) r).fg.F
+  have hBt : B ∈ (stateAt S epochOf run.2 hn (run.2.key y) r).fg.toStore.tree := by
+    by_cases he : B = (stateAt S epochOf run.2 hn (run.2.key y) r).fg.F
     · exact he ▸ hF
     · exact (Goldilocks.Anc.mem hBF he).1
   have hne : B ≠ (S.params (pubOf run.1) hn).toParams.genesisBlock
@@ -97,7 +98,7 @@ theorem read_ancestor_captured (hv : run.2.ExecutionValid) (hcol : ¬ run.2.Hash
     intro he
     have hz : B.slot = 0 := congrArg (·.slot) he
     omega
-  have hlast : B ∈ (stateAt S P run.2 hn (run.2.key y) r).fg.chains B.root := by
+  have hlast : B ∈ (stateAt S epochOf run.2 hn (run.2.key y) r).fg.chains B.root := by
     rcases (Store.chain_local hr hBt).2.2.1 with ⟨-, hg⟩ | hl
     · exact (hne hg).elim
     · exact List.mem_of_mem_getLast? hl
@@ -118,12 +119,12 @@ theorem cutTime_nonneg (hv : run.2.ExecutionValid) (j : Nat) : 0 ≤ run.2.cutTi
 theorem honest_store_sub (hv : run.2.ExecutionValid) {v : V} {j : Nat}
     (hj : j ≤ run.2.events.length) (hh : run.2.point.HonestAt v (run.2.cutTime j)) :
     ((run.2.stateBefore j v).st.1 hn).fg.toStore.tree ⊆
-      (projectedTrace S P run.2 hn).HonestBlocksAt
+      (projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun u => {z | run.2.key z ∉ run.2.faultyAt u}) := by
-  have h0 := cutTime_nonneg S P run hv j
+  have h0 := cutTime_nonneg S epochOf run hv j
   intro X hX
-  refine ⟨run.2.key.symm v, nativeCutMap S P run.2 hn j, run.2.cutTime j, h0,
-    fun q hq => projectedTrace_prefix_before_boundary S P run.2 hn hv hj hq, ?_, ?_⟩
+  refine ⟨run.2.key.symm v, nativeCutMap S epochOf run.2 hn j, run.2.cutTime j, h0,
+    fun q hq => projectedTrace_prefix_before_boundary S epochOf run.2 hn hv hj hq, ?_, ?_⟩
   · change run.2.key (run.2.key.symm v) ∉ run.2.faultyAt (run.2.cutTime j)
     rw [Equiv.apply_symm_apply]
     exact hh
@@ -140,10 +141,11 @@ theorem honest_shared_chain (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCol
     (hBj : B ∈ ((run.2.stateBefore j w).st.1 hn).fg.toStore.tree) :
     ((run.2.stateBefore i v).st.1 hn).fg.chains B.root =
       ((run.2.stateBefore j w).st.1 hn).fg.chains B.root :=
-  stores_shared_chain (engine_reachable S P run.2 hn v i) (engine_reachable S P run.2 hn w j)
-    ((projectedTrace_honest_blocks_root_injective S P run.2 hn hv hcol).mono
-      (Set.union_subset (honest_store_sub S P run hn hv hi hhi)
-        (honest_store_sub S P run hn hv hj hhj))) hBi hBj
+  stores_shared_chain (engine_reachable S epochOf run.2 hn v i) (engine_reachable S epochOf run.2 hn
+      w j)
+    ((projectedTrace_honest_blocks_root_injective S epochOf run.2 hn hv hcol).mono
+      (Set.union_subset (honest_store_sub S epochOf run hn hv hi hhi)
+        (honest_store_sub S epochOf run hn hv hj hhj))) hBi hBj
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

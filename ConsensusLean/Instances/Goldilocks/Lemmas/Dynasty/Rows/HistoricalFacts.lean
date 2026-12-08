@@ -21,24 +21,24 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Primitive native suppliers retain honest historical signatures rather than
 requiring their signers to stay honest until the observation horizon. -/
 theorem native_sleepy_historicalFacts {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run) :
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run) :
     Compose.Growing.SleepyKernel.HistoricalFacts
-      (OnBlockLaw.dynasty (policyRegistry ((P (Fintype.card V)).toFGPolicy))
+      (OnBlockLaw.dynasty ((canonicalRegistry (Fintype.card V) epochOf))
         (AsChainShape.encodeAC (sp := S.params (Model.pubOf run.1) hn)))
-      (Simulation.nativeEventLabels S (fun n => (P n).toFGPolicy) run.2 hn
-        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (Simulation.nativeEventLabels S epochOf run.2 hn
+        (projectedTrace S epochOf run.2 hn)
         (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
         (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot))
       run.2.horizon (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
       (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (Simulation.nativeACTrace S (fun n => (P n).toFGPolicy) run.2 hn).init := by
-  let policy := fun n => (P n).toFGPolicy
+      (projectedTrace S epochOf run.2 hn)
+      (Simulation.nativeACTrace S epochOf run.2 hn).init := by
+  let policy := epochOf
   let tr := projectedTrace S policy run.2 hn
   let proposer := NodeAsChainShape.CanonicalTrace.runProposer run.2 hn
   let dg := Goldilocks.Simulation.dgOf (n := Fintype.card V) run.2.hash S.genesisRoot
@@ -57,7 +57,7 @@ theorem native_sleepy_historicalFacts {V : Type} [Fintype V] [DecidableEq V]
       (projectedTrace_callAt S policy run.2 hn)
       (projectedTrace_state S policy run.2 hn) (H d)).upTo hrun.time_mono d
   · intro y i t ht _ hi hy X hX
-    exact Simulation.native_cache_signed S P run hn hv hcol ahead hahead hb y i t ht hi hy hX
+    exact Simulation.native_cache_signed S epochOf run hn hv hcol ahead hahead hb y i t ht hi hy hX
 
 end Consensus.Goldilocks.Dynasty
 end

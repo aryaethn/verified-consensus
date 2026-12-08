@@ -26,12 +26,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- An honest report `C` above a warm ancestor in a frame window from `ts s₀` is
 held by a later honest proposer at its own acceptance and is a store ancestor of
 the proposal's parent. -/
-theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u N m x : Nat} {hi : Time} {top : Prop} {J B C X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
@@ -52,7 +52,7 @@ theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace p q (q + 1) X)
     (htq : Q.trace.time (q + 1) = Q.params.ts x) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
   refine final_warm_parent_ancestry Q hpX ho htq fun ellp d pay hcp hcall hd => ?_
@@ -70,7 +70,7 @@ theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg M cap)
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest designated proposal's own acceptance is at its slot time, by an
 honest proposer. -/
-private theorem own_acceptance_time (Q : HealthyQueryAt S A V cfg M cap)
+private theorem own_acceptance_time (Q : HealthyQueryAt S A V cfg cap)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
     (hX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -79,7 +79,7 @@ private theorem own_acceptance_time (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace p q (q + 1) X) :
     Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) ∧
       Q.trace.time (q + 1) = Q.params.ts x := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hpx : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) := by
     intro hfa
     apply hX.honest
@@ -102,7 +102,7 @@ set_option backward.isDefEq.respectTransparency false in
 report bridge discharged by honest-report propagation. Service and timed report
 production stay inputs, as do one honest report above the warm proposal before the
 later slot and the per-voter signed, processed row given the report bridge. -/
-theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -151,7 +151,7 @@ theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
           r < q + 1 ∧ Q.trace.ProcessAttAt p r att) →
     ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ T := by
   intro H P T lo proposer ΔF hold svc hreport hsource hrows
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hΔ := P.hΔ
   have hTd : T ≤ Q.deadline := by
     have hTq : T ≤ Q.query := by
@@ -226,7 +226,7 @@ theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
   exact ⟨hCt, hCP⟩
 
 /-- The reset before the query, from `final_reset_within_of_reports` and `T ≤ Q.query`. -/
-theorem final_reset_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_of_reports (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -283,7 +283,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The frame witness of a warm proposal at a voter's report above it: the
 window floor and, at a top window, the justified root below it. The witness is
 taken at the proposer's own acceptance and carried by the shared stored views. -/
-private theorem voter_frame_witness (Q : HealthyQueryAt S A V cfg M cap)
+private theorem voter_frame_witness (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B C : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -301,7 +301,7 @@ private theorem voter_frame_witness (Q : HealthyQueryAt S A V cfg M cap)
       (top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
         Anc (Q.trace.HonestBlocksAt
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
@@ -349,7 +349,7 @@ report; each later voter's signed, processed row comes from its own acquired
 report, whose parent bridge is discharged by honest-report propagation. Service
 with its delivery bound, the reader's source report, and each voter's selection,
 renewal, signing-frontier and frame-witness evidence stay inputs. -/
-theorem final_reset_within_of_sources (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_within_of_sources (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -516,7 +516,7 @@ theorem final_reset_within_of_sources (Q : HealthyQueryAt S A V cfg M cap) :
         hbridge i C hR h1 h2 hBC⟩)
 
 /-- The reset before the query, from `final_reset_within_of_sources` and `T ≤ Q.query`. -/
-theorem final_reset_of_sources (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_of_sources (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -597,7 +597,7 @@ query's own FG service with its release hold, whose delivery bound follows from
 the healthy FG delay and the timeout, and each voter's frame witness from the
 warm proposal's own acceptance. The reader's source report and each voter's
 selection, update, renewal and signing-frontier evidence stay inputs. -/
-theorem final_reset_within_of_native_sources (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_within_of_native_sources (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -696,7 +696,7 @@ theorem final_reset_within_of_native_sources (Q : HealthyQueryAt S A V cfg M cap
   exact voter_frame_witness Q win hB (hs₀.trans hsu) (by linarith [P.hΔ]) hvi hR hBC
 
 /-- The reset before the query, from `final_reset_within_of_native_sources` and `T ≤ Q.query`. -/
-theorem final_reset_of_native_sources (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_of_native_sources (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +

@@ -13,8 +13,8 @@ open Shape Goldilocks.AsChainShape Blocks
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
 
 /-- Normal network service at a ready reader, strictly before its observation.
 This is only the holding part: native admission is a separate obligation. -/
@@ -56,7 +56,7 @@ theorem publication_held_ready {g : Time} (hnet : rho.log.PSync rho.point g)
 actual publication view. This does not claim protocol admission. -/
 theorem held_mem_viewIdx (hv : rho.ExecutionValid) {v : V} {i : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) {o : Wire (Fintype.card V) S.vote} {d : Time}
     (hh : rho.log.Held rho.point v o d) (hd : d < e.time) : o ∈ rho.ViewIdx v i := by
   obtain ⟨u, hud, hs, _⟩ := hh
@@ -87,15 +87,15 @@ observation event, without a canonical execution reconstruction. -/
 theorem publication_mem_ready_view (hv : rho.ExecutionValid) {g : Time}
     (hnet : rho.log.PSync rho.point g) {v w : V} {i : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) {o : Wire (Fintype.card V) S.vote} {τ c : Time}
     (hrel : rho.releases v o τ) (hhonest : rho.point.HonestAt v τ)
     (hrow : ¬ rho.log.fgAtt o) (hdelay : E.ΔAC ≤ c + 1)
     (hτ : τ ≤ e.time - E.ΔAC) (htime : max 0 g + E.ΔAC ≤ e.time)
     (hr : rho.point.Ready c w e.time) : o ∈ rho.ViewIdx w i := by
   have hT := (hv.in_horizon _ (List.mem_of_getElem? he)).2
-  exact held_mem_viewIdx S P rho hv he
-    (publication_held_ready S P rho hnet hrel hhonest hrow hT hdelay hτ htime hr)
+  exact held_mem_viewIdx S epochOf rho hv he
+    (publication_held_ready S epochOf rho hnet hrel hhonest hrow hT hdelay hτ htime hr)
     (by linarith)
 
 variable (hn : 1 ≤ Fintype.card V)
@@ -108,7 +108,7 @@ theorem scheduled_proposal_held_ready (hv : rho.ExecutionValid)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
-    (hp : let nd := proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)
+    (hp : let nd := proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)
       (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
           (nd.st.1 hn).envelope.voteIO)
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
@@ -119,8 +119,8 @@ theorem scheduled_proposal_held_ready (hv : rho.ExecutionValid)
     (htime : max 0 g + E.ΔAC ≤ T) (hr : rho.point.Ready c w T) :
     ∃ x, rho.log.Held rho.point w (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
       (.item ⟨par, s, x, info⟩) cs) (T - 1) := by
-  obtain ⟨x, hrel⟩ := scheduled_proposal_released S P rho hn hv hs he hsel par info cs hp
-  refine ⟨x, publication_held_ready S P rho hnet hrel hhonest ?_ hT hdelay hτ htime hr⟩
+  obtain ⟨x, hrel⟩ := scheduled_proposal_released S epochOf rho hn hv hs he hsel par info cs hp
+  refine ⟨x, publication_held_ready S epochOf rho hnet hrel hhonest ?_ hT hdelay hτ htime hr⟩
   change ¬ isFGAtt (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
     (.item ⟨par, s, x, info⟩) cs)
   simp only [isFGAtt, IsAttObj, not_false_eq_true]

@@ -132,8 +132,8 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- A carrier traversal's accepted child maps to the native indexed AC trace
@@ -143,16 +143,16 @@ theorem delivered_carrier_accepts_before {v : V} {i j : Nat} {u d : Time}
     (he : rho.events[i]? = some (.deliver v o u))
     (B : Blk (S.params (pubOf E) hn))
     (hk : ∃ k : Nat,
-      (visitCuts (stateAt S P rho hn v i).envelope.voteIO (Model.digests rho.hash o)
-        (stateAt S P rho hn v i) o)[k]? = some (.fg (.block B true)))
-    (hij : i < j) (ht : (stateAt S P rho hn v i).envelope.now < d) :
-    ∃ a < nativeCutMap S P rho hn j,
-      (nativeACTrace S P rho hn).AcceptAt (rho.ownKey v) a B ∧
-      (nativeACTrace S P rho hn).time a < d := by
+      (visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO (Model.digests rho.hash o)
+        (stateAt S epochOf rho hn v i) o)[k]? = some (.fg (.block B true)))
+    (hij : i < j) (ht : (stateAt S epochOf rho hn v i).envelope.now < d) :
+    ∃ a < nativeCutMap S epochOf rho hn j,
+      (nativeACTrace S epochOf rho hn).AcceptAt (rho.ownKey v) a B ∧
+      (nativeACTrace S epochOf rho hn).time a < d := by
   obtain ⟨k, hk⟩ := hk
-  apply accepted_nativeACTrace_before S P rho hn he (k := k) (t := _) _ hij ht
-  change (timedCutsAt S P rho hn v i)[k]? = some (_, .fg (.block B true))
-  rw [timedCutsAt_deliver S P rho hn v i u o he]
+  apply accepted_nativeACTrace_before S epochOf rho hn he (k := k) (t := _) _ hij ht
+  change (timedCutsAt S epochOf rho hn v i)[k]? = some (_, .fg (.block B true))
+  rw [timedCutsAt_deliver S epochOf rho hn v i u o he]
   simp only [List.getElem?_map]
   rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hk).1, hk]
   rfl
@@ -162,19 +162,19 @@ acceptance on that node, not an arbitrary abstract store witness. -/
 theorem held_accepted_before (v : V) (j : Nat)
     (B : Blk (S.params (pubOf E) hn))
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot)
-    (hb : B ∈ (stateAt S P rho hn v j).fg.tree) :
+    (hb : B ∈ (stateAt S epochOf rho hn v j).fg.tree) :
     ∃ i < j, ∃ (k : Nat) (t : Time),
-      (timedCutsAt S P rho hn v i)[k]? = some (t, .fg (.block B true)) := by
+      (timedCutsAt S epochOf rho hn v i)[k]? = some (t, .fg (.block B true)) := by
   induction j with
   | zero =>
     change (if B.root = S.genesisRoot then some _ else none) = some B at hb
     have hn' : B.root ≠ S.genesisRoot := hg
     simp only [hn', ↓reduceIte, reduceCtorEq] at hb
   | succ j ih =>
-    have hmem : B ∈ ((timedCutsAt S P rho hn v j).foldl
+    have hmem : B ∈ ((timedCutsAt S epochOf rho hn v j).foldl
         (fun s tc => Node.cutPost AsChainShape.encodeAC (rho.ownKey v) tc.1 s tc.2)
-        (stateAt S P rho hn v j).node).fg.tree := by
-      have he := timedMicroState_end S P rho hn v j
+        (stateAt S epochOf rho hn v j).node).fg.tree := by
+      have he := timedMicroState_end S epochOf rho hn v j
       rw [timedMicroState_eq, List.take_length, timedNativeState_eq] at he
       rw [he]
       exact hb
@@ -188,45 +188,45 @@ theorem held_accepted_before (v : V) (j : Nat)
 the observation bound, closing the nonfresh branch of carrier receipt. -/
 theorem held_nativeACTrace_before (hv : rho.ExecutionValid) {v : V} {j : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[j]? = some e) {d : Time} (hd : e.time < d)
     (B : Blk (S.params (pubOf E) hn))
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot)
-    (hb : B ∈ (stateAt S P rho hn v j).fg.tree) :
-    ∃ a < nativeCutMap S P rho hn j,
-      (nativeACTrace S P rho hn).AcceptAt (rho.ownKey v) a B ∧
-      (nativeACTrace S P rho hn).time a < d := by
-  obtain ⟨i, hij, k, t, hk⟩ := held_accepted_before S P rho hn v j B hg hb
+    (hb : B ∈ (stateAt S epochOf rho hn v j).fg.tree) :
+    ∃ a < nativeCutMap S epochOf rho hn j,
+      (nativeACTrace S epochOf rho hn).AcceptAt (rho.ownKey v) a B ∧
+      (nativeACTrace S epochOf rho hn).time a < d := by
+  obtain ⟨i, hij, k, t, hk⟩ := held_accepted_before S epochOf rho hn v j B hg hb
   cases hi : rho.events[i]? with
   | none =>
-    rw [timedCutsAt_none S P rho hn v hi] at hk
+    rw [timedCutsAt_none S epochOf rho hn v hi] at hk
     cases hk
   | some f =>
     have hmem := List.mem_of_getElem? hk
-    have hnode := timedCutsAt_node S P rho hn hi hmem
-    have hclock := timedCutsAt_clock S P rho hn hv hi hnode hmem
+    have hnode := timedCutsAt_node S epochOf rho hn hi hmem
+    have hclock := timedCutsAt_clock S epochOf rho hn hv hi hnode hmem
     have horder := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hi he hij
     have htd : t < d := hclock.trans_le (horder.elim le_of_lt (fun h => h.1.le)) |>.trans_lt hd
-    have hk' : (timedCutsAt S P rho hn f.node i)[k]? = some (t, .fg (.block B true)) := by
+    have hk' : (timedCutsAt S epochOf rho hn f.node i)[k]? = some (t, .fg (.block B true)) := by
       rwa [hnode]
-    have h := accepted_nativeACTrace_before S P rho hn hi hk' hij htd
+    have h := accepted_nativeACTrace_before S epochOf rho hn hi hk' hij htd
     simpa only [hnode] using h
 
 /-- Finality transport follows the actual engine history, including outages,
 refused receipts and changes of the installed dynasty configuration. -/
 theorem stateAt_finalized_anc (v : V) {i j : Nat} (hij : i ≤ j) :
-    Goldilocks.Anc (stateAt S P rho hn v j).fg.tree
-      (stateAt S P rho hn v i).fg.F (stateAt S P rho hn v j).fg.F := by
+    Goldilocks.Anc (stateAt S epochOf rho hn v j).fg.tree
+      (stateAt S epochOf rho hn v i).fg.F (stateAt S epochOf rho hn v j).fg.F := by
   induction j, hij using Nat.le_induction with
   | base => exact .refl
   | succ j hij ih =>
     have h := timedFold_finalized_anc (rho.ownKey v)
-      (stateAt S P rho hn v j).node (timedCutsAt S P rho hn v j)
-      (engine_reachable S P rho hn v j)
-    have he := timedMicroState_end S P rho hn v j
+      (stateAt S epochOf rho hn v j).node (timedCutsAt S epochOf rho hn v j)
+      (engine_reachable S epochOf rho hn v j)
+    have he := timedMicroState_end S epochOf rho hn v j
     rw [timedMicroState_eq, List.take_length, timedNativeState_eq] at he
     rw [he] at h
-    exact (ih.mono (stateAt_tree_mono S P rho hn v (Nat.le_succ j))).trans h
+    exact (ih.mono (stateAt_tree_mono S epochOf rho hn v (Nat.le_succ j))).trans h
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

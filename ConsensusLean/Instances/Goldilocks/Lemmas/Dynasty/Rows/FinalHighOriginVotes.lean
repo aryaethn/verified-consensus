@@ -23,16 +23,16 @@ query's deadline, from the deep cover (`InQuarantine` or `HighSourceCover`). -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query has a positive committee and an actual first cut after `c_z`
 before its deadline. -/
-theorem final_cutZ_snapshot (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_cutZ_snapshot (Q : HealthyQueryAt S A V cfg cap) :
     0 < Q.params.committeeSize ∧ 0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline ∧
       ∃ c, Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   classical
   have hlo := Healing.lt_cutZ Q.params Q.gst
   have hz := Healing.cutZ_le Q.params Q.gst
@@ -86,7 +86,7 @@ theorem final_cutZ_snapshot (Q : HealthyQueryAt S A V cfg M cap) :
 set_option backward.isDefEq.respectTransparency false in
 /-- R2: an honest cast of a later label extends each bounded high origin. Inside
 the deep quarantine by bounded native induction; under the cover by S2. -/
-private theorem final_origin_votes (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_origin_votes (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline) :
@@ -108,7 +108,7 @@ private theorem final_origin_votes (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
 set_option backward.isDefEq.respectTransparency false in
 /-- R1: bounded high origins are pairwise compatible. Inside the deep quarantine
 by the selected origin comparison with R2; under the cover by S1. -/
-private theorem final_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_origins_compatible (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -123,7 +123,7 @@ private theorem final_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O := by
   have hvotes := final_origin_votes Q hcover
   rcases hcover with hq | hc
-  · let policy := fun n => (cfg.policies M n).toFGPolicy
+  · let policy := cfg.epochOf
     obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
     obtain ⟨hK, hcf⟩ := final_committee_faults Q
     have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst := (final_native_regime Q le_rfl).2.1
@@ -171,7 +171,7 @@ set_option backward.isDefEq.respectTransparency false in
 cast of a later label extends each high origin written by `Q.deadline` (R2), and any two
 such origins are compatible (R1). Inside the deep quarantine both follow from the bounded
 native induction; under the high-source cover from S2 and S1. -/
-theorem final_high_origin_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_origin_votes_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline) :
@@ -197,13 +197,13 @@ theorem final_high_origin_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A bounded reset in quarantine has the slot floor required by healed-source votes. -/
-theorem final_reset_slot_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_reset_slot_floor (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (reset : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)
     (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a) :
     Q.params.slot (AC.gbar Q.gst) + 3 ≤ Q.params.slot a := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   obtain ⟨hpos, hz0, hzb, c, hsnap⟩ := final_cutZ_snapshot Q
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision

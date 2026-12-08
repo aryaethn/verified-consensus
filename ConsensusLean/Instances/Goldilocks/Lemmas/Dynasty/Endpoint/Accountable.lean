@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.FinalReads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Bind
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
 
 public section
@@ -8,111 +9,35 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape
 open Consensus.Goldilocks.Dynasty.Simulation (stateAt)
 
-/-- A source on an exact honest stored chain is bound by the policy's capture
-laws, independently of any bundled execution-binding theorem. -/
-theorem stored_source_bound {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (A : ContractAssumptions S) (K : DynamicContract S A) (hC : K.advertisement V = some C)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
-    (run : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
-    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (v : V) (i : Nat) (hi : i ≤ run.2.events.length)
-    (hh : run.2.point.HonestAt v (run.2.cutTime i))
-    (root : Nat)
-    (p : Snapshot (Fin (Fintype.card V)))
-    (hp : Captured { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (cfg.policies M _).toFGPolicy }
-      (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-        root).map
-          (Store.blockView AsChainShape.encodeAC)) p) :
-    Valset.Bound M (AsChainShape.interface S (cfg.policies M)) run
-      (AsChainShape.reindexSource run.2.key
-        (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-          (cfg.policies M _).toFGPolicy
-          (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-            root).map
-              (Store.blockView AsChainShape.encodeAC)) p)) := by
-  let P := fun n => (cfg.policies M n).toFGPolicy
-  let st := (stateAt S P run.2 hn v i).fg
-  let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
-  have hs := Simulation.engine_reachable S P run.2 hn v i
-  have hr := Store.chains_replay hs root
-  have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs root)
-  have hg := Binding.held_chain_non_genesis hs root
-  have held : ∀ b ∈ chain, ∃ B ∈ st.toStore.tree,
-      Store.blockView AsChainShape.encodeAC B = b := by
-    intro b hb
-    obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hb
-    exact ⟨B, Store.chains_mem hs root B hB, rfl⟩
-  have hu : (chain.map (·.root)).Nodup := by
-    have unique : ∀ B ∈ chain, ∀ D ∈ chain, B.root = D.root → B = D := by
-      have auth := Binding.held_chains_auth S P run hn hv hcol v v i i hi hi hh hh
-        hl hl (by intro b hb; exact hg b ((List.mem_append.mp hb).elim id id)) held held
-      intro B hB D hD eq
-      exact auth.2.2.2 B (List.mem_append_left _ hB) D (List.mem_append_left _ hD) eq
-    apply replay_induction _ (P := fun c _ =>
-      (∀ B ∈ c, ∀ D ∈ c, B.root = D.root → B = D) → (c.map (·.root)).Nodup)
-      (by simp) ?_ hr unique
-    intro pre s B t hp ih ht auth
-    rw [List.map_append, List.map_singleton, List.nodup_append]
-    refine ⟨ih (fun X hX Y hY => auth X (List.mem_append_left _ hX)
-      Y (List.mem_append_left _ hY)), by simp, ?_⟩
-    intro root hroot other hB he
-    obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hroot
-    have eq := auth X (List.mem_append_left _ hX) B (by simp)
-      (he.trans (List.mem_singleton.mp hB))
-    have bound := (replay_slots _ hp).1 X hX
-    have advance := (Store.stateTransition_slot ht).2.2
-    rw [eq] at bound
-    omega
-  obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
-  have heq := cfg.policy_eq M
-  let Q : (cfg.policies M (Fintype.card V)).policy.Serves := heq.symm ▸ C.serves M hM
-  have bind : Valset.ServiceBinding (cfg.policies M (Fintype.card V)).policy Q K.service := by
-    have transport : ∀ (N : Valset.Policy (Valset.Slot V)) (h : N = M),
-        Valset.ServiceBinding N (h.symm ▸ C.serves M hM) K.service := by
-      intro N h
-      subst N
-      exact binding
-    exact transport _ heq
-  have result := Binding.source_bound S (cfg.policies M) run hn hv hcol v i hi hh
-    Q K.service bind (heq.symm ▸ C.admissible M hM) hr hl hg hu held p hp (by
-      simp only [AsChainShape.interface, AsChainShape.authentic, dite_eq_left hn]
-      exact ⟨chain, ⟨v, i, hi, hh, Or.inl ⟨root, rfl⟩⟩,
-        hl, Option.isSome_iff_exists.mpr ⟨_, hr⟩, p, hp, rfl⟩)
-  simpa only [heq] using result
-
 /-- A counted opening on a stored read supplies an earlier concrete event with
 the same snapshot and capture log, although its candidate is only a prefix. -/
 theorem final_read_opening_event {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (run : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ run.2.events.length)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
-    {j : Nat} {s : ChainState (Fintype.card V) (PolicyApp (cfg.policies M _).toFGPolicy)}
+    {j : Nat} {s : ChainState (Fintype.card V) CanonApp}
     {votes : Finset (Fin (Fintype.card V))} {candidate}
     (p : Snapshot (Fin (Fintype.card V)))
     (hc : CountedAt { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (cfg.policies M _).toFGPolicy }
-      (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-        (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+      registry := canonicalRegistry _ cfg.epochOf }
+      (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
+        (stateAt S cfg.epochOf run.2 hn v i).fg.F.root).map
           (Store.blockView AsChainShape.encodeAC)) j s.cfg votes candidate)
     (hp : Uses s.cfg p) :
     let src := AsChainShape.reindexSource run.2.key
       (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-        (cfg.policies M _).toFGPolicy
-        (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-          (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+        cfg.epochOf
+        (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
+          (stateAt S cfg.epochOf run.2 hn v i).fg.F.root).map
             (Store.blockView AsChainShape.encodeAC)) p)
-    ∃ c e, c ≤ i ∧ e ∈ (AsChainShape.interface S (cfg.policies M)).events run v c ∧
+    ∃ c e, c ≤ i ∧ e ∈ (AsChainShape.interface S cfg.epochOf).events run v c ∧
       e.passed = true ∧ e.candidate = candidate.map (·.root) ∧
       ((e.previous.snapshot = src.snapshot ∧ e.previous.log = src.log) ∨
        (e.current.snapshot = src.snapshot ∧ e.current.log = src.log)) := by
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let P := cfg.epochOf
   let st := (stateAt S P run.2 hn v i).fg
   let chain := (st.chains st.F.root).map (Store.blockView AsChainShape.encodeAC)
   have hs := Simulation.engine_reachable S P run.2 hn v i
@@ -138,25 +63,25 @@ theorem final_read_opening_event {V : Type} [Fintype V] [DecidableEq V]
         ((List.mem_append.mp hb).elim id id)) held held
   have cp := (countedAt_candidate _ hc).1
   have sourceEq : ∀ q, Captured _ chain q → Captured _ candidate q →
-      (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg (P _) chain q).log =
+      (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg P chain q).log =
       (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-        (P _) receipt.candidate q).log := by
+        P receipt.candidate q).log := by
     intro q hq hq'
     rw [hcan]
-    exact (captured_source_prefix _ (P _) auth cp hq hq').2
+    exact (captured_source_prefix _ P auth cp hq hq').2
   rcases hp with rfl | rfl
   · refine Or.inl ⟨?_, ?_⟩
     · change receipt.test.previous.reindex run.2.key.symm = s.cfg.previous.reindex _
       rw [hprev]
     · change (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-        (P _) receipt.candidate receipt.test.previous).log = _
+        P receipt.candidate receipt.test.previous).log = _
       rw [hprev]
       exact (sourceEq _ cap.2.2.1 (hcan ▸ hprev ▸ facts.2.2.2.2.2.1)).symm
   · refine Or.inr ⟨?_, ?_⟩
     · change receipt.test.current.reindex run.2.key.symm = s.cfg.current.reindex _
       rw [hcur]
     · change (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-        (P _) receipt.candidate receipt.test.current).log = _
+        P receipt.candidate receipt.test.current).log = _
       rw [hcur]
       exact (sourceEq _ cap.2.2.2.1 (hcan ▸ hcur ▸ facts.2.2.2.2.2.2.1)).symm
 
@@ -177,29 +102,27 @@ private theorem prefix_of_roots_prefix {n : Nat} {c d : List (FGBlock n)}
         (List.cons_prefix_cons.mp hp).2⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Full accountability assembly needs only the two installed-role equations
-from consumed tests; predecessor equality is supplied by the concrete decoder. -/
-theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
+/-- Full accountability assembly needs only the capture-prefix facts of consumed tests;
+predecessor equality is supplied by the concrete decoder. -/
+theorem accountable_of_role_prefixes {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (A : ContractAssumptions S) (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (roles : K.advertisement V = some C → ∀ M ∈ C.supports,
-      ∀ (r : (WSys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).Run) v i e,
-      (AsChainShape.execution S cfg M).eligibleTest r v i e →
-      e.previous.log = (M.installedPair e.preState).previous ∧
-      e.current.log = (M.installedPair e.preState).current) :
-    Accountable S A V cfg C K := by
+    (K : DynamicContract S A)
+    (roles : ∀ (r : (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Run),
+      r.2.ExecutionValid → ¬ r.2.HashCollision → ∀ v i e,
+      (AsChainShape.execution S cfg).eligibleTest r v i e →
+      e.previous.log <+: e.preState ∧ e.current.log <+: e.preState) :
+    Accountable S A V cfg K := by
   classical
   dsimp only [Accountable, AsChainShape.dynamicAdapter]
-  intro hC M hM g hg run valid _
+  intro g hg run valid _
   by_cases collision : run.2.HashCollision
   · exact Or.inr collision
   left
   have hg' : g = .finalized := (Option.some.inj hg).symm
   subst g
-  let P := fun n => (cfg.policies M n).toFGPolicy
-  let I := AsChainShape.interface (V := V) S (cfg.policies M)
-  change Valset.AccountablySafe (WSys (AsChainShape.goldilocks S P) V) M I run
+  let P := cfg.epochOf
+  let I := AsChainShape.interface (V := V) S cfg.epochOf
+  change Valset.AccountablySafe (WSys (AsChainShape.goldilocks S P) V) I run
     (1 / 3) .finalized
   intro u i v k hi hk hu hv
   by_cases compatible : Consensus.Compatible
@@ -213,7 +136,7 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   let left := (a.chains a.F.root).map (Store.blockView AsChainShape.encodeAC)
   let right := (b.chains b.F.root).map (Store.blockView AsChainShape.encodeAC)
   let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (P _) }
+    registry := canonicalRegistry _ P }
   have ha := Simulation.engine_reachable S P run.2 hn u i
   have hb := Simulation.engine_reachable S P run.2 hn v k
   have lu := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked ha a.F.root)
@@ -257,8 +180,8 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   have incompatible : ¬ Consensus.Compatible left right := by
     intro h
     apply compatible
-    rw [Binding.read_transactions_all S (cfg.policies M) run valid collision .finalized u i hi,
-      Binding.read_transactions_all S (cfg.policies M) run valid collision .finalized v k hk,
+    rw [Binding.read_transactions_all S cfg.epochOf run valid collision .finalized u i hi,
+      Binding.read_transactions_all S cfg.epochOf run valid collision .finalized v k hk,
       rootsA, rootsB]
     exact ledger left right h
   have gu : a.F.root ≠ S.genesisRoot := by
@@ -278,11 +201,11 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   obtain ⟨j, p, _, capA, capB, _, weight, openA, openB⟩ :=
     final_reads_accountability S P run hn u v i k valid collision hi hk hu hv gu gv incompatible
   let srcA := AsChainShape.reindexSource run.2.key
-    (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg (P _) left p)
+    (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg P left p)
   let srcB := AsChainShape.reindexSource run.2.key
-    (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg (P _) right p)
+    (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg P right p)
   have ledgerEq := captured_source_eq (S.params (Model.pubOf run.1) hn).toParams.fg
-    (P _) auth capA capB
+    P auth capA capB
   obtain ⟨preA, BA, sufA, sA, votesA, eqA, _, countA, useA, missingA⟩ := openA
   obtain ⟨preB, BB, sufB, sB, votesB, eqB, _, countB, useB, missingB⟩ := openB
   change left = preA ++ BA :: sufA at eqA
@@ -291,15 +214,43 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   change ¬ (preB ++ [BB]).IsPrefix left at missingB
   have pathA := counted_source_onReadPath S P run hn .finalized u i left rfl countA p useA
   have pathB := counted_source_onReadPath S P run hn .finalized v k right rfl countB p useB
-  refine ⟨srcA, srcB, stored_source_bound S cfg C A K hC M hM run hn valid collision
-    u i hi hu a.F.root p capA, stored_source_bound S cfg C A K hC M hM run hn valid collision
-    v k hk hv b.F.root p capB, rfl, ledgerEq.1, rootsA.symm, rootsB.symm, pathA, pathB, ?_, ?_, ?_⟩
+  have authA := Binding.stored_authentic S P run hn valid u (Binding.honest_zero valid hu)
+    u i hi a.F.root p capA
+  have authB := Binding.stored_authentic S P run hn valid v (Binding.honest_zero valid hv)
+    v k hk b.F.root p capB
+  have positive : 0 < total srcA.snapshot.weights := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, quorums, _⟩ := countA
+    change 0 < total (Valset.pull run.2.key p.weights)
+    rw [Valset.total_pull]
+    rcases useA with rfl | rfl
+    · exact quorums.1.1
+    · exact quorums.2.1
+  have appliedOf : ∀ (e : Valset.TestEvent V) (src : Valset.Source V) (c : Nat) (w : V),
+      e ∈ I.events run w c → I.authentic run src →
+      ((e.previous.snapshot = src.snapshot ∧ e.previous.log = src.log) ∨
+        (e.current.snapshot = src.snapshot ∧ e.current.log = src.log)) →
+      ((e.previous.snapshot = src.snapshot ∧ e.previous.log = src.log ∧
+          e.previous.applied = src.applied) ∨
+        (e.current.snapshot = src.snapshot ∧ e.current.log = src.log ∧
+          e.current.applied = src.applied)) := by
+    intro e src c w he hsrc role
+    have bounds := Binding.event_bounds S V cfg run w c e ⟨valid, collision⟩ he
+    have appliedSrc := Binding.authentic_applied S P run src hsrc
+    rcases role with ⟨snap, log⟩ | ⟨snap, log⟩
+    · refine Or.inl ⟨snap, log, ?_⟩
+      rw [Binding.authentic_applied S P run _ bounds.1.1.1, appliedSrc, log]
+    · refine Or.inr ⟨snap, log, ?_⟩
+      rw [Binding.authentic_applied S P run _ bounds.2.1.1, appliedSrc, log]
+  refine ⟨srcA, srcB, Binding.authentic_bound S P run valid collision _ authA,
+    Binding.authentic_bound S P run valid collision _ authB, rfl, positive, ledgerEq.1,
+    rootsA.symm, rootsB.symm, pathA, pathB, ?_, ?_, ?_⟩
   · obtain ⟨c, e, cut, event, passed, candidate, role⟩ :=
-      final_read_opening_event S cfg M run hn valid collision u i hi hu p countA useA
-    have pair := roles hC M hM run u c e event
+      final_read_opening_event S cfg run hn valid collision u i hi hu p countA useA
+    have pair := roles run valid collision u c e event
     apply opening_event_witness run u i c cut e event
-      (Binding.event_predecessor_log S cfg M run valid collision u c e event)
-      pair.1 pair.2 passed srcA role _ _ (preA.map (·.root)) BA.root (sufA.map (·.root))
+      (Binding.event_predecessor_log S cfg run valid collision u c e event)
+      pair.1 pair.2 passed srcA (appliedOf e srcA c u event authA role) _ _
+      (preA.map (·.root)) BA.root (sufA.map (·.root))
     · rw [rootsA, eqA, List.map_append, List.map_cons]
       rfl
     · simpa only [List.map_append, List.map_singleton] using candidate
@@ -312,11 +263,12 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
       exact auth.2.2.2 B (List.mem_append_left _ ((countedAt_candidate _ countA).1.subset hB))
         D (List.mem_append_right _ hD) eq
   · obtain ⟨c, e, cut, event, passed, candidate, role⟩ :=
-      final_read_opening_event S cfg M run hn valid collision v k hk hv p countB useB
-    have pair := roles hC M hM run v c e event
+      final_read_opening_event S cfg run hn valid collision v k hk hv p countB useB
+    have pair := roles run valid collision v c e event
     apply opening_event_witness run v k c cut e event
-      (Binding.event_predecessor_log S cfg M run valid collision v c e event)
-      pair.1 pair.2 passed srcB role _ _ (preB.map (·.root)) BB.root (sufB.map (·.root))
+      (Binding.event_predecessor_log S cfg run valid collision v c e event)
+      pair.1 pair.2 passed srcB (appliedOf e srcB c v event authB role) _ _
+      (preB.map (·.root)) BB.root (sufB.map (·.root))
     · rw [rootsB, eqB, List.map_append, List.map_cons]
       rfl
     · simpa only [List.map_append, List.map_singleton] using candidate

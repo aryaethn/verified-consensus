@@ -2,8 +2,8 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import ConsensusLean.Dynamic.Spec.Binding
 public import ConsensusLean.Dynamic.Spec.Correctness
+public import ConsensusLean.Dynamic.Spec.Membership
 public import ConsensusLean.Dynamic.Spec.Model
-public import ConsensusLean.Dynamic.Spec.Policy
 public import ConsensusLean.Dynamic.Spec.Shape
 public import ConsensusLean.Dynamic.Spec.Weights
 public import ConsensusLean.Dynamic.Statements
@@ -834,6 +834,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourceP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.CacheQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Markers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.QuorumFamily
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.QuorumStep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.ReplayRoots
@@ -859,6 +860,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ChangeLiveness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
@@ -1225,7 +1227,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.Selecte
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOriginSupport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedParticipation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedSourceCompare
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
@@ -2139,6 +2140,7 @@ public import ConsensusLean.Lemmas.Problem.Facts.Regimes
 public import ConsensusLean.Lemmas.Problem.Facts.Transfer
 public import ConsensusLean.Lemmas.Problem.Valset.Basic
 public import ConsensusLean.Lemmas.Problem.Valset.HandoffWindow
+public import ConsensusLean.Lemmas.Problem.Valset.Members
 public import ConsensusLean.Lemmas.Problem.Valset.Targets
 public import ConsensusLean.Lemmas.Shape.Payload
 public import ConsensusLean.Lemmas.Shape.Trace

@@ -377,21 +377,22 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev HeldInventory
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   WrappersHeld (st.1 hn).fg.tree (st.1 hn).envelope
 
 omit [DecidableEq V] in
 private theorem act_heldInventory
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : HeldInventory S P hn st) :
-    HeldInventory S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : HeldInventory S epochOf hn st) :
+    HeldInventory S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [HeldInventory, protoOf, compiled, compile, withMempool,
@@ -417,14 +418,17 @@ private theorem act_heldInventory
 /-- Native wrapper sources survive all engine events, including recursive
 receipts, own releases, queue draining and restart clock transport. -/
 theorem step_wrappersHeld
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v :
+            V)
     (h : WrappersHeld ((w v).st.1 hn).fg.tree ((w v).st.1 hn).envelope) :
     WrappersHeld ((rho.step w e v).st.1 hn).fg.tree
       ((rho.step w e v).st.1 hn).envelope := by
-  have hr : ∀ st o hs, HeldInventory S P hn st → HeldInventory S P hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+  have hr : ∀ st o hs, HeldInventory S epochOf hn st → HeldInventory S epochOf hn
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+          hs) :=
           by
     intro st o hs h
     exact wrappersHeld_recordOwn (st.1 hn) _ hs h
@@ -433,8 +437,8 @@ theorem step_wrappersHeld
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (HeldInventory S P hn) _ _ _
-        (fun st d _ h => act_heldInventory S P hn st d h)
+      exact rho.tick_invariant (HeldInventory S epochOf hn) _ _ _
+        (fun st d _ h => act_heldInventory S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h) (by
           simpa only [HeldInventory, wrappersHeld_iff, pendingWrappers_eq,
             protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
@@ -445,8 +449,8 @@ theorem step_wrappersHeld
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (HeldInventory S P hn) _ _ _ _
-        (fun st d _ h => act_heldInventory S P hn st d h)
+      exact rho.deliver_invariant (HeldInventory S epochOf hn) _ _ _ _
+        (fun st d _ h => act_heldInventory S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h)
         (wrappersHeld_visit _ _ ((w u).st.1 hn) o h)
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using h
@@ -474,8 +478,9 @@ theorem step_wrappersHeld
 /-- Every header in a durable or pending native carrier comes from the actual
 held tree, without validity, honesty, synchrony or collision assumptions. -/
 theorem stateAt_wrappersHeld (v : V) (i : Nat) :
-    WrappersHeld (stateAt S P rho hn v i).fg.tree (stateAt S P rho hn v i).envelope := by
-  have init : ∀ v, HeldInventory S P hn (rho.initWorld v).st := by
+    WrappersHeld (stateAt S epochOf rho hn v i).fg.tree
+        (stateAt S epochOf rho hn v i).envelope := by
+  have init : ∀ v, HeldInventory S epochOf hn (rho.initWorld v).st := by
     intro v
     constructor
     · intro root o ho
@@ -486,31 +491,32 @@ theorem stateAt_wrappersHeld (v : V) (i : Nat) :
       rw [pendingWrappers_eq] at ho
       exact False.elim (List.not_mem_nil ho)
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
-      (∀ v, HeldInventory S P hn (w v).st) →
-      ∀ v, HeldInventory S P hn ((es.foldl rho.step w) v).st := by
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)),
+      (∀ v, HeldInventory S epochOf hn (w v).st) →
+      ∀ v, HeldInventory S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es
     induction es with
     | nil => exact fun _ h => h
     | cons e es ih =>
-      exact fun w h => ih _ (fun v => step_wrappersHeld S P rho hn w e v (h v))
+      exact fun w h => ih _ (fun v => step_wrappersHeld S epochOf rho hn w e v (h v))
   exact fold (rho.events.take i) rho.initWorld init v
 
 /-- Root-sensitive equality of canonical children in a native carrier. No
 collision premise is needed: both roots are the hash of the same header. -/
 private theorem held_wire_eq (v : V) (i : Nat)
     {o : Wire (Fintype.card V) S.vote} {B C : Blk (S.params (pubOf E) hn)}
-    (hc : C ∈ (stateAt S P rho hn v i).fg.tree) (hpC : C.parent ≠ none)
+    (hc : C ∈ (stateAt S epochOf rho hn v i).fg.tree) (hpC : C.parent ≠ none)
     (hcontains : Model.Obj.Contains o (blockObj _ C))
     (hd : decodeBlock (S.params (pubOf E) hn) (binding := S.vote) (Model.digests rho.hash o)
       (blockObj _ B) = some B)
     (he : blockObj (S.params (pubOf E) hn) (binding := S.vote) B = blockObj _ C) : B = C := by
   have hgC : C.root ≠ (S.params (pubOf E) hn).genesisRoot := by
     intro hg
-    have hgen := held_genesis_eq S P rho hn v i hc hg
+    have hgen := held_genesis_eq S epochOf rho hn v i hc hg
     exact hpC (hgen ▸ rfl)
-  have hrC := (held_root_auth S P rho hn v i hc hgC).1
+  have hrC := (held_root_auth S epochOf rho hn v i hc hgC).1
   have hh := congrArg Model.Obj.msg he
   have ha := congrArg Model.Obj.auth he
   simp only [blockObj_eq, Model.Obj.msg, Model.Msg.item.injEq] at hh
@@ -544,16 +550,16 @@ theorem carrierBlocks_forward_mem (v : V) (i : Nat)
     {o q : Wire (Fintype.card V) S.vote} {x : Fin (Fintype.card V)}
     {t : Time} {p : Option (Wire (Fintype.card V) S.vote)}
     {B : Blk (S.params (pubOf E) hn)}
-    (h : CarrierBlocks (stateAt S P rho hn v i).fg.tree o)
+    (h : CarrierBlocks (stateAt S epochOf rho hn v i).fg.tree o)
     (hq : Model.Obj.Contains o q)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) q =
-      some (x, t, p, B)) : B ∈ (stateAt S P rho hn v i).fg.tree := by
+      some (x, t, p, B)) : B ∈ (stateAt S epochOf rho hn v i).fg.tree := by
   have hchild : Model.Obj.Contains q (blockObj (S.params (pubOf E) hn) B) := by
     rw [forwardObj_of_decodeForward _ _ _ _ _ _ hd]
     exact Model.Obj.Contains.step (List.mem_append_right _ (List.mem_singleton_self _))
       (Model.Obj.Contains.refl _)
   obtain ⟨C, hc, hpC, he⟩ := h _ (hq.trans hchild) _ rfl
-  have hBC := held_wire_eq S P rho hn v i hc hpC
+  have hBC := held_wire_eq S epochOf rho hn v i hc hpC
     (he ▸ hq.trans hchild) (decodeForward_child hd).1 he
   exact hBC ▸ hc
 
@@ -561,22 +567,22 @@ theorem stored_forward_mem (v : V) (i : Nat) (root : Nat)
     {o q : Wire (Fintype.card V) S.vote} {x : Fin (Fintype.card V)}
     {t : Time} {p : Option (Wire (Fintype.card V) S.vote)}
     {B : Blk (S.params (pubOf E) hn)}
-    (ho : (stateAt S P rho hn v i).envelope.wrappers root = some o)
+    (ho : (stateAt S epochOf rho hn v i).envelope.wrappers root = some o)
     (hq : Model.Obj.Contains o q)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) q =
-      some (x, t, p, B)) : B ∈ (stateAt S P rho hn v i).fg.tree :=
-  carrierBlocks_forward_mem S P rho hn v i
-    ((stateAt_wrappersHeld S P rho hn v i).stored root o ho) hq hd
+      some (x, t, p, B)) : B ∈ (stateAt S epochOf rho hn v i).fg.tree :=
+  carrierBlocks_forward_mem S epochOf rho hn v i
+    ((stateAt_wrappersHeld S epochOf rho hn v i).stored root o ho) hq hd
 
 theorem pending_forward_mem (v : V) (i : Nat)
     {o q : Wire (Fintype.card V) S.vote} {x : Fin (Fintype.card V)}
     {t : Time} {p : Option (Wire (Fintype.card V) S.vote)}
     {B : Blk (S.params (pubOf E) hn)}
-    (ho : o ∈ pendingWrappers (stateAt S P rho hn v i).envelope)
+    (ho : o ∈ pendingWrappers (stateAt S epochOf rho hn v i).envelope)
     (hq : Model.Obj.Contains o q)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) q =
-      some (x, t, p, B)) : B ∈ (stateAt S P rho hn v i).fg.tree :=
-  carrierBlocks_forward_mem S P rho hn v i
-    ((stateAt_wrappersHeld S P rho hn v i).pending o ho) hq hd
+      some (x, t, p, B)) : B ∈ (stateAt S epochOf rho hn v i).fg.tree :=
+  carrierBlocks_forward_mem S epochOf rho hn v i
+    ((stateAt_wrappersHeld S epochOf rho hn v i).pending o ho) hq hd
 
 end Consensus.Goldilocks.Dynasty.Simulation

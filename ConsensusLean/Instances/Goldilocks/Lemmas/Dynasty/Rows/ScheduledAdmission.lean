@@ -11,8 +11,8 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- A successful scheduled proposal admits its observed canonical block in the
@@ -26,29 +26,29 @@ theorem scheduled_proposal_admitted (hv : rho.ExecutionValid) (hcol : ¬ rho.Has
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p))
     (hB : blockObj (S.params (pubOf E) hn) B ∈ rho.Observed)
     (hroot : B.root = taggedRoot S.genesisRoot
       (rho.hash (headerOf (S.params (pubOf E) hn) B)))
     (hslot : B.slot = s) (hparent : B.parent = some d.head.root)
     (hatts : B.fgPayload = Goldilocks.Store.proposalAttestations
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore
       d.head) :
-    ∃ next, ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.onBlock
+    ∃ next, ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.onBlock
       AsChainShape.encodeAC B = some next := by
-  let pre := ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn)
+  let pre := ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn)
   have reach : Store.Reachable AsChainShape.encodeAC
       (goldilocksNode (S.params (pubOf E) hn)).genesisPayload pre.fg := by
-    rw [proposalPrefix_fg S P rho hn hv]
-    exact engine_reachable S P rho hn v i
+    rw [proposalPrefix_fg S epochOf rho hn hv]
+    exact engine_reachable S epochOf rho hn v i
   have head : d.head ∈ pre.fg.toStore.toFrame.tree :=
     AC.acProposal_head_mem (Store.frame_ok reach) hp
   apply own_proposal_admitted reach head hparent
-    (proposalPrefix_fresh S P rho hn hv hcol hs he hsel hh hB hroot hslot)
-    (hslot ▸ proposalPrefix_held_slot_lt S P rho hn hv hs he head.1) hatts
-  exact proposalPrefix_pool_wellFormed S P rho hn v i _
+    (proposalPrefix_fresh S epochOf rho hn hv hcol hs he hsel hh hB hroot hslot)
+    (hslot ▸ proposalPrefix_held_slot_lt S epochOf rho hn hv hs he head.1) hatts
+  exact proposalPrefix_pool_wellFormed S epochOf rho hn v i _
 
 
 /-- The scheduled prefix's node proposal returns the canonical parent, info and
@@ -57,10 +57,10 @@ theorem proposalPrefix_propose_eq {v : V} {i s : Nat}
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
-    let pre := (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn
+    let pre := (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn
     (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote pre.envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) pre s).2 =
       some (parentRef (S.params (pubOf E) hn).genesisRoot (some d.head.root),
@@ -69,7 +69,7 @@ theorem proposalPrefix_propose_eq {v : V} {i s : Nat}
   dsimp only
   unfold NodeAsChainShape.propose
   dsimp only [AsChainShape.adapter]
-  rw [proposalPrefix_now S P rho hn]
+  rw [proposalPrefix_now S epochOf rho hn]
   rw (config := { transparency := .default }) [hp]
   rfl
 
@@ -82,25 +82,25 @@ theorem scheduled_proposal_observed (hv : rho.ExecutionValid)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
     (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
     ∃ B : Blk (S.params (pubOf E) hn),
       blockObj (S.params (pubOf E) hn) B ∈ rho.Observed ∧
       B.root = taggedRoot S.genesisRoot
         (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.slot = s ∧ B.proposer = rho.ownKey v ∧ B.parent = some d.head.root ∧
-      B.fgPayload = ((proposalPrefix S P rho v i
+      B.fgPayload = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
       B.acPayload = p := by
   let sp := S.params (pubOf E) hn
-  let pre := ((proposalPrefix S P rho v i (sp.ts s)).st.1 hn)
+  let pre := ((proposalPrefix S epochOf rho v i (sp.ts s)).st.1 hn)
   let atts := pre.fg.toStore.proposalAttestations d.head
   have hpnode : (NodeAsChainShape.propose (wireCodec sp S.vote pre.envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) pre s).2 =
       some (parentRef sp.genesisRoot (some d.head.root), encodeInfo atts p,
-        payloadObjs atts p) := proposalPrefix_propose_eq S P rho hn hp
-  obtain ⟨x, j, hj, hr⟩ := scheduled_proposal_released S P rho hn hv hs he hsel
+        payloadObjs atts p) := proposalPrefix_propose_eq S epochOf rho hn hp
+  obtain ⟨x, j, hj, hr⟩ := scheduled_proposal_released S epochOf rho hn hv hs he hsel
     _ _ _ hpnode
   let h : Blocks.Header Info :=
     ⟨parentRef sp.genesisRoot (some d.head.root), s, x, encodeInfo atts p⟩

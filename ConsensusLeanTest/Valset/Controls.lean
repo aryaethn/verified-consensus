@@ -1,133 +1,67 @@
 module
 public import ConsensusLean.Dynamic.Spec.Shape
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Tactic.FinCases
+public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Tactic.Positivity
+
+/-! # Rejection controls for the canonical-membership binding contract
+
+A finite two-slot system whose tables are canonical membership of applied sets. It satisfies
+`Bind`, `ReadBinding`, `PathBinding` and both fault budgets, while each control below is
+rejected by the exact clause that names it: a fork quorum that fails, a cosmetically stale
+table, tests that do not cover the read, an unpinned PKI, an applied set that is not downward
+closed per owner, and an engine that counts with a stale table of the parent chain. -/
 
 @[expose] public section
 namespace Consensus.Valset
 noncomputable section
-local instance controlsDecidable : DecidablePred (fun p : Prop => p) := Classical.propDecidable
 
 namespace Control
 
-def policy : Policy (Fin 2) where
-  State := Bool × Bool
-  init := (false, false)
-  request s _ _ := (true, s.2)
-  handoff s _ _ := (s.1, s.1)
-  captured s v := if v = 0 ∨ s.2 = true then 1 else 0
-  authorized x := x = 7
-  owner _ := some 1
-  nonce := id
-  debit _ := True
-  ownerConsent _ := True
-  inert _ := False
-  installedPair L := ⟨L, L⟩
+/-- An exit request by slot 1 with nonce 0, in the problem-fixed transaction format. -/
+def exitTx : Tx := Nat.pair 2 (Nat.pair 0 0)
 
-/-- The finite partial-read control can use the canonical role schedule too. -/
-def scheduledPolicy : Policy (Fin 2) := { policy with installedPair := markerPair }
-
-theorem scheduled_pair_exact (L : CommittedLog) :
-    scheduledPolicy.installedPair L = markerPair L := by rfl
-
-theorem fold_pending (L : CommittedLog) (s : policy.State × List (Option (Fin 2) × Nat))
-    (h : s.1.1 = true) :
-    (L.foldl policy.step s).1.1 = true ∧
-      (s.1.2 = true → (L.foldl policy.step s).1.2 = true) := by
-  induction L generalizing s with
-  | nil => exact ⟨h, id⟩
-  | cons e L ih =>
-    cases e with
-    | request x t =>
-      by_cases hx : policy.authorized x ∧ policy.replayKey x ∉ s.2
-      · simp only [List.foldl, Policy.step, ite_eq_left hx]
-        exact ih ((true, s.1.2), s.2 ++ [policy.replayKey x]) rfl
-      · simpa only [List.foldl, Policy.step, ite_eq_right hx] using ih s h
-    | handoff t f =>
-      simp only [List.foldl, Policy.step]
-      have hh := ih ((s.1.1, s.1.1), s.2) h
-      exact ⟨hh.1, fun _ => hh.2 h⟩
-
-theorem fold_invariant (L : CommittedLog) (s : policy.State × List (Option (Fin 2) × Nat))
-    (h : s.1.2 = true → s.1.1 = true) :
-    (L.foldl policy.step s).1.2 = true → (L.foldl policy.step s).1.1 = true := by
-  induction L generalizing s with
-  | nil => exact h
-  | cons e L ih =>
-    apply ih
-    cases e with
-    | request x t =>
-      by_cases hx : policy.authorized x ∧ policy.replayKey x ∉ s.2
-      · simp only [Policy.step, ite_eq_left hx]
-        simp [policy]
-      · simpa only [Policy.step, ite_eq_right hx] using h
-    | handoff t f => simp [Policy.step, policy]
-
-def serves : policy.Serves where
-  due _ _ t := t
-  baseDelay := 0
-  reflects _ w := w 1 = 1
-  conflicts _ _ := False
-  conflictsFixed := rfl
-  finalizedGate _ _ := 0
-  assigned _ _ _ _ := True
-  superseded _ _ _ := False
-  superseded_sound := by simp
-  fair := by intros; omega
-  gate_le_due := by intros; exact Nat.zero_le _
-  entrantEffect := by intros; contradiction
-  effect := by
-    intro pre x t mid h f _ fresh _ _ _ _ _
-    have hp := fold_pending mid ((true, (policy.replay pre).1.2),
-      (policy.replay pre).2 ++ [policy.replayKey x]) rfl
-    change (policy.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2 1 = 1
-    have hf : policy.authorized x ∧
-        policy.replayKey x ∉ (policy.replay pre).2 := fresh
-    simp only [Policy.snapshot, Policy.replay, List.foldl_append, List.foldl_cons,
-      List.foldl_nil]
-    change policy.captured
-      (policy.step (mid.foldl policy.step (policy.step (policy.replay pre) (.request x t)))
-        (.handoff h f)).1 1 = 1
-    rw [Policy.step, ite_eq_left hf]
-    change (if (1 : Fin 2) = 0 ∨
-      (mid.foldl policy.step ((true, (policy.replay pre).1.2),
-        (policy.replay pre).2 ++ [policy.replayKey x])).1.1 = true then 1 else 0) = 1
-    simp [hp.1]
-  persists := by
-    intro L x suffix hx _
-    have ha : (policy.replay L).1.2 = true := by
-      simpa [Policy.snapshot, policy] using hx
-    have hp : (policy.replay L).1.1 = true :=
-      fold_invariant L (policy.init, []) (by simp [policy]) ha
-    have hb := (fold_pending suffix (policy.replay L) hp).2 ha
-    simpa [Policy.snapshot, Policy.replay, List.foldl_append, policy] using hb
-  nonconstant := by
-    refine ⟨[], 7, 0, [], 1, 0, ?_, by decide, ?_⟩
-    · simp [Fresh, Policy.replay, policy]
-    · intro he
-      have he' := congrFun he 1
-      simp [Policy.snapshot, Policy.replay, Policy.step, policy] at he'
-
-theorem admissible : policy.Admissible := by
-  refine ⟨?_, ?_⟩
-  · intro L _
-    have h0 : (policy.snapshot L).2 0 = 1 := by simp [Policy.snapshot, policy]
-    have hle := Finset.single_le_sum (s := (Finset.univ : Finset (Fin 2)))
-      (f := (policy.snapshot L).2) (fun v _ => Nat.zero_le _) (Finset.mem_univ 0)
-    change 0 < ∑ v ∈ (Finset.univ : Finset (Fin 2)), (policy.snapshot L).2 v
-    omega
-  · intros; rfl
+/-- Each root of a toy ledger is a request transaction followed by a handoff marker. -/
+theorem exitTx_ne : exitTx ≠ 8 := by decide
 
 def logOf (L : Ledger) : CommittedLog :=
   L.flatMap fun x => [.request x 0, .handoff 1 0]
 
+/-- A table that applies its whole log, captured at the end of `L`. -/
 def source (L : Ledger) : Source (Fin 2) :=
-  ⟨⟨(policy.snapshot (logOf L)).1, L.getLastD 0, (policy.snapshot (logOf L)).2⟩,
-    L, L, logOf L⟩
+  ⟨⟨L.length, L.getLastD 0, membersOn (logOf L) (Finset.range (logOf L).length)⟩,
+    L, L, logOf L, Finset.range (logOf L).length⟩
 
+/-- The genesis table authenticated on the incompatible fork `[8]`. -/
 def forkSource : Source (Fin 2) := { source [] with chain := [8] }
 
-def ledger (i : Nat) : Ledger := if i = 0 then [] else [7]
+def ledger (i : Nat) : Ledger := if i = 0 then [] else [exitTx]
+
+theorem members_nil :
+    (membersOn (logOf []) (Finset.range (logOf []).length) : Weight (Fin 2)) = fun _ => 1 := by
+  funext i
+  fin_cases i <;> simp [logOf, membersOn, genesis]
+
+theorem members_exit :
+    (membersOn (logOf [exitTx]) (Finset.range (logOf [exitTx]).length) : Weight (Fin 2)) =
+      ![1, 0] := by
+  funext i
+  fin_cases i <;>
+    simp [logOf, membersOn, List.zipIdx, memberStep, exitTx, Request.decode, applyRequest,
+      genesis, Function.update]
+
+theorem total_source (L : Ledger) (h : L = [] ∨ L = [exitTx]) :
+    0 < total (source L).snapshot.weights := by
+  rcases h with rfl | rfl
+  · change 0 < total
+      (membersOn (logOf []) (Finset.range (logOf []).length) : Weight (Fin 2))
+    rw [members_nil]
+    decide
+  · change 0 < total
+      (membersOn (logOf [exitTx]) (Finset.range (logOf [exitTx]).length) : Weight (Fin 2))
+    rw [members_exit]
+    decide
 
 def system : WSystem (Fin 2) where
   schema := ⟨Unit, fun _ => some ()⟩
@@ -138,7 +72,7 @@ def system : WSystem (Fin 2) where
           faultyAt := fun _ => ∅
           faultyAt_mono := monotone_const
           horizon := 4
-          submit := fun v t => if v = 0 ∧ t = 0 then [7] else [] }
+          submit := fun v t => if v = 0 ∧ t = 0 then [exitTx] else [] }
       cuts := 4
       cutTime i := i
       read _ _ i := ledger i }
@@ -154,10 +88,11 @@ def system : WSystem (Fin 2) where
 
 def interface : Interface system where
   governing _ _ i := {source (ledger i)}
+  governingOf _ L := {source L}
   tests _ _ _ := {(forkSource, forkSource)}
   events _ _ _ := ∅
   adoptedChain _ _ i := ledger i
-  authentic _ s := s = source [] ∨ s = source [7] ∨ s = source [8] ∨ s = forkSource
+  authentic _ s := s = source [] ∨ s = source [exitTx] ∨ s = forkSource
   genesisRoot := 0
   commitLog _ := logOf
   finalLog _ _ _ i := logOf (ledger i)
@@ -169,36 +104,161 @@ def interface : Interface system where
   onReadPath _ _ _ i s := s = source (ledger i)
   runKey _ := Equiv.refl (Fin 2)
 
-/-- A nonidentity PKI moves asymmetric slot weights; leaving the observed
+theorem appliedSet_range (L : CommittedLog) :
+    AppliedSet (Fintype.card (Fin 2)) L (Finset.range L.length) :=
+  ⟨fun _ hi => Finset.mem_range.mp hi,
+    fun _ hi _ hj _ _ => Finset.mem_range.mpr (hj.trans (Finset.mem_range.mp hi))⟩
+
+theorem source_bound (L : Ledger) (h : L = [] ∨ L = [exitTx]) :
+    Bound interface () (source L) := by
+  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, appliedSet_range _, rfl⟩
+  rcases h with rfl | rfl <;> simp [interface]
+
+theorem fork_bound : Bound interface () forkSource :=
+  ⟨⟨Or.inr (Or.inr rfl), rfl, rfl⟩, List.nil_prefix, appliedSet_range _, rfl⟩
+
+theorem ledger_cases (i : Nat) : ledger i = [] ∨ ledger i = [exitTx] := by
+  by_cases h : i = 0 <;> simp [ledger, h]
+
+theorem bind : Bind system interface () := by
+  intro v i _ _
+  refine ⟨⟨source (ledger i), rfl⟩, ?_, ?_, ?_⟩
+  · intro s hs
+    have hs' : s = source (ledger i) := hs
+    subst s
+    exact ⟨source_bound _ (ledger_cases i), List.prefix_refl _, rfl⟩
+  · intro a b hab
+    have hab' : (a, b) = (forkSource, forkSource) := hab
+    cases hab'
+    exact ⟨fork_bound, fork_bound, rfl, List.prefix_refl _, List.nil_prefix,
+      subset_refl _, ⟨source [], rfl, rfl, rfl, rfl, rfl⟩,
+      ⟨source [], rfl, rfl, rfl, rfl, rfl⟩⟩
+  · ext p
+    simp [system, interface]
+
+theorem below_empty (s : Source (Fin 2)) (h : 0 < total s.snapshot.weights) (f : ℚ)
+    (hf : 0 < f) : Below s.snapshot.weights ∅ f := by
+  refine ⟨h, ?_⟩
+  simp only [mass, Finset.sum_empty, Nat.cast_zero]
+  exact mul_pos hf (by exact_mod_cast h)
+
+theorem fork_total : 0 < total forkSource.snapshot.weights := total_source [] (Or.inl rfl)
+
+theorem horizon_budget : HorizonBudget system interface () := by
+  intro v i _ _ a b hab
+  have hab' : (a, b) = (forkSource, forkSource) := hab
+  cases hab'
+  exact ⟨below_empty _ fork_total _ (by positivity), below_empty _ fork_total _ (by positivity)⟩
+
+theorem pair_budget (ahead : Time) : PairBudget system interface ahead () := by
+  intro v i _ _ a b hab
+  have hab' : (a, b) = (forkSource, forkSource) := hab
+  cases hab'
+  exact Or.inl (below_empty _ fork_total _ (by positivity))
+
+/-- The node really checks an incompatible fork, whose empty signer set fails the two-thirds
+quorum. That test is included in Bind and both fault budgets. -/
+theorem rejected_fork :
+    (forkSource, forkSource) ∈ interface.tests () 0 1 ∧
+    ¬ Compatible forkSource.chain ((system.trace ()).read () 0 1) ∧
+    ¬ (0 < total forkSource.snapshot.weights ∧
+       2 * total forkSource.snapshot.weights ≤ 3 * mass forkSource.snapshot.weights ∅) ∧
+    Bind system interface () ∧ HorizonBudget system interface () ∧
+    PairBudget system interface 0 () := by
+  refine ⟨rfl, ?_, ?_, bind, horizon_budget, pair_budget 0⟩
+  · simp [forkSource, source, system, ledger, Compatible, exitTx_ne, exitTx_ne.symm]
+  · have := fork_total
+    simp only [mass, Finset.sum_empty]
+    omega
+
+/-- A genesis table attached cosmetically to the changed chain `[exitTx]` is not the table
+that chain installs, so governing exactness (`governing = governingOf adopted`) and the
+`SameTable` test clauses reject it. An old table on an actually old chain remains permitted. -/
+theorem stale_not_installed :
+    (¬ ∃ p ∈ interface.governingOf () [exitTx],
+      p.SameTable { source [] with chain := [exitTx] }) ∧
+    ∃ p ∈ interface.governingOf () [], p.SameTable (source []) := by
+  refine ⟨?_, source [], rfl, rfl, rfl, rfl, rfl⟩
+  rintro ⟨p, hp, _, _, hlog, _⟩
+  have hp' : p = source [exitTx] := hp
+  subst p
+  simp [source, logOf] at hlog
+
+/-- Cosmetic tests of an incompatible fork cannot justify the nonempty read. Bind by itself
+remains fork-permissive, but full extraction rejects this control. -/
+theorem irrelevant_tests_not_execution : ¬ Nonempty (ExecutionBinding system interface) := by
+  rintro ⟨B⟩
+  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
+    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
+  rcases hc with empty | ⟨j, e, _, he, _⟩
+  · simp [interface, ledger] at empty
+  · simp [interface] at he
+
+def failedSameChain : Interface system :=
+  { interface with events := fun _ _ i => {e | e.candidate = ledger i ∧ e.passed = false} }
+
+/-- Failed checks on the exact returned chain still cannot justify a read. -/
+theorem failed_same_chain_not_execution :
+    ¬ Nonempty (ExecutionBinding system failedSameChain) := by
+  rintro ⟨B⟩
+  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
+    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
+  rcases hc with empty | ⟨j, e, _, he, passed, _⟩
+  · simp [failedSameChain, interface, ledger] at empty
+  · have failed : e.passed = false := he.2
+    rw [failed] at passed
+    contradiction
+
+theorem reads : ReadBinding system interface () := by
+  intro g v i _
+  refine ⟨rfl, ?_⟩
+  rcases ledger_cases i with h | h <;>
+    simp [system, interface, h, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+
+theorem paths : PathBinding system interface () := by
+  intro g v i _
+  constructor
+  · ext p
+    simp [system, interface]
+  · intro s hs
+    have he : s = source (ledger i) := hs
+    subst s
+    rfl
+
+/-- The asymmetric weights of `[exitTx]`: slot 1 exited. -/
+def exitWeights : Weight (Fin 2) :=
+  membersOn (logOf [exitTx]) (Finset.range (logOf [exitTx]).length)
+
+theorem exitWeights_eq : exitWeights = ![1, 0] := members_exit
+
+/-- The nonidentity run key exchanging the two slots. -/
+def swapKey : Slot (Fin 2) ≃ Fin 2 := Equiv.swap 0 1
+
+/-- A nonidentity PKI moves the asymmetric slot weights of `[exitTx]`; leaving the observed
 vector in slot order is rejected by source binding. -/
 def swappedSource : Source (Fin 2) :=
-  { source [] with snapshot.weights := pull (Equiv.swap 0 1) (policy.snapshot []).2 }
+  { source [exitTx] with snapshot.weights := pull swapKey exitWeights }
 
 def swappedInterface : Interface system :=
   { interface with
     authentic := fun r s => interface.authentic r s ∨ s = swappedSource
-    runKey := fun _ => Equiv.swap 0 1 }
+    runKey := fun _ => swapKey }
 
-theorem mapped_source_bound :
-    Bound (V := Fin 2) policy swappedInterface () swappedSource := by
-  refine ⟨⟨Or.inr rfl, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
-  decide
+theorem mapped_source_bound : Bound swappedInterface () swappedSource :=
+  ⟨⟨Or.inr rfl, rfl, rfl⟩, List.prefix_refl _, appliedSet_range _, rfl⟩
 
 theorem mapped_source_not_cosmetic :
-    pull (swappedInterface.runKey ()) (policy.snapshot []).2 0 = 0 ∧
-    pull (swappedInterface.runKey ()) (policy.snapshot []).2 1 = 1 ∧
-    ¬ Bound (V := Fin 2) policy swappedInterface () (source []) := by
-  refine ⟨by decide, by decide, ?_⟩
+    swappedSource.snapshot.weights 0 = 0 ∧ swappedSource.snapshot.weights 1 = 1 ∧
+    ¬ Bound swappedInterface () (source [exitTx]) := by
+  have hw : swappedSource.snapshot.weights = pull swapKey ![1, 0] := by
+    change pull swapKey exitWeights = _
+    rw [exitWeights_eq]
+  refine ⟨by rw [hw]; rfl, by rw [hw]; rfl, ?_⟩
   intro h
-  rcases h.2.2.1 with h | h
-  · have hw := congrFun h.2.2.2 0
-    have hn : (source []).snapshot.weights 0 ≠
-        pull (swappedInterface.runKey ()) (policy.captured policy.init) 0 := by decide
-    exact hn hw
-  · have hw := congrFun h.2 0
-    have hn : (source []).snapshot.weights 0 ≠
-        pull (swappedInterface.runKey ()) (policy.snapshot (source []).log).2 0 := by decide
-    exact hn hw
+  have h0 := congrFun h.2.2.2 0
+  change exitWeights 0 = pull swapKey exitWeights 0 at h0
+  rw [exitWeights_eq] at h0
+  exact absurd h0 (by decide)
 
 /-- Persons are Bool, not protocol slots; slot zero belongs to true. -/
 def boolKey : Slot Bool ≃ Bool where
@@ -234,13 +294,15 @@ def boolSystem : WSystem Bool where
   Excuse _ := False
 
 def boolSource : Source Bool :=
-  ⟨⟨1, 0, pull boolKey (policy.snapshot []).2⟩, [], [], []⟩
+  ⟨⟨1, exitTx, pull boolKey exitWeights⟩, [exitTx], [exitTx], logOf [exitTx],
+    Finset.range (logOf [exitTx]).length⟩
 
 def boolInterface : Interface boolSystem where
   governing _ _ _ := {boolSource}
+  governingOf _ _ := {boolSource}
   tests _ _ _ := ∅
   events _ _ _ := ∅
-  adoptedChain _ _ _ := []
+  adoptedChain _ _ _ := [exitTx]
   authentic _ s := s = boolSource
   genesisRoot := 0
   commitLog _ := logOf
@@ -253,189 +315,93 @@ def boolInterface : Interface boolSystem where
   onReadPath _ _ _ _ s := s = boolSource
   runKey _ := boolKey
 
-/-- A non-Fin person type has separately typed slot and person vectors, and
-the observed source binds only after resolving the nontrivial run key. -/
+/-- A non-Fin person type has separately typed slot and person vectors, and the observed
+source binds only after resolving the nontrivial run key. -/
 theorem bool_source_bound :
     boolInterface.runKey () 0 = true ∧ boolInterface.runKey () 1 = false ∧
     boolSource.snapshot.weights true = 1 ∧ boolSource.snapshot.weights false = 0 ∧
-    Bound (V := Bool) policy boolInterface () boolSource := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  refine ⟨⟨rfl, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
-  decide
+    Bound boolInterface () boolSource := by
+  have hw : boolSource.snapshot.weights = pull boolKey ![1, 0] := by
+    change pull boolKey exitWeights = _
+    rw [exitWeights_eq]
+  refine ⟨rfl, rfl, by rw [hw]; rfl, by rw [hw]; rfl, ?_⟩
+  exact ⟨⟨rfl, rfl, rfl⟩, List.prefix_refl _, appliedSet_range _, rfl⟩
 
-theorem source_bound (L : Ledger)
-    (h : L = [] ∨ L = [7] ∨ L = [8]) :
-    Bound (V := Fin 2) policy interface () (source L) := by
-  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
-  · rcases h with rfl | rfl | rfl <;> simp [interface]
-  · have h0 : (source L).snapshot.weights 0 = 1 := by
-      simp [source, Policy.snapshot, policy]
-    have hle := Finset.single_le_sum (s := (Finset.univ : Finset (Fin 2)))
-      (f := (source L).snapshot.weights) (fun v _ => Nat.zero_le _) (Finset.mem_univ 0)
-    change 0 < ∑ v ∈ (Finset.univ : Finset (Fin 2)), (source L).snapshot.weights v
-    omega
+/-- Two requests by the same owner (slot 1): an exit at index 0 and another exit at index 1. -/
+def twoExits : CommittedLog :=
+  [.request exitTx 0, .request (Nat.pair 2 (Nat.pair 0 1)) 0]
 
-theorem bind : Bind system policy interface () := by
-  intro v i _ _
-  refine ⟨⟨source (ledger i), rfl⟩, ?_, ?_, ?_⟩
-  · intro s hs
-    have hs' : s = source (ledger i) := hs
-    subst s
-    refine ⟨source_bound _ ?_, ?_, rfl⟩
-    · by_cases h : i = 0 <;> simp [ledger, h]
-    · simp [Installed, Policy.installed, InstalledPair.logs, policy, source, interface]
-  · intro a b hab
-    have hab' : (a, b) = (forkSource, forkSource) := hab
-    cases hab'
-    have hb : Bound (V := Fin 2) policy interface () forkSource := by
-      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr ⟨rfl, rfl⟩, ?_⟩
-      · simp [forkSource, source]
-      · exact (source_bound [] (by simp)).2.2.2
-    exact ⟨hb, hb, rfl, rfl, rfl⟩
-  · ext p
-    simp [system, interface]
+theorem twoExits_owner (j : Nat) (hj : j < 2) : ownerAt 2 twoExits j = some 1 := by
+  obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
+  · simp [ownerAt, twoExits, exitTx, Request.decode]
+  · simp [ownerAt, twoExits, Request.decode]
 
-theorem below_empty (s : Source (Fin 2)) (h : 0 < total s.snapshot.weights) (f : ℚ)
-    (hf : 0 < f) : Below s.snapshot.weights ∅ f := by
-  refine ⟨h, ?_⟩
-  simp only [mass, Finset.sum_empty, Nat.cast_zero]
-  exact mul_pos hf (by exact_mod_cast h)
-
-theorem horizon_budget : HorizonBudget system interface () := by
-  intro v i _ _ a b hab
-  have hab' : (a, b) = (forkSource, forkSource) := hab
-  cases hab'
-  exact ⟨below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity),
-    below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity)⟩
-
-theorem pair_budget (ahead : Time) : PairBudget system interface ahead () := by
-  intro v i _ _ a b hab
-  have hab' : (a, b) = (forkSource, forkSource) := hab
-  cases hab'
-  exact Or.inl (below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity))
-
-/-- The node really checks an incompatible fork, whose empty signer set fails
-the two-thirds quorum. That test is included in Bind and both fault budgets. -/
-theorem rejected_fork :
-    (forkSource, forkSource) ∈ interface.tests () 0 1 ∧
-    ¬ Compatible forkSource.chain ((system.trace ()).read () 0 1) ∧
-    ¬ (0 < total forkSource.snapshot.weights ∧
-       2 * total forkSource.snapshot.weights ≤
-         3 * mass forkSource.snapshot.weights ∅) ∧
-    Bind system policy interface () ∧ HorizonBudget system interface () ∧
-    PairBudget system interface 0 () := by
-  refine ⟨rfl, ?_, ?_, bind, horizon_budget, pair_budget 0⟩
-  · simp [forkSource, system, ledger, Compatible]
-  · simp [mass]
-    have := (source_bound [] (by simp)).2.2.2
-    omega
-
-theorem changing_adoption :
-    (source []).snapshot.weights ≠ (source [7]).snapshot.weights ∧
-    (policy.snapshot (logOf [8, 7, 7])).2 = (policy.snapshot (logOf [7])).2 := by
-  have h : (source []).snapshot.weights ≠ (source [7]).snapshot.weights := by
-    intro e
-    have := congrFun e 1
-    simp [source, Policy.snapshot, Policy.replay, Policy.step, logOf, policy] at this
-  exact ⟨h, by simp [Policy.snapshot, Policy.replay, Policy.step, logOf, policy]⟩
-
-/-- A genesis source attached cosmetically to a changed candidate is rejected.
-An old source on an actually old candidate remains permitted. -/
-theorem stale_not_installed :
-    ¬ Installed (V := Fin 2) policy interface () { source [] with chain := [7] } := by
-  simp [Installed, Policy.installed, InstalledPair.logs, policy, interface, source, logOf]
-
-/-- Distinct owners may safely use the same local nonce. -/
-def twoOwners : Policy (Fin 2) :=
-  { policy with
-    authorized := fun x => x = 7 ∨ x = 9
-    owner := fun x => if x = 7 then some 0 else some 1
-    nonce := fun _ => 0 }
-
-theorem cross_owner_fresh : Fresh twoOwners [.request 9 0] 7 := by
-  simp [Fresh, twoOwners, Policy.replay, Policy.step, Policy.replayKey, policy]
-
-def ownerless : Policy (Fin 2) :=
-  { twoOwners with owner := fun _ => none }
-
-theorem ownerless_fresh : Fresh ownerless [.request 9 0] 7 := by
-  simp [Fresh, ownerless, twoOwners, Policy.replay, Policy.step, Policy.replayKey, policy]
-
-/-- Cosmetic tests of an incompatible fork cannot justify the nonempty read.
-Bind by itself remains fork-permissive, but full extraction rejects this control. -/
-theorem irrelevant_tests_not_execution : ¬ Nonempty (ExecutionBinding system policy interface) := by
-  rintro ⟨B⟩
-  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
-    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
-  rcases hc with empty | ⟨j, e, _, he, _⟩
-  · simp [interface, ledger] at empty
-  · simp [interface] at he
-
-def failedSameChain : Interface system :=
-  { interface with events := fun _ _ i =>
-      {e | e.candidate = ledger i ∧ e.passed = false} }
-
-/-- Failed checks on the exact returned chain still cannot justify a read. -/
-theorem failed_same_chain_not_execution :
-    ¬ Nonempty (ExecutionBinding system policy failedSameChain) := by
-  rintro ⟨B⟩
-  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
-    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
-  rcases hc with empty | ⟨j, e, _, he, passed, _⟩
-  · simp [failedSameChain, interface, ledger] at empty
-  · have failed : e.passed = false := he.2
-    rw [failed] at passed
-    contradiction
-
-theorem structurally_processed : Processed policy serves [] 7 0 (logOf [7]) := by
-  rw [Processed, ite_eq_left (show policy.departure 7 from trivial)]
-  refine ⟨[], 1, 0, [], ?_, by decide, by decide, trivial, ?_⟩
-  · rfl
-  · intro before h f after he
-    have := congrArg List.length he
+/-- **Applied sets are downward closed per owner.** Applying an owner's second request without
+its first is rejected, and a table claiming that applied set is not bound. -/
+theorem applied_skip_rejected :
+    ¬ AppliedSet 2 twoExits {1} ∧
+    ¬ Bound interface () { source [] with log := twoExits, applied := {1} } := by
+  have hn : ¬ AppliedSet 2 twoExits {1} := by
+    intro h
+    have := h.perOwner 1 (Finset.mem_singleton_self 1) 0 (by decide)
+      (by rw [twoExits_owner 0 (by decide)]; simp)
+      (by rw [twoExits_owner 0 (by decide), twoExits_owner 1 (by decide)])
     simp at this
+  exact ⟨hn, fun h => hn h.2.2.1⟩
 
-/-- Unlike a single changed-vector example, every later governing observation
-reflects the deposit, independently of whether further tests are performed. -/
-theorem governing_adoption (v : Fin 2) (i : Nat) (hi : 1 ≤ i) :
-    ∀ s ∈ interface.governing () v i,
-      [.request 7 0] <+: s.log ∧ serves.reflects 7 s.snapshot.weights := by
-  intro s hs
-  have hs' : s = source (ledger i) := hs
-  subst s
-  have hn : i ≠ 0 := by omega
-  simp [ledger, hn, source, logOf, serves, Policy.snapshot, Policy.replay,
-    Policy.step, policy]
+/-- A deposit by slot 0 followed by an exit by slot 1. -/
+def crossOwners : CommittedLog :=
+  [.request (Nat.pair 1 (Nat.pair 2 0)) 0, .request exitTx 0]
 
-theorem reads : ReadBinding system interface () := by
-  intro g v i _
-  constructor
-  · rfl
-  · by_cases hi : i = 0 <;>
-      simp [system, interface, ledger, hi, List.eraseDups, List.eraseDupsBy,
-        List.eraseDupsBy.loop]
+/-- Per-owner closure is not a global prefix: the second owner's request may apply before
+the first owner's. -/
+theorem applied_cross_owner_ok : AppliedSet 2 crossOwners {1} := by
+  refine ⟨?_, ?_⟩
+  · intro i hi
+    simp only [Finset.mem_singleton] at hi
+    subst i
+    decide
+  · intro i hi j hj _ heq
+    simp only [Finset.mem_singleton] at hi
+    subst i
+    have hj0 : j = 0 := by omega
+    subst j
+    simp [ownerAt, crossOwners, exitTx, Request.decode] at heq
 
-theorem paths : PathBinding system interface () := by
-  intro g v i _
-  constructor
-  · ext p
-    simp [system, interface]
-  · intro s hs
-    have he : s = source (ledger i) := hs
-    subst s
-    rfl
+/-- An engine that counts the parent chain `[exitTx]` with its stale genesis table. The pair
+passes every other test clause of `Bind`: both roles are bound, on one chain, with nested
+logs and applied sets inside the parent's committed log. -/
+def staleTable : Source (Fin 2) := { source [] with chain := [exitTx, 8] }
 
-theorem advertised : ∃ A : Advertisement (Fin 2), policy ∈ A.supports := by
-  exact ⟨⟨{policy}, ⟨policy, rfl⟩,
-    fun P h => by have : P = policy := h; subst P; exact admissible,
-    fun P h => by
-      have : P = policy := h
-      subst P
-      refine ⟨by simp [policy], by simp [policy], by simp [policy],
-        by simp [policy], by simp [policy], ?_⟩
-      intro s x t hx
-      simp [Policy.step, hx],
-    fun P h => by have : P = policy := h; subst P; exact serves⟩, rfl⟩
+def staleSystem : WSystem (Fin 2) :=
+  { system with
+    weights := fun _ _ i =>
+      { readSnapshots := fun _ => {(source (ledger i)).snapshot}
+        uses := {(staleTable.snapshot, staleTable.snapshot)} } }
+
+def staleInterface : Interface staleSystem :=
+  { interface with
+    tests := fun _ _ _ => {(staleTable, staleTable)}
+    authentic := fun r s => interface.authentic r s ∨ s = staleTable }
+
+theorem stale_pair_clauses :
+    Bound staleInterface () staleTable ∧
+      staleTable.log <+: staleInterface.commitLog () staleTable.chain.dropLast ∧
+      staleTable.applied ⊆ staleTable.applied :=
+  ⟨⟨⟨Or.inr rfl, rfl, rfl⟩, List.nil_prefix, appliedSet_range _, rfl⟩, List.nil_prefix,
+    subset_refl _⟩
+
+/-- **A stale counting table fails Bind's `SameTable` clause.** The parent chain `[exitTx]`
+installs only its own table, which applies the exit; the genesis table is not it. -/
+theorem stale_table_not_bind : ¬ Bind staleSystem staleInterface () := by
+  intro h
+  obtain ⟨-, -, htests, -⟩ := h 0 0 (by decide)
+    (by simp [System.pt, staleSystem, system, EnvPoint.HonestAt])
+  obtain ⟨-, -, -, -, -, -, ⟨p, hp, _, _, hlog, _⟩, -⟩ :=
+    htests staleTable staleTable rfl
+  have hp' : p = source [exitTx] := hp
+  subst p
+  simp [staleTable, source, logOf] at hlog
 
 end Control
 

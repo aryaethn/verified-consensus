@@ -13,11 +13,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Prefix honesty suffices to compare a held source entry with a native report. -/
-theorem final_prefix_candidate_report_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_prefix_candidate_report_height (Q : HealthyQueryAt S A V cfg cap)
     {z y : Fin (Fintype.card V)} {k j : Nat} {B P : Blk Q.params}
     {t : Time} (ht : 0 ≤ t)
     (hprefix : ∀ q < k, Q.trace.time q ≤ t)
@@ -33,7 +33,7 @@ theorem final_prefix_candidate_report_height (Q : HealthyQueryAt S A V cfg M cap
       ell.frame (Q.trace.time j)) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧
       ((Q.trace.state z k).fg.σ B.root).h ≤ ((Q.trace.state y j).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨R, hR, hPR⟩ := Healing.Growing.native_candidate_report hac hy hc hcall hjoin hPc
@@ -79,7 +79,7 @@ theorem final_prefix_candidate_report_height (Q : HealthyQueryAt S A V cfg M cap
       (Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y j) anc
 
 /-- A native live candidate yields a report no lower than its held source entry. -/
-theorem final_candidate_report_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_candidate_report_height (Q : HealthyQueryAt S A V cfg cap)
     {z y : Fin (Fintype.card V)} {k j : Nat} {B P : Blk Q.params}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time k))
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))

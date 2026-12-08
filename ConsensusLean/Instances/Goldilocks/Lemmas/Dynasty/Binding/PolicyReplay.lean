@@ -2,176 +2,117 @@ module
 public import ConsensusLean.Instances.Goldilocks.Dynasty.AsChainShape
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 
+/-! # Canonical-registry replay
+
+The dynasty registry appends every decoded request to its committed log and, at a handoff,
+captures canonical membership of the whole log so far. These lemmas read the replayed
+application state back as committed logs, applied sets and captured weights. -/
+
 public section
 namespace Consensus.Goldilocks.Dynasty.Binding
 open Consensus
 
-/-- Capture before rotate/activate agrees with the policy's committed endpoint.
-The service binding, not admissibility alone, supplies the two capture laws. -/
-theorem capture_marker {V : Type} [DecidableEq V]
-    (M : Valset.Policy V) (Q : M.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (B : Valset.ServiceBinding M Q D) (L : Valset.CommittedLog) (h f : Nat) :
-    M.captured (M.handoff (M.replay L).1 h f) =
-      (M.snapshot (L ++ [.handoff h f])).2 := by
-  simp only [Valset.Policy.snapshot, Valset.Policy.replay, List.foldl_append,
-    List.foldl_cons, List.foldl_nil, Valset.Policy.step]
-  rw [B.activationCaptured, B.rotationCaptured]
-
-variable {n : Nat} (P : Valset.FGPolicy n)
-
-private theorem update_consistent (a : PolicyApp P) (ha : a.Consistent)
-    (B : FGBlock n) (s : FG.ChainState n) :
-    ((policyRegistry P).update a B s).Consistent := by
-  change _ = P.policy.replay (a.log ++ _)
-  change a.state = P.policy.replay a.log at ha
-  simp only [Valset.Policy.replay] at ha
-  rw [Valset.Policy.replay, List.foldl_append, ← ha]
-  rfl
-
-private theorem cycle_consistent (a : PolicyApp P) (ha : a.Consistent)
-    (w : Weight (Fin n)) :
-    ((policyRegistry P).activate ((policyRegistry P).pop a) w).Consistent := by
-  change _ = P.policy.replay (a.log ++ [.handoff a.epoch a.finalizedEpoch])
-  change a.state = P.policy.replay a.log at ha
-  simp only [Valset.Policy.replay] at ha
-  rw [Valset.Policy.replay, List.foldl_append, List.foldl_cons, List.foldl_nil, ← ha]
-  rfl
-
-/-- Every accepted outer history maintains exactly the policy replay of its
-committed log, including blocks with requests and handoffs in the same step. -/
-theorem replay_consistent (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s) :
-    s.cfg.app.Consistent := by
-  apply replay_induction ⟨gp, policyRegistry P⟩
-    (P := fun _ s => s.cfg.app.Consistent) rfl ?_ hr
-  intro c s B t hc ih ht
-  obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
-  dsimp only
-  unfold rotate
-  split
-  · exact cycle_consistent P _ (update_consistent P _ ih _ _) s.cfg.next.weights
-  · exact update_consistent P _ ih _ _
+/-- A whole-log index range is an applied set: it lies in the log and is downward closed. -/
+theorem appliedSet_range (n : Nat) (L : Valset.CommittedLog) :
+    Valset.AppliedSet n L (Finset.range L.length) :=
+  ⟨fun _ hi => Finset.mem_range.mp hi,
+    fun _ hi _ hj _ _ => Finset.mem_range.mpr (hj.trans (Finset.mem_range.mp hi))⟩
 
 /-- Every committed request entry is a decoded input of a block of the replayed history. -/
-theorem replay_requests (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s) :
-    ∀ x t, Valset.Entry.request x t ∈ s.cfg.app.log → ∃ b ∈ chain, x ∈ P.decode b.input := by
-  apply replay_induction ⟨gp, policyRegistry P⟩
+theorem replay_requests (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {chain : List (FGBlock gp.n)} {s : ChainState gp.n CanonApp}
+    (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s) :
+    ∀ x t, Valset.Entry.request x t ∈ s.cfg.app.log →
+      ∃ b ∈ chain, x ∈ Blocks.decodeTxs b.input := by
+  apply replay_induction ⟨gp, canonicalRegistry _ epochOf⟩
     (P := fun c s => ∀ x t, Valset.Entry.request x t ∈ s.cfg.app.log →
-      ∃ b ∈ c, x ∈ P.decode b.input) (fun _ _ h => by simp [initial, policyRegistry] at h) ?_ hr
+      ∃ b ∈ c, x ∈ Blocks.decodeTxs b.input)
+    (fun _ _ h => by simp [initial, canonicalRegistry] at h) ?_ hr
   intro c s B t hc ih ht
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   have hnew : ∀ x t', Valset.Entry.request x t' ∈
-      (P.decode B.input).map (fun y => Valset.Entry.request y (P.epochOf B.slot)) →
-      ∃ b ∈ c ++ [B], x ∈ P.decode b.input := by
+      (Blocks.decodeTxs B.input).map (fun y => Valset.Entry.request y (epochOf B.slot)) →
+      ∃ b ∈ c ++ [B], x ∈ Blocks.decodeTxs b.input := by
     intro x t' hm
     obtain ⟨y, hy, he⟩ := List.mem_map.mp hm
     cases he
     exact ⟨B, List.mem_append_right _ (List.mem_singleton_self _), hy⟩
   have hold : ∀ x t', Valset.Entry.request x t' ∈ s.cfg.app.log →
-      ∃ b ∈ c ++ [B], x ∈ P.decode b.input := fun x t' hm => by
+      ∃ b ∈ c ++ [B], x ∈ Blocks.decodeTxs b.input := fun x t' hm => by
     obtain ⟨b, hb, hx⟩ := ih x t' hm
     exact ⟨b, List.mem_append_left _ hb, hx⟩
   intro x t' hm
   dsimp only at hm
   unfold rotate at hm
   split at hm
-  · simp only [policyRegistry, List.mem_append, List.mem_singleton] at hm
+  · simp only [canonicalRegistry, List.mem_append, List.mem_singleton] at hm
     rcases hm with (hm | hm) | hm
     · exact hold x t' hm
     · exact hnew x t' hm
     · cases hm
-  · simp only [policyRegistry, List.mem_append] at hm
+  · simp only [canonicalRegistry, List.mem_append] at hm
     rcases hm with hm | hm
     · exact hold x t' hm
     · exact hnew x t' hm
 
 /-- Every request entry of a committed log is a decoded input of a block of its chain. -/
-theorem committedLog_requests (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+theorem committedLog_requests (gp : FG.FGParams) (epochOf : Nat → Nat)
     (chain : List (FGBlock gp.n)) {x t : Nat}
-    (hm : Valset.Entry.request x t ∈ AsChainShape.committedLog gp P chain) :
-    ∃ b ∈ chain, x ∈ P.decode b.input := by
+    (hm : Valset.Entry.request x t ∈ AsChainShape.committedLog gp epochOf chain) :
+    ∃ b ∈ chain, x ∈ Blocks.decodeTxs b.input := by
   unfold AsChainShape.committedLog at hm
-  cases hr : replay ⟨gp, policyRegistry P⟩ chain with
+  cases hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain with
   | none => simp [hr] at hm
   | some s =>
     simp only [hr, Option.map_some, Option.getD_some] at hm
-    exact replay_requests gp P hr x t hm
+    exact replay_requests gp epochOf hr x t hm
 
 /-- The replay's dynasty counter counts committed handoff markers exactly. -/
-theorem replay_markers (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s) :
-    s.cfg.dynasty = Valset.markers s.cfg.app.log := by
-  apply replay_induction ⟨gp, policyRegistry P⟩
-    (P := fun _ s => s.cfg.dynasty = Valset.markers s.cfg.app.log) rfl ?_ hr
+theorem replay_markers (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {chain : List (FGBlock gp.n)} {s : ChainState gp.n CanonApp}
+    (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s) :
+    s.cfg.dynasty = Dynasty.markers s.cfg.app.log := by
+  apply replay_induction ⟨gp, canonicalRegistry _ epochOf⟩
+    (P := fun _ s => s.cfg.dynasty = Dynasty.markers s.cfg.app.log) rfl ?_ hr
   intro c s B t hc ih ht
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   dsimp only
   unfold rotate
-  split <;> simp [policyRegistry, Valset.markers, List.filter_append, ih]
+  split <;> simp [canonicalRegistry, Dynasty.markers, List.filter_append, ih]
 
-/-- A handoff's newly archived vector has the policy weight and marker index
-of the post-handoff log; intervening requests are included before capture. -/
-theorem transition_capture (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    (Q : P.policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding P.policy Q D)
-    {chain : List (FGBlock gp.n)} {s t : ChainState gp.n (PolicyApp P)}
-    {B : FGBlock gp.n}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s)
-    (ht : stateTransition ⟨gp, policyRegistry P⟩ s B = some t)
-    (hd : s.cfg.dynasty < t.cfg.dynasty) :
-    t.cfg.next.index = (P.policy.snapshot t.cfg.app.log).1 ∧
-      t.cfg.next.weights = (P.policy.snapshot t.cfg.app.log).2 := by
-  have hm := replay_markers gp P (replay_append ⟨gp, policyRegistry P⟩ chain B |>.trans
-    (by rw [hr]; exact ht))
-  have hs := replay_consistent gp P hr
+/-- Installed and staged indices follow the dynasty counter: previous `dynasty - 1`,
+current `dynasty`, next `dynasty + 1`. -/
+theorem replay_indices (gp : FGParams) {chain : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hr : replay gp chain = some s) :
+    s.cfg.previous.index = s.cfg.dynasty - 1 ∧ s.cfg.current.index = s.cfg.dynasty ∧
+      s.cfg.next.index = s.cfg.dynasty + 1 := by
+  apply replay_induction gp (P := fun _ s => s.cfg.previous.index = s.cfg.dynasty - 1 ∧
+    s.cfg.current.index = s.cfg.dynasty ∧ s.cfg.next.index = s.cfg.dynasty + 1)
+    ⟨rfl, rfl, rfl⟩ ?_ hr
+  intro c s B t hc ih ht
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
-  dsimp only at hd hm ⊢
-  unfold rotate at hd hm ⊢
-  split_ifs at hd hm ⊢
-  · constructor
-    · dsimp only at hm ⊢
-      change s.cfg.dynasty + 1 = Valset.markers _ at hm
-      change s.cfg.dynasty + 2 = Valset.markers _ + 1
-      omega
-    · have ha := update_consistent P _ hs B (heightEvents gp s.cfg (countingState s B))
-      change P.policy.captured (P.policy.handoff _ _ _) =
-        (P.policy.snapshot _).2
-      change _ = P.policy.replay _ at ha
-      simp only [policyRegistry] at ha ⊢
-      rw [congrArg Prod.fst ha]
-      exact capture_marker P.policy Q D binding _ _ _
-  · exact (Nat.lt_irrefl _ hd).elim
+  dsimp only
+  unfold rotate
+  split
+  · dsimp only
+    omega
+  · exact ih
 
-/-- Every captured snapshot comes from genesis or the policy snapshot of an
-actual replay prefix. The pre-captured index-one seed uses the empty prefix. -/
-theorem captured_policy (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    (Q : P.policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding P.policy Q D)
-    {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
-    (hp : Captured ⟨gp, policyRegistry P⟩ chain p) :
-    (p.index = 0 ∧ p.captureRoot = gp.genesis ∧
-      p.weights = P.policy.captured P.policy.init) ∨
-    ∃ pre t, pre <+: chain ∧ replay ⟨gp, policyRegistry P⟩ pre = some t ∧
-      p.captureRoot = (pre.map (·.root)).getLastD gp.genesis ∧
-      p.index = (P.policy.snapshot t.cfg.app.log).1 ∧
-      p.weights = (P.policy.snapshot t.cfg.app.log).2 := by
-  rcases hp with (rfl | rfl) | ⟨pre, B, suf, s, t, rfl, hs, ht, hd, rfl⟩
-  · exact Or.inl ⟨rfl, rfl, rfl⟩
-  · exact Or.inr ⟨[], initial ⟨gp, policyRegistry P⟩, List.nil_prefix, rfl,
-      rfl, rfl, rfl⟩
-  · obtain ⟨hi, hw⟩ := transition_capture gp P Q D binding hs ht hd
-    refine Or.inr ⟨pre ++ [B], t, ⟨suf, by simp⟩, ?_, ?_, hi, hw⟩
-    · rw [replay_append, hs]; exact ht
-    · obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
-      dsimp only at hd ⊢
-      unfold rotate at hd ⊢
-      split_ifs at hd ⊢
-      · simp
-      · exact (Nat.lt_irrefl _ hd).elim
+/-- A handoff applies the whole post-handoff log, marker included, and captures its
+canonical membership; intervening requests are applied before capture. -/
+theorem transition_capture (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {s t : ChainState gp.n CanonApp} {B : FGBlock gp.n}
+    (ht : stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ s B = some t)
+    (hd : s.cfg.dynasty < t.cfg.dynasty) :
+    t.cfg.app.applied = Finset.range t.cfg.app.log.length ∧
+      t.cfg.next.weights = Valset.membersOn t.cfg.app.log t.cfg.app.applied ∧
+      t.cfg.next.index = t.cfg.dynasty + 1 := by
+  obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
+  dsimp only at hd ⊢
+  unfold rotate at hd ⊢
+  split_ifs at hd ⊢
+  · simp [canonicalRegistry, Nat.add_assoc]
+  · exact (Nat.lt_irrefl _ hd).elim
 
 /-- Root lookup returns this capture prefix when no earlier block has its root.
 It does not replace root authentication with mere equality of weights. -/
@@ -186,34 +127,27 @@ theorem prefixThrough_capture {n : Nat} (genesis : Nat)
   simp [AsChainShape.prefixThrough, hg, List.findIdx?_append, hn,
     List.findIdx?_cons, List.take_append]
 
-/-- Policy weights are read from the exact prefix selected by the concrete
-source, once the candidate's roots are authenticated. -/
-theorem captured_source_policy (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    (Q : P.policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding P.policy Q D)
+/-- A captured snapshot is canonical membership of the whole log of the exact prefix
+selected by its concrete source, once the candidate's roots are authenticated. Both
+genesis seeds read the empty log. -/
+theorem captured_source_members (gp : FG.FGParams) (epochOf : Nat → Nat)
     {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
-    (hp : Captured ⟨gp, policyRegistry P⟩ chain p)
+    (hp : Captured ⟨gp, canonicalRegistry _ epochOf⟩ chain p)
     (hg : ∀ B ∈ chain, B.root ≠ gp.genesis) (hu : (chain.map (·.root)).Nodup) :
-    let src := AsChainShape.source gp P chain p
-    (p.index = 0 ∧ src.log = [] ∧ src.ledger = [] ∧
-      p.weights = P.policy.captured P.policy.init) ∨
-      (p.index = (P.policy.snapshot src.log).1 ∧
-        p.weights = (P.policy.snapshot src.log).2) := by
+    let src := AsChainShape.source gp epochOf chain p
+    src.applied = Finset.range src.log.length ∧
+      p.weights = Valset.membersOn src.log src.applied := by
   rcases hp with (rfl | rfl) | ⟨pre, B, suf, r, t, rfl, hs, ht, hd, rfl⟩
-  · exact Or.inl ⟨rfl, by simp [AsChainShape.source, AsChainShape.prefixThrough,
-      AsChainShape.committedLog, replay, initial, policyRegistry],
-      by simp [AsChainShape.source, AsChainShape.prefixThrough, initial], rfl⟩
-  · right
-    change 1 = _ ∧ _
-    simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
-      replay, initial, policyRegistry, Valset.Policy.snapshot, Valset.Policy.replay,
-      Valset.markers]
+  · simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      AsChainShape.committedApplied, replay, initial, canonicalRegistry]
+  · simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      AsChainShape.committedApplied, replay, initial, canonicalRegistry]
   · have hB := hg B (by simp)
     have hpre : ∀ X ∈ pre, X.root ≠ B.root := by
       have hdis := (List.nodup_append.mp (by simpa using hu)).2.2
       intro X hX he
       exact hdis X.root (List.mem_map.mpr ⟨X, hX, rfl⟩) B.root (by simp) he
-    have hc : replay ⟨gp, policyRegistry P⟩ (pre ++ [B]) = some t := by
+    have hc : replay ⟨gp, canonicalRegistry _ epochOf⟩ (pre ++ [B]) = some t := by
       rw [replay_append, hs]; exact ht
     have hroot : t.cfg.next.captureRoot = B.root := by
       obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
@@ -222,22 +156,66 @@ theorem captured_source_policy (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
       split_ifs at hd ⊢
       · rfl
       · exact (Nat.lt_irrefl _ hd).elim
-    right
     have hprefix := prefixThrough_capture gp.genesis pre B suf hB hpre
-    have hlog : (AsChainShape.source gp P (pre ++ B :: suf) t.cfg.next).log =
+    have hlog : (AsChainShape.source gp epochOf (pre ++ B :: suf) t.cfg.next).log =
         t.cfg.app.log := by
       simp only [AsChainShape.source, hroot, hprefix, AsChainShape.committedLog]
       rw [hc]; rfl
-    rw [hlog]
-    exact transition_capture gp P Q D binding hs ht hd
+    have happ : (AsChainShape.source gp epochOf (pre ++ B :: suf) t.cfg.next).applied =
+        t.cfg.app.applied := by
+      simp only [AsChainShape.source, hroot, hprefix, AsChainShape.committedApplied]
+      rw [hc]; rfl
+    dsimp only
+    rw [hlog, happ]
+    exact ⟨(transition_capture gp epochOf ht hd).1, (transition_capture gp epochOf ht hd).2.1⟩
+
+/-- A captured snapshot's index is the genesis index zero with an empty log and ledger, or
+its source log's marker count plus one. -/
+theorem captured_source_index (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
+    (hp : Captured ⟨gp, canonicalRegistry _ epochOf⟩ chain p)
+    (hg : ∀ B ∈ chain, B.root ≠ gp.genesis) (hu : (chain.map (·.root)).Nodup) :
+    let src := AsChainShape.source gp epochOf chain p
+    (p.index = 0 ∧ src.log = [] ∧ src.ledger = []) ∨
+      p.index = Dynasty.markers src.log + 1 := by
+  rcases hp with (rfl | rfl) | ⟨pre, B, suf, r, t, rfl, hs, ht, hd, rfl⟩
+  · left
+    simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      replay, initial, canonicalRegistry]
+  · right
+    simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      replay, initial, canonicalRegistry, Dynasty.markers]
+  · have hB := hg B (by simp)
+    have hpre : ∀ X ∈ pre, X.root ≠ B.root := by
+      have hdis := (List.nodup_append.mp (by simpa using hu)).2.2
+      intro X hX he
+      exact hdis X.root (List.mem_map.mpr ⟨X, hX, rfl⟩) B.root (by simp) he
+    have hc : replay ⟨gp, canonicalRegistry _ epochOf⟩ (pre ++ [B]) = some t := by
+      rw [replay_append, hs]; exact ht
+    have hroot : t.cfg.next.captureRoot = B.root := by
+      obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
+      dsimp only at hd ⊢
+      unfold rotate at hd ⊢
+      split_ifs at hd ⊢
+      · rfl
+      · exact (Nat.lt_irrefl _ hd).elim
+    have hprefix := prefixThrough_capture gp.genesis pre B suf hB hpre
+    have hlog : (AsChainShape.source gp epochOf (pre ++ B :: suf) t.cfg.next).log =
+        t.cfg.app.log := by
+      simp only [AsChainShape.source, hroot, hprefix, AsChainShape.committedLog]
+      rw [hc]; rfl
+    right
+    dsimp only
+    rw [hlog, ← replay_markers gp epochOf hc]
+    exact (transition_capture gp epochOf ht hd).2.2
 
 /-- Capture-root identity and prefix membership are properties of the concrete
 source's ledger, including both genesis seeds. -/
-theorem captured_source_ledger (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+theorem captured_source_ledger (gp : FG.FGParams) (epochOf : Nat → Nat)
     {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
-    (hp : Captured ⟨gp, policyRegistry P⟩ chain p)
+    (hp : Captured ⟨gp, canonicalRegistry _ epochOf⟩ chain p)
     (hg : ∀ B ∈ chain, B.root ≠ gp.genesis) (hu : (chain.map (·.root)).Nodup) :
-    let src := AsChainShape.source gp P chain p
+    let src := AsChainShape.source gp epochOf chain p
     p.captureRoot = src.ledger.getLastD gp.genesis ∧ src.ledger <+: src.chain := by
   rcases hp with (rfl | rfl) | ⟨pre, B, suf, r, t, rfl, hs, ht, hd, rfl⟩
   · simp [AsChainShape.source, AsChainShape.prefixThrough, initial]

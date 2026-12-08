@@ -58,14 +58,15 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- Own-recording folds cannot introduce ordinary queued rows. -/
 theorem releaseAll_pending_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈ ((Model.releaseAll _ rho.hash (rho.ownKey v)
       nd cs).1.st.1 hn).envelope.outbox) :
@@ -81,13 +82,13 @@ omit [DecidableEq V] in
 /-- A protocol action introduces a pending row only through an actual
 attestation admission cut in that action. -/
 theorem act_pending_admission_origin
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) d
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) d
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1
           hn).envelope.outbox) :
     .att (encodeAtt a) ∈ (st.1 hn).envelope.outbox ∨
-      .fg (.attestation a) ∈ actCuts S P hn st d := by
+      .fg (.attestation a) ∈ actCuts S epochOf hn st d := by
   cases d with
   | act s k => exact Or.inl ha
   | poll n =>
@@ -120,16 +121,17 @@ theorem act_pending_admission_origin
 omit [DecidableEq V] in
 /-- Duty recording preserves the admission provenance of every queued row. -/
 theorem dutyStep_pending_admission_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈ ((rho.dutyStep v nd d).1.st.1 hn).envelope.outbox) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
-      .fg (.attestation a) ∈ dutyCuts S P rho hn v nd d := by
+      .fg (.attestation a) ∈ dutyCuts S epochOf rho hn v nd d := by
   rw (config := { transparency := .default }) [rho.dutyStep_eq] at ha
   split at ha
   · rename_i hsel
-    have hp := releaseAll_pending_origin S P rho hn v _ _ a ha
-    rcases act_pending_admission_origin S P hn nd.st d a hp with hp | hc
+    have hp := releaseAll_pending_origin S epochOf rho hn v _ _ a ha
+    rcases act_pending_admission_origin S epochOf hn nd.st d a hp with hp | hc
     · exact Or.inl hp
     · right
       rw [dutyCuts_eq, ite_eq_left hsel]
@@ -140,18 +142,18 @@ omit [DecidableEq V] in
 /-- A duty fold's pending row was pending initially or has a real admission
 somewhere in the fold, regardless of its eventual emission position. -/
 theorem runDuties_pending_admission_origin (v : V) ds
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈ ((rho.runDuties v nd ds).1.st.1 hn).envelope.outbox) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
-      .fg (.attestation a) ∈ dutiesCuts S P rho hn v nd ds := by
+      .fg (.attestation a) ∈ dutiesCuts S epochOf rho hn v nd ds := by
   induction ds generalizing nd with
   | nil => exact Or.inl ha
   | cons d ds ih =>
     rw [rho.runDuties_cons] at ha
     rw [dutiesCuts_cons]
     rcases ih _ ha with hp | hc
-    · rcases dutyStep_pending_admission_origin S P rho hn v nd d a hp with hp | hc
+    · rcases dutyStep_pending_admission_origin S epochOf rho hn v nd d a hp with hp | hc
       · exact Or.inl hp
       · exact Or.inr (List.mem_append_left _ hc)
     · exact Or.inr (List.mem_append_right _ hc)
@@ -160,7 +162,8 @@ omit [DecidableEq V] in
 /-- A released row originates in a native poll; only that poll can emit
 attestation bodies among the engine's duty candidates. -/
 theorem dutyStep_attestation_poll_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : attObj (binding := S.vote) a ∈ (rho.dutyStep v nd d).2) :
     ∃ n, d = .poll n ∧ rho.ownKey v ∈ rho.sel .poll ∧
@@ -194,7 +197,7 @@ theorem dutyStep_attestation_poll_origin (v : V)
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at hm
       rw [dite_eq_left hn] at hm
       cases hp : ((AsChainShape.nodeOps (S.params (pubOf E) hn)
-        (policyRegistry (P (Fintype.card V))) S.vote (S.sign (pubOf E))
+        (canonicalRegistry (Fintype.card V) epochOf) S.vote (S.sign (pubOf E))
         (S.release (pubOf E))).propose (nd.st.1 hn) s).2 with
       | none =>
         rw [hp] at hm
@@ -215,14 +218,15 @@ theorem dutyStep_attestation_poll_origin (v : V)
 omit [DecidableEq V] in
 /-- A released row either predates the duty or has an admission in it. -/
 theorem dutyStep_attestation_admission_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : attObj (binding := S.vote) a ∈ (rho.dutyStep v nd d).2) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
-      .fg (.attestation a) ∈ dutyCuts S P rho hn v nd d := by
-  obtain ⟨n, hd, hsel, he⟩ := dutyStep_attestation_poll_origin S P rho hn v nd d a ha
+      .fg (.attestation a) ∈ dutyCuts S epochOf rho hn v nd d := by
+  obtain ⟨n, hd, hsel, he⟩ := dutyStep_attestation_poll_origin S epochOf rho hn v nd d a ha
   rcases pollBatch_attestation_admission_origin (sp := S.params (pubOf E) hn)
-      (R := policyRegistry (P (Fintype.card V))) (binding := S.vote)
+      (R := canonicalRegistry (Fintype.card V) epochOf) (binding := S.vote)
       (S.release (pubOf E)) (nd.st.1 hn)
       (n : Time) a he with hp | hc
   · exact Or.inl hp
@@ -239,22 +243,22 @@ omit [DecidableEq V] in
 /-- Every row published during a duty fold was pending before the fold or
 has a genuine admission cut somewhere in the fold. -/
 theorem runDuties_attestation_admission_origin (v : V) ds
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (a : FG.Att (Fintype.card V))
     (ha : attObj (binding := S.vote) a ∈ (rho.runDuties v nd ds).2) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
-      .fg (.attestation a) ∈ dutiesCuts S P rho hn v nd ds := by
+      .fg (.attestation a) ∈ dutiesCuts S epochOf rho hn v nd ds := by
   induction ds generalizing nd with
   | nil => cases ha
   | cons d ds ih =>
     rw [rho.runDuties_cons] at ha
     rw [dutiesCuts_cons]
     rcases List.mem_append.mp ha with ha | ha
-    · rcases dutyStep_attestation_admission_origin S P rho hn v nd d a ha with hp | hc
+    · rcases dutyStep_attestation_admission_origin S epochOf rho hn v nd d a ha with hp | hc
       · exact Or.inl hp
       · exact Or.inr (List.mem_append_left _ hc)
     · rcases ih _ ha with hp | hc
-      · rcases dutyStep_pending_admission_origin S P rho hn v nd d a hp with hp | hc
+      · rcases dutyStep_pending_admission_origin S epochOf rho hn v nd d a hp with hp | hc
         · exact Or.inl hp
         · exact Or.inr (List.mem_append_left _ hc)
       · exact Or.inr (List.mem_append_right _ hc)
@@ -262,7 +266,8 @@ theorem runDuties_attestation_admission_origin (v : V) ds
 omit [DecidableEq V] in
 /-- Final gossip is unsigned and cannot account for a signed row release. -/
 theorem gossip_not_attestation (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (a : FG.Att (Fintype.card V)) :
     attObj (binding := S.vote) a ∉
       (Model.releaseAll _ rho.hash (rho.ownKey v) nd
@@ -278,25 +283,25 @@ theorem tick_released_attestation_admitted (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) {a : FG.Att (Fintype.card V)}
     (ha : attObj (binding := S.vote) a ∈ rho.releasesAt i) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
-      (projectedTrace S P rho hn).time k = t := by
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
   simp only [Model.Run.releasesAt, he] at ha
   rw (config := { transparency := .default })
     [rho.tick_of_awake _ v t (hv.tick_awake v t (List.mem_of_getElem? he))] at ha
   rcases List.mem_append.mp ha with ha | ha
-  · rcases runDuties_attestation_admission_origin S P rho hn v _ _ a ha with hp | hc
-    · change .att (encodeAtt a) ∈ (stateAt S P rho hn v i).envelope.outbox at hp
-      rw [engine_outbox_empty S P rho hn hv] at hp
+  · rcases runDuties_attestation_admission_origin S epochOf rho hn v _ _ a ha with hp | hc
+    · change .att (encodeAtt a) ∈ (stateAt S epochOf rho hn v i).envelope.outbox at hp
+      rw [engine_outbox_empty S epochOf rho hn hv] at hp
       cases hp
-    · apply timed_attestation_processAt S P rho hn (v := v) he rfl
-      rw [timedCutsAt_tick S P rho hn v i t he]
+    · apply timed_attestation_processAt S epochOf rho hn (v := v) he rfl
+      rw [timedCutsAt_tick S epochOf rho hn v i t he]
       apply List.mem_map.mpr
       refine ⟨.fg (.attestation a), ?_, rfl⟩
       rw [engineTickCuts_eq, ite_eq_left (hv.tick_awake v t (List.mem_of_getElem? he)),
         dutiesGossipCuts_eq]
       exact List.mem_append_left _ hc
-  · exact (gossip_not_attestation S P rho v _ t a ha).elim
+  · exact (gossip_not_attestation S epochOf rho v _ t a ha).elim
 
 private theorem relay_att_outbox (st : Goldilocks.AsChainShape.State sp binding)
     (c : Prop) [Decidable c] o (a : FG.Att sp.n) :
@@ -361,25 +366,25 @@ theorem delivery_released_attestation_admitted (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t)) {a : FG.Att (Fintype.card V)}
     (ha : attObj (binding := S.vote) a ∈ rho.releasesAt i) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
-      (projectedTrace S P rho hn).time k = t := by
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
   simp only [Model.Run.releasesAt, he] at ha
   unfold Model.Run.deliver at ha
   rcases List.mem_append.mp ha with ha | ha
-  · rcases runDuties_attestation_admission_origin S P rho hn v _ _ a ha with hp | hc
-    · change .att (encodeAtt a) ∈ (AsChainShape.process (stateAt S P rho hn v i)
+  · rcases runDuties_attestation_admission_origin S epochOf rho hn v _ _ a ha with hp | hc
+    · change .att (encodeAtt a) ∈ (AsChainShape.process (stateAt S epochOf rho hn v i)
         o (Model.digests rho.hash o)).envelope.outbox at hp
       rw (config := { transparency := .default })
-        [process_att_outbox_iff, engine_outbox_empty S P rho hn hv] at hp
+        [process_att_outbox_iff, engine_outbox_empty S epochOf rho hn hv] at hp
       cases hp
-    · apply timed_attestation_processAt S P rho hn (v := v) he rfl
-      rw [timedCutsAt_deliver S P rho hn v i t o he, receipt_clock_eq S P rho hn hv he]
+    · apply timed_attestation_processAt S epochOf rho hn (v := v) he rfl
+      rw [timedCutsAt_deliver S epochOf rho hn v i t o he, receipt_clock_eq S epochOf rho hn hv he]
       apply List.mem_map.mpr
       refine ⟨.fg (.attestation a), List.mem_append_right _ ?_, rfl⟩
       rw [dutiesGossipCuts_eq]
       exact List.mem_append_left _ hc
-  · exact (gossip_not_attestation S P rho v _ t a ha).elim
+  · exact (gossip_not_attestation S epochOf rho v _ t a ha).elim
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

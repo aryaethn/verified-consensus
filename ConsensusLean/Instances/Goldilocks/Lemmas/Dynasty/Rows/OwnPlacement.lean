@@ -15,42 +15,42 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private theorem accepted_native_fields {y : Fin (Fintype.card V)} {k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
-    (hc : (projectedTrace S P rho hn).CallAt y k (.fg (.block B true))) :
+    (hc : (projectedTrace S epochOf rho hn).CallAt y k (.fg (.block B true))) :
     ∃ full next : Store (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))
-        (policyRegistry (P (Fintype.card V))),
-      full.toStore = ((projectedTrace S P rho hn).state y k).fg ∧
+        (canonicalRegistry (Fintype.card V) epochOf),
+      full.toStore = ((projectedTrace S epochOf rho hn).state y k).fg ∧
       full.onBlock AsChainShape.encodeAC B = some next ∧
-      next.toStore = ((projectedTrace S P rho hn).state y (k + 1)).fg := by
-  have hcn := (projectedTrace_callAt S P rho hn _ _ _).mp hc
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
-  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S P rho hn e.node i j _ B hg
-  have ht := nativeTrace_at S P rho hn he hg
-  refine ⟨(timedMicroState S P rho hn e.node i j).fg, next, ?_, ha, ?_⟩
+      next.toStore = ((projectedTrace S epochOf rho hn).state y (k + 1)).fg := by
+  have hcn := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hcn.2
+  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S epochOf rho hn e.node i j _ B hg
+  have ht := nativeTrace_at S epochOf rho hn he hg
+  refine ⟨(timedMicroState S epochOf rho hn e.node i j).fg, next, ?_, ha, ?_⟩
   · rw [projectedTrace_state, project_eq, ← hcn.1, hnode, hk,
-      nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hg).1.le]
+      nativeTrace_state_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hg).1.le]
   · rw [projectedTrace_state, project_eq, Trace.state,
       ite_eq_left ⟨hcn.1, by rw [hcn.2]; simp⟩, hk, ht.2.2.2.2.2,
-      timedMicroState_succ S P rho hn e.node i j hg, Node.cutPost_fg_store]
+      timedMicroState_succ S epochOf rho hn e.node i j hg, Node.cutPost_fg_store]
     simp only [ha, Option.getD_some]
 
 /-- Native admission retains a held parent, adds the block, and never decreases
 the fork-local height from its parent to the accepted block. -/
 theorem projected_accept_parent_height {y : Fin (Fintype.card V)} {k : Nat}
     {B D : Blk (S.params (pubOf E) hn)}
-    (hc : (projectedTrace S P rho hn).CallAt y k (.fg (.block B true)))
+    (hc : (projectedTrace S epochOf rho hn).CallAt y k (.fg (.block B true)))
     (hp : B.parent = some D.root)
-    (hd : D ∈ ((projectedTrace S P rho hn).state y k).fg.tree) :
-    D ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-    B ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-    (((projectedTrace S P rho hn).state y (k + 1)).fg.σ D.root).h ≤
-      (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h := by
-  obtain ⟨full, next, he, ha, he'⟩ := accepted_native_fields S P rho hn hc
+    (hd : D ∈ ((projectedTrace S epochOf rho hn).state y k).fg.tree) :
+    D ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+    B ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+    (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ D.root).h ≤
+      (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h := by
+  obtain ⟨full, next, he, ha, he'⟩ := accepted_native_fields S epochOf rho hn hc
   obtain ⟨pr, cs, hnB, hpr, hpar, hstep, hblocks, hsig, _⟩ :=
     Goldilocks.Store.onBlock_fieldsWith (OnBlockLaw.dynasty_accept ha)
   have hr : pr = D.root := Option.some.inj (hpar.symm.trans hp)
@@ -102,97 +102,97 @@ The latter is an AC geometric fact, supplied by the full-frame witness bridge. -
 theorem ownProposalAt_placement (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {y : Fin (Fintype.card V)} {q k : Nat} {B : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B)
-    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k)) :
+      (projectedTrace S epochOf rho hn) y q k B)
+    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k)) :
     ∃ ell d pay,
-      (projectedTrace S P rho hn).projAC.CallAt y q ell ∧ ell.call = .proposal ∧
+      (projectedTrace S epochOf rho hn).projAC.CallAt y q ell ∧ ell.call = .proposal ∧
       (AC.acProposal (S.params (pubOf E) hn)
-        ((projectedTrace S P rho hn).projAC.state y q) ell.frame
-        ((projectedTrace S P rho hn).time q)).2 = some (d, pay) ∧
-      ell.frame = Node.frame ((projectedTrace S P rho hn).state y q) ∧
+        ((projectedTrace S epochOf rho hn).projAC.state y q) ell.frame
+        ((projectedTrace S epochOf rho hn).time q)).2 = some (d, pay) ∧
+      ell.frame = Node.frame ((projectedTrace S epochOf rho hn).state y q) ∧
       B.parent = some d.head.root ∧
-      d.head ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-      B ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-      ((projectedTrace S P rho hn).state y q).fg.σ d.head.root =
-        ((projectedTrace S P rho hn).state y (k + 1)).fg.σ d.head.root ∧
-      (((projectedTrace S P rho hn).state y (k + 1)).fg.σ d.head.root).h ≤
-        (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h := by
+      d.head ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+      B ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+      ((projectedTrace S epochOf rho hn).state y q).fg.σ d.head.root =
+        ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ d.head.root ∧
+      (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ d.head.root).h ≤
+        (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h := by
   obtain ⟨ell, hq, hl, hf, hqk, hc, htime, hfg, d, p, hr, hB⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  have hac : (projectedTrace S P rho hn).projAC.state y q =
-      ((projectedTrace S P rho hn).state y q).ac := by
+  have hac : (projectedTrace S epochOf rho hn).projAC.state y q =
+      ((projectedTrace S epochOf rho hn).state y q).ac := by
     rw [projectedTrace_projAC, nativeACTrace_state, projectedTrace_state, project_eq]
   have hr' : (AC.acProposal (S.params (pubOf E) hn)
-      ((projectedTrace S P rho hn).projAC.state y q) ell.frame
-      ((projectedTrace S P rho hn).time q)).2 = some (d, p) := by
+      ((projectedTrace S epochOf rho hn).projAC.state y q) ell.frame
+      ((projectedTrace S epochOf rho hn).time q)).2 = some (d, p) := by
     rw [hac]; exact hr
-  have hd : d.head ∈ ((projectedTrace S P rho hn).state y q).fg.tree := by
-    have hcn := (projectedTrace_callAt S P rho hn _ _ _).mp hq
-    have hfok := nativeACTrace_frame_ok S P rho hn
-      ((nativeACTrace_callAt S P rho hn _ _ _).mpr hcn)
+  have hd : d.head ∈ ((projectedTrace S epochOf rho hn).state y q).fg.tree := by
+    have hcn := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hq
+    have hfok := nativeACTrace_frame_ok S epochOf rho hn
+      ((nativeACTrace_callAt S epochOf rho hn _ _ _).mpr hcn)
     have hm := AC.acProposal_head_mem hfok hr'
     rw [hf, Node.frame_eq, Goldilocks.Store.toFrame_tree] at hm
     exact hm.1
   have hp : B.parent = some d.head.root := by rw [hB, Goldilocks.Node.mkBlock]
-  obtain ⟨hD, hBheld, hheight⟩ := projected_accept_parent_height S P rho hn hc hp (hfg ▸ hd)
-  have ht := (projected_accept_ac_next S P rho hn hc).2
-  have hqhon : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time q) := by
+  obtain ⟨hD, hBheld, hheight⟩ := projected_accept_parent_height S epochOf rho hn hc hp (hfg ▸ hd)
+  have ht := (projected_accept_ac_next S epochOf rho hn hc).2
+  have hqhon : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time q) := by
     simpa only [← projectedTrace_time, htime] using hh
-  have hkHon : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time (k + 1)) := by
+  have hkHon : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time (k + 1)) := by
     simpa only [← projectedTrace_time, ht] using hh
-  have hsigma := native_stores_shared_sigma S P rho hn hv hcol y y q (k + 1)
+  have hsigma := native_stores_shared_sigma S epochOf rho hn hv hcol y y q (k + 1)
     hqhon hkHon (B := d.head)
-    (by rw [projectedTrace_state S P rho hn y q, project_eq] at hd; exact hd)
-    (by rw [projectedTrace_state S P rho hn y (k + 1), project_eq] at hD; exact hD)
+    (by rw [projectedTrace_state S epochOf rho hn y q, project_eq] at hd; exact hd)
+    (by rw [projectedTrace_state S epochOf rho hn y (k + 1), project_eq] at hD; exact hD)
   exact ⟨ell, d, p, Compose.projAC_callAt.mpr hq, hl, hr', hf, hp,
     hD, hBheld, by
-      rw [projectedTrace_state S P rho hn y q,
-        projectedTrace_state S P rho hn y (k + 1), project_eq, project_eq]
+      rw [projectedTrace_state S epochOf rho hn y q,
+        projectedTrace_state S epochOf rho hn y (k + 1), project_eq, project_eq]
       exact hsigma, hheight⟩
 
 /-- Exact own-slot placement from the native accepted pair and a full-frame
 viable witness. All store conjuncts come from native admission and shared replay. -/
 theorem ownProposalAt_window_placement (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {proposer : Nat → Fin (Fintype.card V)} {ini}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC
       (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      ((projectedTrace S P rho hn).HonestBlocksAt
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {y | rho.key y ∉ rho.faultyAt t})) ini)
     {y : Fin (Fintype.card V)} {q k : Nat} {lo hi : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B)
-    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
-    (hslot : (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
-    (hlo : lo ≤ (projectedTrace S P rho hn).time k)
-    (hhi : (projectedTrace S P rho hn).time k ≤ hi)
-    (hfull : ∃ Q ∈ (Node.frame ((projectedTrace S P rho hn).state y q)).tree,
-      Q ∈ (Node.frame ((projectedTrace S P rho hn).state y q)).viableHeads ∧
-      (Node.frame ((projectedTrace S P rho hn).state y q)).Anc
-        (Node.frame ((projectedTrace S P rho hn).state y q)).F Q) :
+      (projectedTrace S epochOf rho hn) y q k B)
+    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k))
+    (hslot : (projectedTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
+    (hlo : lo ≤ (projectedTrace S epochOf rho hn).time k)
+    (hhi : (projectedTrace S epochOf rho hn).time k ≤ hi)
+    (hfull : ∃ Q ∈ (Node.frame ((projectedTrace S epochOf rho hn).state y q)).tree,
+      Q ∈ (Node.frame ((projectedTrace S epochOf rho hn).state y q)).viableHeads ∧
+      (Node.frame ((projectedTrace S epochOf rho hn).state y q)).Anc
+        (Node.frame ((projectedTrace S epochOf rho hn).state y q)).F Q) :
     ∃ ip ell d pay,
-      rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time ip) ∧
-      lo ≤ (projectedTrace S P rho hn).time ip ∧
-      (projectedTrace S P rho hn).time ip ≤ hi ∧
-      (projectedTrace S P rho hn).projAC.CallAt y ip ell ∧ ell.call = .proposal ∧
+      rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time ip) ∧
+      lo ≤ (projectedTrace S epochOf rho hn).time ip ∧
+      (projectedTrace S epochOf rho hn).time ip ≤ hi ∧
+      (projectedTrace S epochOf rho hn).projAC.CallAt y ip ell ∧ ell.call = .proposal ∧
       (AC.acProposal (S.params (pubOf E) hn)
-        ((projectedTrace S P rho hn).projAC.state y ip) ell.frame
-        ((projectedTrace S P rho hn).time ip)).2 = some (d, pay) ∧
-      ell.frame = Node.frame ((projectedTrace S P rho hn).state y ip) ∧
+        ((projectedTrace S epochOf rho hn).projAC.state y ip) ell.frame
+        ((projectedTrace S epochOf rho hn).time ip)).2 = some (d, pay) ∧
+      ell.frame = Node.frame ((projectedTrace S epochOf rho hn).state y ip) ∧
       d.head ∈ ell.frame.viableHeads ∧ B.parent = some d.head.root ∧
-      rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k) ∧
-      (projectedTrace S P rho hn).CallAt y k (.fg (.block B true)) ∧
-      d.head ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-      B ∈ ((projectedTrace S P rho hn).state y (k + 1)).fg.tree ∧
-      ((projectedTrace S P rho hn).state y ip).fg.σ d.head.root =
-        ((projectedTrace S P rho hn).state y (k + 1)).fg.σ d.head.root ∧
-      (((projectedTrace S P rho hn).state y (k + 1)).fg.σ d.head.root).h ≤
-        (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h := by
+      rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k) ∧
+      (projectedTrace S epochOf rho hn).CallAt y k (.fg (.block B true)) ∧
+      d.head ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+      B ∈ ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.tree ∧
+      ((projectedTrace S epochOf rho hn).state y ip).fg.σ d.head.root =
+        ((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ d.head.root ∧
+      (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ d.head.root).h ≤
+        (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h := by
   obtain ⟨ell, d, p, hc, hp, hr, hf, hb, hD, hB, hsigma, hheight⟩ :=
-    ownProposalAt_placement S P rho hn hv hcol ho hh
+    ownProposalAt_placement S epochOf rho hn hv hcol ho hh
   obtain ⟨_, _, _, _, _, hacc, htime, _⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  have hhon : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time q) := htime ▸ hh
+  have hhon : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time q) := htime ▸ hh
   have hviable := Healing.Growing.proposal_parent_viable_full_frame_atWith hac
     hhon hc hf hp (s := B.slot)
     (htime.trans (hslot.trans ((S.params (pubOf E) hn).slotTime_eq B.slot).symm)) hr hfull

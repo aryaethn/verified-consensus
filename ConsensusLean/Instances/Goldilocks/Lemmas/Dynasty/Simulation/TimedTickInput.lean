@@ -125,14 +125,14 @@ private theorem recordBlockCuts_input (st : AsChainShape.State sp R binding)
   · simp at hc
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 private theorem nfb_act st
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoFGBlock (actCuts S P hn st d) := by
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoFGBlock (actCuts S epochOf hn st d) := by
   classical
   cases d with
   | propose s hs => rw [actCuts_propose, proposalCuts_eq]; exact nfb_ac _
@@ -146,9 +146,9 @@ private theorem nfb_act st
 
 omit [DecidableEq V] in
 private theorem releaseCuts_fg_origin key nd cs B acc
-    (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn key nd cs) :
+    (hc : .fg (.block B acc) ∈ releaseCuts S epochOf rho hn key nd cs) :
     ∃ o ∈ cs, ∃ post : Model.Node
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E),
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E),
       .fg (.block B acc) ∈ recordOwnCuts (post.st.1 hn) o (Model.digests rho.hash o) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil] at hc; cases hc
@@ -164,39 +164,40 @@ private theorem releaseCuts_fg_origin key nd cs B acc
 
 omit [DecidableEq V] in
 theorem dutyCuts_fg_proposal_origin v nd d B acc
-    (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
+    (hc : .fg (.block B acc) ∈ dutyCuts S epochOf rho hn v nd d) :
     ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
-      .fg (.block B acc) ∈ releaseCuts S P rho hn (rho.ownKey v)
-        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+      .fg (.block B acc) ∈ releaseCuts S epochOf rho hn (rho.ownKey v)
+        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+            nd.st d).1,
             nd.seen⟩
         (rho.signedCandidate v d
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
               d).2) := by
   rw [dutyCuts_eq] at hc
   split at hc
   · rename_i hsel
     rcases List.mem_append.mp hc with hc | hc
-    · exact (nfb_act S P hn nd.st d B acc hc).elim
-    · obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S P rho hn _ _ _ B acc hc
+    · exact (nfb_act S epochOf hn nd.st d B acc hc).elim
+    · obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S epochOf rho hn _ _ _ B acc hc
       obtain ⟨key, s, h, cs, he, _⟩ := recordOwnCuts_fg_origin _ _ _ B acc hp
-      obtain ⟨s', hs, hd⟩ := signedCandidate_item_duty S P rho hn v nd d o ho key s h cs he
+      obtain ⟨s', hs, hd⟩ := signedCandidate_item_duty S epochOf rho hn v nd d o ho key s h cs he
       subst d
       exact ⟨s', hs, rfl, hsel, hc⟩
   · simp at hc
 
 omit [DecidableEq V] in
 private theorem dutyCuts_fg_input v nd d B acc
-    (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
+    (hc : .fg (.block B acc) ∈ dutyCuts S epochOf rho hn v nd d) :
     B.input = encodeTxs nd.st.2 := by
   rw [dutyCuts_eq] at hc
   split at hc
   · rename_i hsel
     rcases List.mem_append.mp hc with hc | hc
-    · exact (nfb_act S P hn nd.st d B acc hc).elim
-    · obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S P rho hn _ _ _ B acc hc
+    · exact (nfb_act S epochOf hn nd.st d B acc hc).elim
+    · obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S epochOf rho hn _ _ _ B acc hc
       obtain ⟨key, s, h, cs, he, hi⟩ := recordOwnCuts_fg_origin _ _ _ B acc hp
-      obtain ⟨s', hs, rfl⟩ := signedCandidate_item_duty S P rho hn v nd d o ho key s h cs he
-      rw [proposal_candidates S P rho hn v nd s' hs hsel] at ho
+      obtain ⟨s', hs, rfl⟩ := signedCandidate_item_duty S epochOf rho hn v nd d o ho key s h cs he
+      rw [proposal_candidates S epochOf rho hn v nd s' hs hsel] at ho
       cases hz : (NodeAsChainShape.propose
         (wireCodec (S.params (pubOf E) hn) S.vote (nd.st.1 hn).envelope.voteIO)
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) (nd.st.1 hn) s').2 with
@@ -212,19 +213,19 @@ private theorem dutyCuts_fg_input v nd d B acc
 
 omit [DecidableEq V] in
 theorem native_proposal_release_input (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Nat) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) l
-    (hc : .ac l ∈ releaseCuts S P rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+    (hc : .ac l ∈ releaseCuts S epochOf rho hn (rho.ownKey v)
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.propose s hs)).1,
         nd.seen⟩
       (rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
             (.propose s hs)).2))
     (B : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block B) :
     B.input = encodeTxs nd.st.2 := by
-  obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S P rho hn _ _ _ l hc
-  rw [proposal_candidates S P rho hn v nd s hs hsel] at ho
+  obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S epochOf rho hn _ _ _ l hc
+  rw [proposal_candidates S epochOf rho hn v nd s hs hsel] at ho
   cases he : (NodeAsChainShape.propose
       (wireCodec (S.params (pubOf E) hn) S.vote (nd.st.1 hn).envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) (nd.st.1 hn) s).2 with
@@ -241,7 +242,8 @@ theorem native_proposal_release_input (v : V)
 
 omit [DecidableEq V] in
 private theorem releaseAll_mempool (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs :
     (Model.releaseAll _ rho.hash k nd cs).1.st.2 = nd.st.2 := by
   induction cs generalizing nd with
   | nil => rfl
@@ -253,8 +255,9 @@ private theorem releaseAll_mempool (k : Fin (Fintype.card V))
 
 omit [DecidableEq V] in
 theorem runDuties_mempool (v : V)
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     (rho.runDuties v nd ds).1.st.2 = nd.st.2 := by
   induction ds generalizing nd with
   | nil => rfl
@@ -264,81 +267,81 @@ theorem runDuties_mempool (v : V)
     rw [ih]
     unfold Model.Run.dutyStep
     split
-    · rw [releaseAll_mempool S P rho]
+    · rw [releaseAll_mempool S epochOf rho]
       cases d <;> rfl
     · rfl
 
 omit [DecidableEq V] in
 private theorem dutiesCuts_fg_input v ds nd B acc
-    (hc : .fg (.block B acc) ∈ dutiesCuts S P rho hn v nd ds) :
+    (hc : .fg (.block B acc) ∈ dutiesCuts S epochOf rho hn v nd ds) :
     B.input = encodeTxs nd.st.2 := by
   induction ds generalizing nd with
   | nil => rw [dutiesCuts_nil] at hc; cases hc
   | cons d ds ih =>
     rw [dutiesCuts_cons] at hc
     rcases List.mem_append.mp hc with hc | hc
-    · exact dutyCuts_fg_input S P rho hn v nd d B acc hc
+    · exact dutyCuts_fg_input S epochOf rho hn v nd d B acc hc
     · have hi := ih _ hc
-      have hm := runDuties_mempool S P rho v [d] nd
+      have hm := runDuties_mempool S epochOf rho v [d] nd
       change (rho.dutyStep v nd d).1.st.2 = nd.st.2 at hm
       exact hi.trans (congrArg encodeTxs hm)
 
 omit [DecidableEq V] in
 theorem releaseCuts_gossip_no_fg key nd t B acc
-    (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn key nd
+    (hc : .fg (.block B acc) ∈ releaseCuts S epochOf rho hn key nd
       (Model.gossipCandidates _ nd.st t)) : False := by
-  obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S P rho hn _ _ _ B acc hc
+  obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S epochOf rho hn _ _ _ B acc hc
   obtain ⟨k, s, h, cs, he, _⟩ := recordOwnCuts_fg_origin _ _ _ B acc hp
   obtain ⟨mc, _, ho⟩ := Model.mem_gossipCandidates.mp ho
   rw [ho] at he
   cases he
 
 theorem engineTickCuts_fg_input (v : V) (i : Nat) (t : Time) B acc
-    (hc : .fg (.block B acc) ∈ engineTickCuts S P rho hn v t (rho.stateBefore i v)) :
+    (hc : .fg (.block B acc) ∈ engineTickCuts S epochOf rho hn v t (rho.stateBefore i v)) :
     B.input = encodeTxs (Model.mempool rho.inbox v t) := by
   rw [engineTickCuts_eq] at hc
   split at hc
   · rw [dutiesGossipCuts_eq] at hc
     rcases List.mem_append.mp hc with hc | hc
-    · exact dutiesCuts_fg_input S P rho hn v _ _ B acc hc
-    · exact (releaseCuts_gossip_no_fg S P rho hn _ _ _ B acc hc).elim
+    · exact dutiesCuts_fg_input S epochOf rho hn v _ _ B acc hc
+    · exact (releaseCuts_gossip_no_fg S epochOf rho hn _ _ _ B acc hc).elim
   · simp at hc
 
 theorem timedTick_input {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) B acc
-    (hc : .fg (.block B acc) ∈ (timedCutsAt S P rho hn v i).map Prod.snd) :
+    (hc : .fg (.block B acc) ∈ (timedCutsAt S epochOf rho hn v i).map Prod.snd) :
     B.input = encodeTxs (Model.mempool rho.inbox v t) := by
-  rw [timedCutsAt_tick S P rho hn v i t he, List.map_map] at hc
+  rw [timedCutsAt_tick S epochOf rho hn v i t he, List.map_map] at hc
   change Cut.fg (.block B acc) ∈ List.map id
-    (engineTickCuts S P rho hn v t (rho.stateBefore i v)) at hc
+    (engineTickCuts S epochOf rho hn v t (rho.stateBefore i v)) at hc
   rw [List.map_id] at hc
-  exact engineTickCuts_fg_input S P rho hn v i t B acc hc
+  exact engineTickCuts_fg_input S epochOf rho hn v i t B acc hc
 
 theorem nativeTrace_actual_tick_groupAt (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
-    (hnodes : ∀ k, tr.node k = (nativeTrace S P rho hn).node k)
-    (htimes : ∀ k, tr.time k = (nativeTrace S P rho hn).time k)
-    (hevents : ∀ k, tr.event k = (nativeTrace S P rho hn).event k)
-    (hpositions : ∀ k, tr.pos k = (nativeTrace S P rho hn).pos k)
-    (hlabels : ∀ k, tr.label k = (nativeTrace S P rho hn).label k)
+    (hnodes : ∀ k, tr.node k = (nativeTrace S epochOf rho hn).node k)
+    (htimes : ∀ k, tr.time k = (nativeTrace S epochOf rho hn).time k)
+    (hevents : ∀ k, tr.event k = (nativeTrace S epochOf rho hn).event k)
+    (hpositions : ∀ k, tr.pos k = (nativeTrace S epochOf rho hn).pos k)
+    (hlabels : ∀ k, tr.label k = (nativeTrace S epochOf rho hn).label k)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t))
     (hp : (S.params (pubOf E) hn).toParams.IsPublic t) :
-    tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg)
-      (rho.ownKey v) (nativeCutMap S P rho hn i) t
+    tr.GroupAtWith (nativeEventLabels S epochOf rho hn tr proposer dg)
+      (rho.ownKey v) (nativeCutMap S epochOf rho hn i) t
       (.tick (encodeTxs (Model.mempool rho.inbox v t)) (S.sign (pubOf E) (rho.ownKey v) t)) := by
-  apply nativeTrace_tick_groupAt S P rho hn hv tr hnodes htimes hevents hpositions hlabels
+  apply nativeTrace_tick_groupAt S epochOf rho hn hv tr hnodes htimes hevents hpositions hlabels
     proposer dg (i := i)
   · rw [nativeTickQuery_iff]
     exact ⟨by simpa only [Model.Run.ownKey, rho.key.apply_symm_apply] using he, rfl, hp, rfl⟩
   · intro B acc hc
     simp only [Model.Run.ownKey, rho.key.apply_symm_apply] at hc
-    exact timedTick_input S P rho hn he B acc hc
+    exact timedTick_input S epochOf rho hn he B acc hc
 
 theorem engineTickCuts_block_input (v : V) (i : Nat) (t : Time) l
-    (hc : .ac l ∈ engineTickCuts S P rho hn v t (rho.stateBefore i v))
+    (hc : .ac l ∈ engineTickCuts S epochOf rho hn v t (rho.stateBefore i v))
     (B : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block B) :
     B.input = encodeTxs (Model.mempool rho.inbox v t) := by
   rw [engineTickCuts_eq] at hc
@@ -346,11 +349,11 @@ theorem engineTickCuts_block_input (v : V) (i : Nat) (t : Time) l
   · rw [dutiesGossipCuts_eq] at hc
     rcases List.mem_append.mp hc with hc | hc
     · obtain ⟨pre, post, s, hs, hd, hsel, hr⟩ :=
-        dutiesCuts_block_proposal_origin S P rho hn v _ _ l hc B hb
-      have hi := native_proposal_release_input S P rho hn v _ s hs hsel l hr B hb
+        dutiesCuts_block_proposal_origin S epochOf rho hn v _ _ l hc B hb
+      have hi := native_proposal_release_input S epochOf rho hn v _ s hs hsel l hr B hb
       rw [runDuties_mempool] at hi
       exact hi
-    · exact (releaseCuts_gossip_no_ac S P rho hn _ _ _ _ l hc).elim
+    · exact (releaseCuts_gossip_no_ac S epochOf rho hn _ _ _ _ l hc).elim
   · simp at hc
 
 end Consensus.Goldilocks.Dynasty.Simulation

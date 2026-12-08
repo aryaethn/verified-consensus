@@ -14,11 +14,11 @@ open Shape Goldilocks.AsChainShape
 open Goldilocks.Obligations
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- The selected four-frame budget fits the numerical reset coefficient.
 This arithmetic does not assert existence of a native reset. -/
-theorem final_reset_budget (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_budget (Q : HealthyQueryAt S A V cfg cap) :
     Q.start +
       (16 * (healthyDrainLen S Q.index.1 : Time) +
         24 * ((Q.params.toParams.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) + 52) *
@@ -38,7 +38,7 @@ theorem final_reset_budget (Q : HealthyQueryAt S A V cfg M cap) :
 
 /-- Maturity reserves the whole reset envelope before the queried time,
 including the signing wait of the selected four-frame construction. -/
-theorem final_reset_before_query (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_before_query (Q : HealthyQueryAt S A V cfg cap) :
     Q.start + (healthyResetCoeff S Q.index.1 : Time) * Q.params.Δ +
       4 * (A.signGap : Time) * Q.params.Δ ≤ Q.query := by
   have hm := Q.mature
@@ -59,7 +59,7 @@ theorem final_reset_before_query (Q : HealthyQueryAt S A V cfg M cap) :
 
 /-- Every cut in the reset construction envelope precedes the deep-source quarantine
 boundary. This does not bound the later query or reader deadline. -/
-theorem final_reset_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
+theorem final_reset_in_quarantine (Q : HealthyQueryAt S A V cfg cap) {t : Time}
     (ht : t ≤ Q.start +
       (16 * (healthyDrainLen S Q.index.1 : Time) +
         24 * ((Q.params.toParams.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) + 52) *

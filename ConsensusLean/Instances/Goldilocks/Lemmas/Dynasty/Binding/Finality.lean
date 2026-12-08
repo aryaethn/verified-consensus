@@ -5,25 +5,25 @@ public section
 namespace Consensus.Goldilocks.Dynasty.Binding
 open Consensus
 
-theorem transition_app_fields (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    {s t : ChainState gp.n (PolicyApp P)} {B : FGBlock gp.n}
-    (ht : stateTransition ⟨gp, policyRegistry P⟩ s B = some t) :
-    t.cfg.app.epoch = P.epochOf B.slot ∧
-      t.cfg.app.finalizedEpoch = P.epochOf (t.cfg.app.slots t.F) ∧
+theorem transition_app_fields (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {s t : ChainState gp.n CanonApp} {B : FGBlock gp.n}
+    (ht : stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ s B = some t) :
+    t.cfg.app.epoch = epochOf B.slot ∧
+      t.cfg.app.finalizedEpoch = epochOf (t.cfg.app.slots t.F) ∧
       t.cfg.app.slots = Function.update s.cfg.app.slots B.root B.slot := by
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   dsimp only
   unfold rotate
   split <;> exact ⟨rfl, rfl, rfl⟩
 
-theorem replay_app_slots (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
-    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s)
+theorem replay_app_slots (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {chain : List (FGBlock gp.n)} {s : ChainState gp.n CanonApp}
+    (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s)
     (unique : ∀ B ∈ chain, ∀ C ∈ chain, B.root = C.root → B = C)
     (ng : ∀ B ∈ chain, B.root ≠ gp.genesis) :
     s.cfg.app.slots gp.genesis = 0 ∧
       ∀ B ∈ chain, s.cfg.app.slots B.root = B.slot := by
-  apply replay_induction ⟨gp, policyRegistry P⟩ (P := fun c s =>
+  apply replay_induction ⟨gp, canonicalRegistry _ epochOf⟩ (P := fun c s =>
     (∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) →
       (∀ B ∈ c, B.root ≠ gp.genesis) →
       s.cfg.app.slots gp.genesis = 0 ∧
@@ -34,7 +34,7 @@ theorem replay_app_slots (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
     have old := ih (fun X hX Y hY =>
       hu X (List.mem_append_left _ hX) Y (List.mem_append_left _ hY))
       (fun X hX => hn X (List.mem_append_left _ hX))
-    rw [(transition_app_fields gp P ht).2.2]
+    rw [(transition_app_fields gp epochOf ht).2.2]
     refine ⟨?_, ?_⟩
     · rw [Function.update_of_ne (Ne.symm (hn B (by simp)))]
       exact old.1
@@ -51,15 +51,15 @@ theorem replay_app_slots (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
         exact Function.update_self _ _ _
 
 set_option backward.isDefEq.respectTransparency false in
-theorem replay_app_epoch (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+theorem replay_app_epoch (gp : FG.FGParams) (epochOf : Nat → Nat)
     {pre : List (FGBlock gp.n)} {B : FGBlock gp.n}
-    {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ (pre ++ [B]) = some s) :
-    s.cfg.app.epoch = P.epochOf B.slot ∧
-      s.cfg.app.finalizedEpoch = P.epochOf (s.cfg.app.slots s.F) := by
+    {s : ChainState gp.n CanonApp}
+    (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ (pre ++ [B]) = some s) :
+    s.cfg.app.epoch = epochOf B.slot ∧
+      s.cfg.app.finalizedEpoch = epochOf (s.cfg.app.slots s.F) := by
   rw [replay_append, Option.bind_eq_some_iff] at hr
   obtain ⟨t, _, ht⟩ := hr
-  exact ⟨(transition_app_fields gp P ht).1, (transition_app_fields gp P ht).2.1⟩
+  exact ⟨(transition_app_fields gp epochOf ht).1, (transition_app_fields gp epochOf ht).2.1⟩
 
 def RootLinked (parent : Nat → Nat) : Nat → List Nat → Prop
   | _, [] => True
@@ -137,35 +137,34 @@ theorem rootLinked_map {n : Nat} (parent : Nat → Nat) (genesis : Nat)
 set_option backward.isDefEq.respectTransparency false in
 theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
     (candidate : List Nat) (hlast : candidate.getLast? = some root)
-    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg M).actualBlock r b)
+    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg).actualBlock r b)
     (hp : ∀ p ∈ candidate.zip candidate.tail,
-      (AsChainShape.decoder S (cfg.policies M) r).parent p.2 = p.1)
-    (hg : candidate.head?.map (AsChainShape.decoder S (cfg.policies M) r).parent =
+      (AsChainShape.decoder S cfg.epochOf r).parent p.2 = p.1)
+    (hg : candidate.head?.map (AsChainShape.decoder S cfg.epochOf r).parent =
       some S.genesisRoot) :
-    ∃ hn ik, AsChainShape.firstHolder S (fun n => (cfg.policies M n).toFGPolicy)
+    ∃ hn ik, AsChainShape.firstHolder S cfg.epochOf
         r hn root = some ik ∧
       candidate = (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root).map
         (·.root) := by
   classical
   obtain ⟨hn, hb, hng⟩ := hb
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let epochOf := cfg.epochOf
   obtain ⟨B, he⟩ := Option.isSome_iff_exists.mp hb
-  have hex : (AsChainShape.firstHolder S P r hn root).isSome := by
+  have hex : (AsChainShape.firstHolder S epochOf r hn root).isSome := by
     unfold AsChainShape.heldBlock at he
-    change (AsChainShape.firstHolder S P r hn root).bind _ = some B at he
-    cases hf : AsChainShape.firstHolder S P r hn root with
+    change (AsChainShape.firstHolder S epochOf r hn root).bind _ = some B at he
+    cases hf : AsChainShape.firstHolder S epochOf r hn root with
     | none => simp [hf] at he
     | some ik => rfl
   obtain ⟨ik, hik⟩ := Option.isSome_iff_exists.mp hex
-  obtain ⟨hi, hh, held⟩ := firstHolder_facts S P r hn root ik hik
+  obtain ⟨hi, hh, held⟩ := firstHolder_facts S epochOf r hn root ik hik
   obtain ⟨C, hc⟩ := Option.isSome_iff_exists.mp held
-  have hs := Simulation.engine_reachable S P r.2 hn (r.2.key ik.2) ik.1
+  have hs := Simulation.engine_reachable S epochOf r.2 hn (r.2.key ik.2) ik.1
   have hcr := Store.root_eq_key hs hc
   have hm : C ∈ ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.toStore.tree := by
     change _ = _
@@ -190,11 +189,11 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
   let chain := (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root).map
     (Store.blockView AsChainShape.encodeAC)
   have fields : ∀ b ∈ chain,
-      (AsChainShape.decoder S (cfg.policies M) r).parent b.root = b.parent := by
+      (AsChainShape.decoder S cfg.epochOf r).parent b.root = b.parent := by
     intro b hb
     obtain ⟨X, hx, rfl⟩ := List.mem_map.mp hb
     have mem := Store.chains_mem hs root X hx
-    have df := decoder_fields S (cfg.policies M) r hn hv hcol _ _ hi hh mem
+    have df := decoder_fields S cfg.epochOf r hn hv hcol _ _ hi hh mem
     exact df.2.2
   have linked := rootLinked_map _ S.genesisRoot chain
     (Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs root)) fields
@@ -202,8 +201,8 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
       (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root).map (·.root) :=
     List.map_map
   rw [← roots]
-  apply rootLinked_eq (AsChainShape.decoder S (cfg.policies M) r).parent
-    (AsChainShape.decoder S (cfg.policies M) r).slot S.genesisRoot candidate
+  apply rootLinked_eq (AsChainShape.decoder S cfg.epochOf r).parent
+    (AsChainShape.decoder S cfg.epochOf r).slot S.genesisRoot candidate
     (chain.map (·.root)) (rootLinked_of_zip _ _ _ hg hp) linked
   · intro x hx
     rcases List.mem_append.mp hx with hx | hx
@@ -211,16 +210,16 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
     · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
       exact held_chain_non_genesis hs root b hb
   · intro x hx
-    apply parent_slot_clean S cfg M r hv hcol x
+    apply parent_slot_clean S cfg r hv hcol x
     rcases List.mem_append.mp hx with hx | hx
     · exact ha x hx
     · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
       change b ∈ List.map (Store.blockView AsChainShape.encodeAC)
         (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root) at hb
       obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hb
-      have he := heldBlock_chain S P r hn hv hcol _ _ hi root hX
+      have he := heldBlock_chain S epochOf r hn hv hcol _ _ hi root hX
       exact ⟨hn, by
-        change (AsChainShape.heldBlock S P r hn X.root).isSome
+        change (AsChainShape.heldBlock S epochOf r hn X.root).isSome
         rw [he]; trivial,
         held_chain_non_genesis hs root _ (List.mem_map.mpr ⟨X, hX, rfl⟩)⟩
   · have lc : candidate.getLastD S.genesisRoot = root := by
@@ -231,26 +230,25 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 theorem finalized_prefix_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
     (candidate : List Nat) (hlast : candidate.getLast? = some root)
-    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg M).actualBlock r b)
+    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg).actualBlock r b)
     (hp : ∀ p ∈ candidate.zip candidate.tail,
-      (AsChainShape.decoder S (cfg.policies M) r).parent p.2 = p.1)
-    (hg : candidate.head?.map (AsChainShape.decoder S (cfg.policies M) r).parent =
+      (AsChainShape.decoder S cfg.epochOf r).parent p.2 = p.1)
+    (hg : candidate.head?.map (AsChainShape.decoder S cfg.epochOf r).parent =
       some S.genesisRoot) :
-    (AsChainShape.execution S cfg M).finalizedPrefix r root <+: candidate := by
-  obtain ⟨hn, ik, hik, rfl⟩ := actual_chain_exact S cfg M r hv hcol root hb
+    (AsChainShape.execution S cfg).finalizedPrefix r root <+: candidate := by
+  obtain ⟨hn, ik, hik, rfl⟩ := actual_chain_exact S cfg r hv hcol root hb
     candidate hlast ha hp hg
-  let P := fun n => (cfg.policies M n).toFGPolicy
-  change AsChainShape.finalizedPrefix S P r root <+: _
-  have hik' : AsChainShape.firstHolder S P r hn root = some ik := hik
+  let epochOf := cfg.epochOf
+  change AsChainShape.finalizedPrefix S epochOf r root <+: _
+  have hik' : AsChainShape.firstHolder S epochOf r hn root = some ik := hik
   simp only [AsChainShape.finalizedPrefix, dite_eq_left hn, hik']
   have aux : ∀ (c : List (FGBlock (Fintype.card V)))
-      (o : Option (ChainState (Fintype.card V) (PolicyApp (P (Fintype.card V))))),
+      (o : Option (ChainState (Fintype.card V) CanonApp)),
       ((o.map fun s => (AsChainShape.prefixThrough S.genesisRoot s.F c).map
         (·.root)).getD []) <+: c.map (·.root) := by
     intro c o
@@ -261,7 +259,7 @@ theorem finalized_prefix_exact {V : Type} [Fintype V] [DecidableEq V]
     ((((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root).map
       (Store.blockView AsChainShape.encodeAC))
     (replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
       ((((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains root).map
         (Store.blockView AsChainShape.encodeAC)))
   have roots : ∀ c : List (NodeBlock (S.params (Model.pubOf r.1) hn).toParams
@@ -294,35 +292,33 @@ private theorem prefixThrough_last {n : Nat} (genesis root : Nat)
 set_option backward.isDefEq.respectTransparency false in
 theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
-    (h f : Nat) (marker : (AsChainShape.decoder S (cfg.policies M) r).marker root = some (h, f)) :
-    h = (cfg.policies M (Fintype.card V)).epochOf
-        ((AsChainShape.decoder S (cfg.policies M) r).slot root) ∧
-      f = (cfg.policies M (Fintype.card V)).epochOf
-        ((AsChainShape.execution S cfg M).finalizedSlot r root) := by
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
+    (h f : Nat) (marker : (AsChainShape.decoder S cfg.epochOf r).marker root = some (h, f)) :
+    h = cfg.epochOf
+        ((AsChainShape.decoder S cfg.epochOf r).slot root) ∧
+      f = cfg.epochOf
+        ((AsChainShape.execution S cfg).finalizedSlot r root) := by
   classical
   obtain ⟨hn, held, ng⟩ := hb
-  let P := cfg.policies M
-  let Q := fun n => (P n).toFGPolicy
-  change (AsChainShape.heldBlock S Q r hn root).isSome at held
+  let epochOf := cfg.epochOf
+  change (AsChainShape.heldBlock S epochOf r hn root).isSome at held
   unfold AsChainShape.heldBlock at held
-  cases he : AsChainShape.firstHolder S Q r hn root with
+  cases he : AsChainShape.firstHolder S epochOf r hn root with
   | none => simp [he] at held
   | some ik =>
-    obtain ⟨hi, hh, held⟩ := firstHolder_facts S Q r hn root ik he
+    obtain ⟨hi, hh, held⟩ := firstHolder_facts S epochOf r hn root ik he
     obtain ⟨B, hB⟩ := Option.isSome_iff_exists.mp held
     let st := ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg
-    have hs := Simulation.engine_reachable S Q r.2 hn (r.2.key ik.2) ik.1
+    have hs := Simulation.engine_reachable S epochOf r.2 hn (r.2.key ik.2) ik.1
     have br := Store.root_eq_key hs hB
     have bm : B ∈ st.toStore.tree := by change _ = _; rwa [br]
     let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
     have rep := Store.chains_replay hs root
     change replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } chain = some (st.chainState root) at rep
+      registry := canonicalRegistry _ epochOf } chain = some (st.chainState root) at rep
     have nonempty : st.chains root ≠ [] := by
       intro empty
       have last := Store.chains_last hs bm
@@ -339,23 +335,23 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
         exact ⟨pre.map (Store.blockView AsChainShape.encodeAC), by
           simp only [chain, hc, List.map_append, List.map_singleton, eq]⟩
     obtain ⟨pre, endeq⟩ := chainend
-    have fields := decoder_fields S P r hn hv hcol _ _ hi hh bm
+    have fields := decoder_fields S epochOf r hn hv hcol _ _ hi hh bm
     have epochs := replay_app_epoch (S.params (Model.pubOf r.1) hn).toParams.fg
-      (P _).toFGPolicy (by rw [← endeq]; exact rep)
+      epochOf (by rw [← endeq]; exact rep)
     simp only [AsChainShape.decoder, dite_eq_left hn] at marker
     dsimp only [Params.fg] at marker rep epochs ⊢
-    dsimp only [Q, P] at he
+    dsimp only [epochOf] at he
     rw [he, Option.bind_some] at marker
-    dsimp only [chain, st, P] at rep
+    dsimp only [chain, st, epochOf] at rep
     rw [rep] at marker
     cases hp : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (P _).toFGPolicy } chain.dropLast with
+        registry := canonicalRegistry _ epochOf } chain.dropLast with
     | none =>
-      dsimp only [Params.fg, chain, st, P] at hp
+      dsimp only [Params.fg, chain, st, epochOf] at hp
       simp only [hp] at marker
       cases marker
     | some a =>
-      dsimp only [Params.fg, chain, st, P] at hp
+      dsimp only [Params.fg, chain, st, epochOf] at hp
       rw [hp] at marker
       dsimp only at marker
       split at marker
@@ -390,32 +386,33 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
           have last := prefixThrough_last S.genesisRoot (st.chainState root).F chain
             nodup roots
           have clocks := replay_app_slots (S.params (Model.pubOf r.1) hn).toParams.fg
-            (P _).toFGPolicy rep unique
+            epochOf rep unique
             (held_chain_non_genesis hs root)
-          have slot : (AsChainShape.decoder S P r).slot (st.chainState root).F =
+          have slot : (AsChainShape.decoder S epochOf r).slot (st.chainState root).F =
               (st.chainState root).cfg.app.slots (st.chainState root).F := by
             rcases List.mem_cons.mp roots with hz | hm
-            · have gen := decoder_fields S P r hn hv hcol _ _ hi hh (Store.tree_coherent hs).2.2
+            · have gen := decoder_fields S epochOf r hn hv hcol _ _ hi hh
+                (Store.tree_coherent hs).2.2
               rw [hz]
               have zero : (st.chainState root).cfg.app.slots S.genesisRoot = 0 := clocks.1
-              change (AsChainShape.decoder S P r).slot S.genesisRoot = _
+              change (AsChainShape.decoder S epochOf r).slot S.genesisRoot = _
               rw [zero]
               exact gen.2.1
             · obtain ⟨X, hx, eq⟩ := List.mem_map.mp hm
               obtain ⟨Y, hy, rfl⟩ := List.mem_map.mp hx
               rw [← eq]
-              change (AsChainShape.decoder S P r).slot Y.root = _
-              rw [(decoder_fields S P r hn hv hcol _ _ hi hh
+              change (AsChainShape.decoder S epochOf r).slot Y.root = _
+              rw [(decoder_fields S epochOf r hn hv hcol _ _ hi hh
                 (Store.chains_mem hs root Y hy)).2.1]
               exact (clocks.2 _ (List.mem_map.mpr ⟨Y, hy, rfl⟩)).symm
-          change f = (P _).epochOf ((AsChainShape.decoder S P r).slot
-            ((AsChainShape.finalizedPrefix S Q r root).getLastD S.genesisRoot))
+          change f = epochOf ((AsChainShape.decoder S epochOf r).slot
+            ((AsChainShape.finalizedPrefix S epochOf r root).getLastD S.genesisRoot))
           simp only [AsChainShape.finalizedPrefix, dite_eq_left hn]
-          dsimp only [Q, P, Params.fg]
+          dsimp only [epochOf, Params.fg]
           rw [he]
           dsimp only
           rw [rep]
-          change f = (P _).epochOf ((AsChainShape.decoder S P r).slot
+          change f = epochOf ((AsChainShape.decoder S epochOf r).slot
             (((AsChainShape.prefixThrough S.genesisRoot (st.chainState root).F chain).map
               (·.root)).getLastD S.genesisRoot))
           rw [last, slot]

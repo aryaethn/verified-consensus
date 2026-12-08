@@ -1,30 +1,20 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Store
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Coverage
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Governing
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Metadata
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Bind
 
 public section
 namespace Consensus.Goldilocks.Dynasty
 
 theorem run_coverage : RunCoverage := by
-  intro S A V _ _ cfg C K hC M hM
+  intro S V _ _ cfg
   dsimp only
   intro r hv hcol v i hi hh
-  obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
-  refine ⟨?_, tests_coverage_clean S A V cfg C K hC M hM r hv hcol v i,
-    read_bounds_clean S A V cfg C K hC M hM r hv hcol v i hi hh⟩
-  intro s hs
-  refine ⟨governing_bounds_clean S A V cfg C K hC M hM r hv hcol v i hi hh s hs, ?_⟩
-  have exactLogs := Binding.governing_logs_clean_all S (cfg.policies M) r hv hcol
-  rw [cfg.policy_eq M] at exactLogs
-  have logs := exactLogs (C.serves M hM) K.service binding v i
-  have member := Set.mem_image_of_mem (fun s => s.log) hs
-  rw [logs] at member
-  change s.log ∈ M.installed
-    ((AsChainShape.interface S (cfg.policies M)).commitLog r s.chain)
-  rw [Binding.governing_chain S (cfg.policies M) r v i s hs]
-  exact member
+  have bind := Binding.bind_clean S cfg r hv hcol v i hi hh
+  exact ⟨fun s hs => (bind.2.1 s hs).1,
+    fun a b hab => ⟨(bind.2.2.1 a b hab).1, (bind.2.2.1 a b hab).2.1⟩,
+    fun g s hs => read_bounds_clean S V cfg r hv hcol v i hi hh g s hs,
+    Binding.pair_schedule_clean S cfg r hv hcol⟩
 
 end Consensus.Goldilocks.Dynasty
 end

@@ -117,18 +117,18 @@ theorem chainTo_congr {st' : Goldilocks.Store sp.toParams (AC.Payload sp.n)}
 omit hc hg ha in
 /-- Dynasty reads are nested already from local reachability and the AC frame law. -/
 theorem engine_nested {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (Shape.compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (Shape.compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :
     (Shape.chainTrace rho).Nested .finalized .confirmed := by
   intro v i _ _
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  have hr := engine_reachable S P rho hn v i
+  have hr := engine_reachable S epochOf rho hn v i
   have hs := store_local _ _ _ _ _ _ hr
   obtain ⟨_, hc, hg, ha, _, _, _, _, _, _, _, _, hframe, _⟩ := hs
   have hC := (AC.acConfirmed_lower hframe
-    (stateAt S P rho hn v i).envelope.node.ac
-    (stateAt S P rho hn v i).envelope.now).1
-  rw [read_eq_out S P rho hn, read_eq_out S P rho hn]
+    (stateAt S epochOf rho hn v i).envelope.node.ac
+    (stateAt S epochOf rho hn v i).envelope.now).1
+  rw [read_eq_out S epochOf rho hn, read_eq_out S epochOf rho hn]
   simp only [outOf]
   exact chainTo_prefix hc hg ha hC.2
 
@@ -158,19 +158,19 @@ theorem block_final_prefix {R : Registry sp.n}
 omit hc hg ha in
 /-- Finalized chains extend between all engine cuts, independently of fault or clock laws. -/
 theorem engine_final_monotone {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (Shape.compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (Shape.compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :
     (Shape.chainTrace rho).Monotone .finalized 0 := by
   intro v i j _ hij _ _ _
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   let sp := S.params (Model.pubOf E) hn
   let acp₀ := (goldilocksNode sp).genesisPayload
-  let first := (stateAt S P rho hn v i).fg
-  let Q := fun st : Store sp.toParams (AC.Payload sp.n) (policyRegistry (P sp.n)) =>
+  let first := (stateAt S epochOf rho hn v i).fg
+  let Q := fun st : Store sp.toParams (AC.Payload sp.n) (canonicalRegistry sp.n epochOf) =>
     Store.Reachable AsChainShape.encodeAC acp₀ st ∧
       (chainTo first.blocks (first.F.slot + 1) first.F).IsPrefix
         (chainTo st.blocks (st.F.slot + 1) st.F)
-  have hinit : Q first := ⟨engine_reachable S P rho hn v i, ⟨[], by simp⟩⟩
+  have hinit : Q first := ⟨engine_reachable S epochOf rho hn v i, ⟨[], by simp⟩⟩
   have hb : ∀ st st' B, Q st →
       Store.onBlock AsChainShape.encodeAC st B = some st' → Q st' := by
     intro st st' B h he
@@ -180,8 +180,8 @@ theorem engine_final_monotone {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     refine ⟨h.1.tail (Or.inr ⟨a, rfl⟩), ?_⟩
     unfold Goldilocks.Store.onAttestation
     split <;> exact h.2
-  have hlast := cuts_keep S P rho hn Q hb hat v hij hinit
-  rw [read_eq_out S P rho hn, read_eq_out S P rho hn]
+  have hlast := cuts_keep S epochOf rho hn Q hb hat v hij hinit
+  rw [read_eq_out S epochOf rho hn, read_eq_out S epochOf rho hn]
   exact hlast.2
 
 end Consensus.Goldilocks.Dynasty.Simulation

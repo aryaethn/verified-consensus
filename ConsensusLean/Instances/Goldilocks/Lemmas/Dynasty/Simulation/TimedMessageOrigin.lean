@@ -99,14 +99,14 @@ private theorem nm_recordOwn (st : AsChainShape.State sp R binding)
   · exact nm_recordBlock _ _ _ _
   · exact nm_nil
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 omit [DecidableEq V] in
 private theorem nm_act
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoMessage (actCuts S P hn st d) := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoMessage (actCuts S epochOf hn st d) := by
   cases d with
   | propose s hs => rw [actCuts_propose]; exact nm_proposal _
   | act s k => rw [actCuts_act]; exact nm_nil
@@ -114,8 +114,9 @@ private theorem nm_act
   | poll t => rw [actCuts_poll]; exact nm_poll _ _
 omit [DecidableEq V] in
 private theorem nm_release (k : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs :
-    NoMessage (releaseCuts S P rho hn k nd cs) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs :
+    NoMessage (releaseCuts S epochOf rho hn k nd cs) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil]; exact nm_nil
   | cons c cs ih =>
@@ -125,55 +126,57 @@ private theorem nm_release (k : Model.Key (pubOf E))
     · exact ih _
 omit [DecidableEq V] in
 private theorem nm_duty (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) d :
-    NoMessage (dutyCuts S P rho hn v nd d) := by
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d :
+    NoMessage (dutyCuts S epochOf rho hn v nd d) := by
   classical
   rw [dutyCuts_eq]
   split
-  · exact nm_append (nm_act S P hn _ _) (nm_release S P rho hn _ _ _)
+  · exact nm_append (nm_act S epochOf hn _ _) (nm_release S epochOf rho hn _ _ _)
   · exact nm_nil
 omit [DecidableEq V] in
 private theorem nm_duties (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) ds :
-    NoMessage (dutiesCuts S P rho hn v nd ds) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds :
+    NoMessage (dutiesCuts S epochOf rho hn v nd ds) := by
   induction ds generalizing nd with
   | nil => rw [dutiesCuts_nil]; exact nm_nil
-  | cons d ds ih => rw [dutiesCuts_cons]; exact nm_append (nm_duty S P rho hn _ _ _) (ih _)
+  | cons d ds ih => rw [dutiesCuts_cons]; exact nm_append (nm_duty S epochOf rho hn _ _ _) (ih _)
 omit [DecidableEq V] in
 theorem engineTickCuts_no_message (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
-    (hc : .ac l ∈ engineTickCuts S P rho hn v t nd) (m) : l.call ≠ .message m := by
-  have h : NoMessage (engineTickCuts S P rho hn v t nd) := by
+    (hc : .ac l ∈ engineTickCuts S epochOf rho hn v t nd) (m) : l.call ≠ .message m := by
+  have h : NoMessage (engineTickCuts S epochOf rho hn v t nd) := by
     rw [engineTickCuts_eq]
     split
     · rw [dutiesGossipCuts_eq]
-      exact nm_append (nm_duties S P rho hn _ _ _) (nm_release S P rho hn _ _ _)
+      exact nm_append (nm_duties S epochOf rho hn _ _ _) (nm_release S epochOf rho hn _ _ _)
     · exact nm_nil
   exact h l hc m
 
 theorem nativeACTrace_message_origin (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : (nativeACTrace S P rho hn).CallAt y k l)
+    (hc : (nativeACTrace S epochOf rho hn).CallAt y k l)
     {m} (hm : l.call = .message m) :
     ∃ i o t, rho.events[i]? = some (.deliver (rho.key y) o t) ∧
-      nativeCutMap S P rho hn i ≤ k ∧ (nativeACTrace S P rho hn).time k = t := by
-  have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+      nativeCutMap S epochOf rho hn i ≤ k ∧ (nativeACTrace S epochOf rho hn).time k = t := by
+  have hcn := (nativeACTrace_callAt S epochOf rho hn y k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hcn.2
   have hkey : e.node = rho.key y := by
     rw [← hcn.1, hnode]
     exact (rho.key.apply_symm_apply e.node).symm
   cases e with
   | tick v t =>
-    change (timedCutsAt S P rho hn v i)[j]? = _ at hg
-    rw [timedCutsAt_tick S P rho hn v i t he] at hg
+    change (timedCutsAt S epochOf rho hn v i)[j]? = _ at hg
+    rw [timedCutsAt_tick S epochOf rho hn v i t he] at hg
     obtain ⟨c, hmem, hc'⟩ := List.mem_map.mp (List.mem_of_getElem? hg)
     cases Prod.mk.inj hc' |>.2
-    exact (engineTickCuts_no_message S P rho hn _ _ _ l hmem m hm).elim
+    exact (engineTickCuts_no_message S epochOf rho hn _ _ _ l hmem m hm).elim
   | restart v t =>
-    change (timedCutsAt S P rho hn v i)[j]? = _ at hg
-    rw [timedCutsAt_restart S P rho hn v i t he, restartCuts_eq] at hg
+    change (timedCutsAt S epochOf rho hn v i)[j]? = _ at hg
+    rw [timedCutsAt_restart S epochOf rho hn v i t he, restartCuts_eq] at hg
     have hmem := List.mem_of_getElem? hg
     simp only [Node.restart, Node.acCall, List.mem_map, List.mem_singleton] at hmem
     obtain ⟨c, rfl, heq⟩ := hmem
@@ -185,7 +188,7 @@ theorem nativeACTrace_message_origin (hv : rho.ExecutionValid)
     refine ⟨i, o, t, ?_, by omega, ?_⟩
     · simpa only [show v = rho.key y from hkey] using he
     · rw [nativeACTrace_time_eq]
-      exact timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+      exact timedCutsAt_clock S epochOf rho hn hv he rfl (List.mem_of_getElem? hg)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

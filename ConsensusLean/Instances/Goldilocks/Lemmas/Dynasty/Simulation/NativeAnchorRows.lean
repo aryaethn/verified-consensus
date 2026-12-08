@@ -19,7 +19,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Rows signed for the actual proposal parent's entry have the fields the
@@ -28,7 +28,7 @@ the signer at a high height is a report below the parent
 (`final_report_parent_ancestry`), so earlier same-height sources agree, and the
 record kernel names the parent's justification at its height. This is the
 entry-field input of `final_anchor_rows_of_entry_fields`. -/
-theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -67,7 +67,7 @@ theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
               ((Q.trace.state p m).fg.σ T.root).J)) := by
   intro T hT hTP hTe hTh z j att hz hs hjc hah _
   obtain ⟨C, hcall⟩ := hs
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -209,7 +209,7 @@ one would raise the parent), so its reporter signs the parent's entry row
 (`final_seed_signatures`), with the counted fields (`final_entry_row_fields`)
 and delivery before the proposal (`final_seed_row_delivery`). Report
 acquisition and the parent's live budget remain explicit. -/
-theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -240,8 +240,8 @@ theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       ((Q.trace.state p (q + 1)).fg.σ B.root).h)
     (hbudget : selectedBudget Q.run.2
       ((FGExecution.dynasty { Q.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+        registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+        (((Simulation.nativeTrace S cfg.epochOf
           Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState Pr.root)) d)
     (hrep : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
       ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
@@ -252,8 +252,8 @@ theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     ∃ ids : Finset (Fin (Fintype.card V)),
       ((QuorumFamily.installed (Fintype.card V)).model
         ((FGExecution.dynasty { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+          (((Simulation.nativeTrace S cfg.epochOf
             Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState Pr.root))).Q ids ∧
       ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
         (∃ i < q + 1, Q.trace.ProcessAttAt p i a) ∧
@@ -265,7 +265,7 @@ theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
             ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).pending →
           a.fin = some (((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).hj,
             ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).J)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -361,7 +361,7 @@ every reporter reports above the anchor, or some reporter reports strictly
 higher above it. At an equal-height parent the second case is impossible (a
 higher report raises the parent), so the first applies. Report acquisition and
 the parent's live budget remain explicit. -/
-theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -392,8 +392,8 @@ theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {
       ((Q.trace.state p (q + 1)).fg.σ B.root).h)
     (hbudget : selectedBudget Q.run.2
       ((FGExecution.dynasty { Q.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+        registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+        (((Simulation.nativeTrace S cfg.epochOf
           Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState Pr.root)) d)
     (hcover :
       (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
@@ -412,8 +412,8 @@ theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {
     ∃ ids : Finset (Fin (Fintype.card V)),
       ((QuorumFamily.installed (Fintype.card V)).model
         ((FGExecution.dynasty { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+          (((Simulation.nativeTrace S cfg.epochOf
             Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState Pr.root))).Q ids ∧
       ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
         (∃ i < q + 1, Q.trace.ProcessAttAt p i a) ∧
@@ -429,7 +429,7 @@ theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {
   · exact final_anchor_rows_native Q hsrc ha hqa hc hxd hg hR hzd hcd hgc hcx hdx hpX ho htq
       hpar hB hBP heq hhigh hbudget hall
   exfalso
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by

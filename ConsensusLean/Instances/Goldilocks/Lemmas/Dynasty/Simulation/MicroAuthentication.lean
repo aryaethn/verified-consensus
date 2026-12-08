@@ -196,16 +196,16 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 private theorem actCuts_not_block
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (B : Blk (S.params (pubOf E) hn)) :
-    .fg (.block B acc) ∉ actCuts S P hn st d := by
+    .fg (.block B acc) ∉ actCuts S epochOf hn st d := by
   cases d with
   | act s k => rw [actCuts_act]; simp
   | propose s hs => rw [actCuts_propose, proposalCuts_eq]; simp
@@ -214,13 +214,14 @@ private theorem actCuts_not_block
 
 omit [DecidableEq V] in
 private theorem releaseCuts_block_source (key : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (B : Blk (S.params (pubOf E) hn))
     (hown : ∀ c ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) c)
-    (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn key nd cs) :
+    (hc : .fg (.block B acc) ∈ releaseCuts S epochOf rho hn key nd cs) :
     blockObj (S.params (pubOf E) hn) B ∈
-        (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+        (Model.releaseAll
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
           rho.hash key nd cs).2 ∧
       B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
         B.parent ≠ none := by
@@ -246,10 +247,10 @@ private theorem releaseCuts_block_source (key : Model.Key (pubOf E))
 
 omit [DecidableEq V] in
 private theorem dutyCuts_block_source (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (B : Blk (S.params (pubOf E) hn))
-    (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
+    (hc : .fg (.block B acc) ∈ dutyCuts S epochOf rho hn v nd d) :
     blockObj (S.params (pubOf E) hn) B ∈ (rho.dutyStep v nd d).2 ∧
       B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
         B.parent ≠ none := by
@@ -259,17 +260,17 @@ private theorem dutyCuts_block_source (v : V)
   · rename_i hg
     rw [ite_eq_left hg]
     rcases List.mem_append.mp hc with hc | hc
-    · exact (actCuts_not_block S P hn nd.st d B hc).elim
-    · exact releaseCuts_block_source S P rho hn _ _ _ B
-        (candidate_canonical S P rho hn v nd d) hc
+    · exact (actCuts_not_block S epochOf hn nd.st d B hc).elim
+    · exact releaseCuts_block_source S epochOf rho hn _ _ _ B
+        (candidate_canonical S epochOf rho hn v nd d) hc
   · cases hc
 
 omit [DecidableEq V] in
 private theorem dutiesCuts_block_source (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (B : Blk (S.params (pubOf E) hn))
-    (hc : .fg (.block B acc) ∈ dutiesCuts S P rho hn v nd ds) :
+    (hc : .fg (.block B acc) ∈ dutiesCuts S epochOf rho hn v nd ds) :
     blockObj (S.params (pubOf E) hn) B ∈ (rho.runDuties v nd ds).2 ∧
       B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
         B.parent ≠ none := by
@@ -279,27 +280,28 @@ private theorem dutiesCuts_block_source (v : V)
     rw [dutiesCuts_cons] at hc
     rw [rho.runDuties_cons]
     rcases List.mem_append.mp hc with hc | hc
-    · obtain ⟨hb, hr⟩ := dutyCuts_block_source S P rho hn v nd d B hc
+    · obtain ⟨hb, hr⟩ := dutyCuts_block_source S epochOf rho hn v nd d B hc
       exact ⟨List.mem_append_left _ hb, hr⟩
     · obtain ⟨hb, hr⟩ := ih _ hc
       exact ⟨List.mem_append_right _ hb, hr⟩
 
 omit [DecidableEq V] in
 private theorem gossipCuts_not_block (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (B : Blk (S.params (pubOf E) hn)) :
-    .fg (.block B acc) ∉ releaseCuts S P rho hn (rho.ownKey v) nd
+    .fg (.block B acc) ∉ releaseCuts S epochOf rho hn (rho.ownKey v) nd
       (Model.gossipCandidates
-          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) nd.st t) := by
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+              E) nd.st t) := by
   intro hc
   have hg (o) (ho : o ∈ Model.gossipCandidates
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) nd.st t) :
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) nd.st t) :
       CanonicalOwn (sp := S.params (pubOf E) hn) o := by
     obtain ⟨mc, _, rfl⟩ := Model.mem_gossipCandidates.mp ho
     rw (config := { transparency := .default }) [canonicalOwn_iff]
     intro k s hd cs he
     cases he
-  obtain ⟨hb, _⟩ := releaseCuts_block_source S P rho hn _ nd _ B hg hc
+  obtain ⟨hb, _⟩ := releaseCuts_block_source S epochOf rho hn _ nd _ B hg hc
   have hm := Model.releaseAll_subset _ _ _ _ _ hb
   obtain ⟨mc, _, he⟩ := Model.mem_gossipCandidates.mp hm
   have hh := congrArg Model.Obj.auth he
@@ -308,25 +310,25 @@ private theorem gossipCuts_not_block (v : V) (t : Time)
 
 omit [DecidableEq V] in
 theorem dutiesGossipCuts_block_source (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (B : Blk (S.params (pubOf E) hn))
-    (hc : .fg (.block B acc) ∈ dutiesGossipCuts S P rho hn v t nd ds) :
+    (hc : .fg (.block B acc) ∈ dutiesGossipCuts S epochOf rho hn v t nd ds) :
     blockObj (S.params (pubOf E) hn) B ∈ (rho.runDuties v nd ds).2 ∧
       B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
         B.parent ≠ none := by
   rw [dutiesGossipCuts_eq] at hc
   rcases List.mem_append.mp hc with hc | hc
-  · exact dutiesCuts_block_source S P rho hn v nd ds B hc
-  · exact (gossipCuts_not_block S P rho hn v t _ B hc).elim
+  · exact dutiesCuts_block_source S epochOf rho hn v nd ds B hc
+  · exact (gossipCuts_not_block S epochOf rho hn v t _ B hc).elim
 
 /-- Every block micro-label has its exact source in this engine event,
 and authenticates the header hash before the state update is projected. -/
 theorem timedCutsAt_block_call_source {i j : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) {t : Time} (B : Blk (S.params (pubOf E) hn))
-    (hc : (timedCutsAt S P rho hn e.node i)[j]? = some (t, .fg (.block B acc))) :
+    (hc : (timedCutsAt S epochOf rho hn e.node i)[j]? = some (t, .fg (.block B acc))) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none ∧
       ((rho.SendsAt e.node i e.time ∧ blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i) ∨
@@ -336,71 +338,71 @@ theorem timedCutsAt_block_call_source {i j : Nat}
   cases e with
   | tick v u =>
     simp only [Model.Event.node, Model.Event.time] at hm ⊢
-    rw [timedCutsAt_tick S P rho hn v i u he] at hm
+    rw [timedCutsAt_tick S epochOf rho hn v i u he] at hm
     obtain ⟨c, hc, htc⟩ := List.mem_map.mp hm
     cases htc
     rw [engineTickCuts_eq] at hc
     split at hc
     · rename_i hawake
-      obtain ⟨hb, hr, hp⟩ := dutiesGossipCuts_block_source S P rho hn v _ _ _ B hc
+      obtain ⟨hb, hr, hp⟩ := dutiesGossipCuts_block_source S epochOf rho hn v _ _ _ B hc
       refine ⟨hr, hp, Or.inl ⟨Or.inl he, ?_⟩⟩
       simp only [Model.Run.releasesAt, he, Model.Run.tick, hawake, ↓reduceIte]
       exact List.mem_append_left _ hb
     · cases hc
   | restart v u =>
     simp only [Model.Event.node, Model.Event.time] at hm ⊢
-    rw [timedCutsAt_restart S P rho hn v i u he] at hm
+    rw [timedCutsAt_restart S epochOf rho hn v i u he] at hm
     obtain ⟨c, hc, htc⟩ := List.mem_map.mp hm
     cases htc
     rw [restartCuts_eq] at hc
     simp [Node.restart, Node.acCall] at hc
   | deliver v o u =>
     simp only [Model.Event.node, Model.Event.time] at hm ⊢
-    rw [timedCutsAt_deliver S P rho hn v i u o he] at hm
+    rw [timedCutsAt_deliver S epochOf rho hn v i u o he] at hm
     obtain ⟨c, hc, htc⟩ := List.mem_map.mp hm
     cases htc
     rcases List.mem_append.mp hc with hc | hc
     · obtain ⟨c, hcontains, hdec⟩ := visitCuts_block_call_source _ _ _ o B hc
       have hwire := Goldilocks.Simulation.eq_blockObj_of_decodeBlock hdec
-      have hd := decoded_root_auth S P rho hn (hwire ▸ hcontains) (hwire ▸ hdec)
+      have hd := decoded_root_auth S epochOf rho hn (hwire ▸ hcontains) (hwire ▸ hdec)
       exact ⟨hd.1, hd.2, Or.inr ⟨o, rfl, hwire ▸ hcontains⟩⟩
-    · obtain ⟨hb, hr, hp⟩ := dutiesGossipCuts_block_source S P rho hn v u _ _ B hc
+    · obtain ⟨hb, hr, hp⟩ := dutiesGossipCuts_block_source S epochOf rho hn v u _ _ B hc
       refine ⟨hr, hp, Or.inl ⟨Or.inr ⟨o, he⟩, ?_⟩⟩
       simp only [Model.Run.releasesAt, he, Model.Run.deliver]
       exact List.mem_append_left _ hb
 
 theorem timedCutsAt_block_source {i j : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) {t : Time} (B : Blk (S.params (pubOf E) hn))
-    (hc : (timedCutsAt S P rho hn e.node i)[j]? = some (t, .fg (.block B true))) :
+    (hc : (timedCutsAt S epochOf rho hn e.node i)[j]? = some (t, .fg (.block B true))) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none ∧
       ((rho.SendsAt e.node i e.time ∧ blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i) ∨
         ∃ o, e = .deliver e.node o e.time ∧
           Model.Obj.Contains o (blockObj (S.params (pubOf E) hn) B)) :=
-  timedCutsAt_block_call_source S P rho hn he B hc
+  timedCutsAt_block_call_source S epochOf rho hn he B hc
 
 /-- Source authentication and observation at the block label's own time.
 Only object provenance is transported to the engine observation vocabulary. -/
 theorem nativeTrace_block_call_observed (hv : rho.ExecutionValid) {y : Fin (Fintype.card V)}
     {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B acc)))
-    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    (hc : (nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B acc)))
+    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time k)) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none ∧ blockObj (S.params (pubOf E) hn) B ∈ rho.Observed := by
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
-  have ht := nativeTrace_at S P rho hn he hg
-  have htime : (nativeTrace S P rho hn).time k = e.time := by
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2
+  have ht := nativeTrace_at S epochOf rho hn he hg
+  have htime : (nativeTrace S epochOf rho hn).time k = e.time := by
     rw [hk, ht.2.1]
-    exact timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+    exact timedCutsAt_clock S epochOf rho hn hv he rfl (List.mem_of_getElem? hg)
   have hy : rho.key y = e.node := by
     rw [← hc.1, hnode]
     exact rho.key.apply_symm_apply _
   have hh' : rho.point.HonestAt e.node e.time := by
     change e.node ∉ rho.faultyAt e.time
     rwa [htime, hy] at hh
-  obtain ⟨hr, hp, hs⟩ := timedCutsAt_block_call_source S P rho hn he B hg
+  obtain ⟨hr, hp, hs⟩ := timedCutsAt_block_call_source S epochOf rho hn he B hg
   refine ⟨hr, hp, e.node, i + 1, ?_, ?_, ?_⟩
   · exact Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1
   · simpa only [Model.Run.cutTime, he] using hh'
@@ -411,43 +413,43 @@ theorem nativeTrace_block_call_observed (hv : rho.ExecutionValid) {y : Fin (Fint
 
 theorem nativeTrace_block_observed (hv : rho.ExecutionValid) {y : Fin (Fintype.card V)}
     {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)))
-    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    (hc : (nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B true)))
+    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time k)) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none ∧ blockObj (S.params (pubOf E) hn) B ∈ rho.Observed :=
-  nativeTrace_block_call_observed S P rho hn hv hc hh
+  nativeTrace_block_call_observed S epochOf rho hn hv hc hh
 
 /-- The native post-state at a real label is its one actual micro transition. -/
 theorem nativeTrace_post_cut {k : Nat}
     {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : (nativeTrace S P rho hn).label k = some c) :
-    (nativeTrace S P rho hn).post k =
-      Node.cutPost AsChainShape.encodeAC ((nativeTrace S P rho hn).node k)
-        ((nativeTrace S P rho hn).time k)
-        ((nativeTrace S P rho hn).state ((nativeTrace S P rho hn).node k) k) c := by
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc
-  have ht := nativeTrace_at S P rho hn he hg
+    (hc : (nativeTrace S epochOf rho hn).label k = some c) :
+    (nativeTrace S epochOf rho hn).post k =
+      Node.cutPost AsChainShape.encodeAC ((nativeTrace S epochOf rho hn).node k)
+        ((nativeTrace S epochOf rho hn).time k)
+        ((nativeTrace S epochOf rho hn).state ((nativeTrace S epochOf rho hn).node k) k) c := by
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc
+  have ht := nativeTrace_at S epochOf rho hn he hg
   rw [hnode, hk, ht.2.1, ht.2.2.2.2.2,
-    nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hg).1.le]
-  exact timedMicroState_succ S P rho hn e.node i j hg
+    nativeTrace_state_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hg).1.le]
+  exact timedMicroState_succ S epochOf rho hn e.node i j hg
 
 /-- Every flattened prefix retains a native reachable store, including silent
 tails beyond the final label. -/
 theorem nativeTrace_store_reachable (y : Fin (Fintype.card V)) (k : Nat) :
     Store.Reachable AsChainShape.encodeAC
       (goldilocksNode (S.params (pubOf E) hn)).genesisPayload
-      ((nativeTrace S P rho hn).state y k).fg := by
+      ((nativeTrace S epochOf rho hn).state y k).fg := by
   induction k with
   | zero =>
     rw [Trace.state, nativeTrace_init_eq]
-    exact engine_reachable S P rho hn (rho.key y) 0
+    exact engine_reachable S epochOf rho hn (rho.key y) 0
   | succ k ih =>
     rw [Trace.state]
     split
     · rename_i h
       obtain ⟨hy, hl⟩ := h
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hl
-      rw [nativeTrace_post_cut S P rho hn hc, hy]
+      rw [nativeTrace_post_cut S epochOf rho hn hc, hy]
       exact cutPost_reachable _ _ _ _ _ c ih
     · exact ih
 
@@ -455,10 +457,10 @@ theorem nativeTrace_store_reachable (y : Fin (Fintype.card V)) (k : Nat) :
 authenticated header and a genuinely observed, credentialed source object. -/
 theorem nativeTrace_held_authenticated (hv : rho.ExecutionValid)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time)
-    (ht : ∀ j < k, (nativeTrace S P rho hn).time j ≤ t)
+    (ht : ∀ j < k, (nativeTrace S epochOf rho hn).time j ≤ t)
     (hh : rho.key y ∉ rho.faultyAt t)
     {B : Blk (S.params (pubOf E) hn)}
-    (hb : B ∈ ((nativeTrace S P rho hn).state y k).fg.tree)
+    (hb : B ∈ ((nativeTrace S epochOf rho hn).state y k).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none ∧ blockObj (S.params (pubOf E) hn) B ∈ rho.Observed := by
@@ -474,11 +476,11 @@ theorem nativeTrace_held_authenticated (hv : rho.ExecutionValid)
     · rename_i h
       obtain ⟨hy, hl⟩ := h
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hl
-      rw [nativeTrace_post_cut S P rho hn hc, hy] at hb
+      rw [nativeTrace_post_cut S epochOf rho hn hc, hy] at hb
       rcases cutPost_mem_origin _ _ _ c B hb with hb | he
       · exact ih (fun j hj => ht j (Nat.lt_succ_of_lt hj)) hb
       · subst c
-        exact nativeTrace_block_observed S P rho hn hv ⟨hy, hc⟩
+        exact nativeTrace_block_observed S epochOf rho hn hv ⟨hy, hc⟩
           (fun hf => hh (rho.faultyAt_mono (ht k (Nat.lt_succ_self _)) hf))
     · exact ih (fun j hj => ht j (Nat.lt_succ_of_lt hj)) hb
 

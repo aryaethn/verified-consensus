@@ -2,19 +2,31 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.LightBudgets
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Witness
 public import ConsensusLean.Proofs.RegimesRealizable.Main
+public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
+public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Valset
 import ConsensusLean.Lemmas.Problem.Constant
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
-/-! # The witness rows from a witness fit
+/-! # The witness rows and the deposit run on the stock kernels
 
-`WitnessFit K M`: at every public parameter set some transaction `x` and slot `z` keep `z` light
-in every table captured on an `x`-only log (`LightWitnessTx`), and `z` lies outside any fixed
-participation committee for which one fault does not stay below its tolerance `βK`. Under it
-every row of `DynamicActive` has a witness (`dynamicActive_of_fit`, `witness_rows_of_fit`): the
-stock witness kernels at transaction `x`, with the fault at index `z` of the run PKI, the placed
-selection (`placeSel`) and its committee, and the budgets of `light_budgets`. -/
+Every row of `DynamicActive` has a witness (`dynamicActive_witness`, `witness_rows_of`): the
+stock witness kernels at the ownerless transaction `0`, with the fault at index `z` of the run
+PKI, the placed selection (`placeSel`) and its committee. The fault index avoids every fixed
+participation committee of at most two keys (`exists_fault_index`). No request reaches a log, so
+every table is genesis membership, light at `z` (`run_budgets`).
+
+The deposit run (`depositRealized_witness`, `deposit_run_of`) is the healthy kernel with a
+deposit of `1` by the honest proposer's slot, submitted by it at time `0`, and a horizon past
+the change deadline. The deposit keeps `z` light, so the run stays inside both budgets. Final
+transaction liveness (`FinalTxLive`) finalizes it in the proposer's final log, through the read
+and request bindings; final proposal liveness (`HealthyLive`) gives an honest ready reader at a
+cut after the deadline, whose governing table applies it by change liveness.
+
+The run facts consumed are the coverage of the observed tables (`RunCoverage`), the request
+provenance of the shape (`RequestProvenance`), the bindings (`ValsetBindings`), `FinalTxLive`,
+`HealthyLive` and `ChangeLivenessAt`. -/
 
 namespace Consensus.Goldilocks.Dynasty.Realizable
 open Consensus Shape Goldilocks.AsChainShape
@@ -94,42 +106,65 @@ end Points
 section Rows
 
 variable (S : Setup) (A : ContractAssumptions S) (cfg : AsChainShape.AdapterConfig V)
-  (C : Valset.Advertisement V) (K : DynamicContract S A) (M : Valset.Policy (Valset.Slot V))
+  (K : DynamicContract S A)
 
-/-- The light transaction, the fault index `z` and an honest proposer index `q` of the placed
-committee at an environment. -/
-private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit K M) (E : Env V) :
-    ∃ (x : Tx) (z q : Fin (Fintype.card V)), LightWitnessTx M x z ∧ q ≠ z ∧
-      q ∈ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+/-- A fault index outside every fixed participation committee of at most two keys. -/
+private theorem exists_fault_index (hn : 5 ≤ Fintype.card V) (E : Env V) :
+    ∃ z : Fin (Fintype.card V), ∀ k T,
+      (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape (pubOf E)).skel.participationKind
+          = some k →
+        (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape (pubOf E)).skel.kindSel k =
+          .fixed T → z ∉ T ∨ 3 ≤ T.card := by
+  classical
+  by_cases hsmall : ∃ k T,
+      (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape (pubOf E)).skel.participationKind
+          = some k ∧
+        (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape (pubOf E)).skel.kindSel k =
+          .fixed T ∧ T.card < 3
+  · obtain ⟨k, T, hk, hT, hc⟩ := hsmall
+    obtain ⟨z, -, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (s := T) (t := (Finset.univ : Finset (Fin (Fintype.card V))))
+      (by
+        have he : (pubOf E).n = Fintype.card V := rfl
+        rw [Finset.card_univ, Fintype.card_fin]; omega)
+    refine ⟨z, fun k' T' hk' hT' => Or.inl ?_⟩
+    obtain rfl : k' = k := Option.some.inj (hk'.symm.trans hk)
+    obtain rfl : T' = T := Model.SelSpec.fixed.inj (hT'.symm.trans hT)
+    exact hz
+  · push Not at hsmall
+    exact ⟨⟨0, by omega⟩, fun k T hk hT => Or.inr (hsmall k T hk hT)⟩
+
+/-- The fault index `z` and an honest proposer index `q` of the placed committee at an
+environment. -/
+theorem placement (hn : 5 ≤ Fintype.card V) (E : Env V) :
+    ∃ (z q : Fin (Fintype.card V)), q ≠ z ∧
+      q ∈ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape))
         E z ∧
-      (z ∉ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+      (z ∉ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape))
           E z ∨
-        3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+        3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape))
           E z).card) := by
-  obtain ⟨x, z, hz, hT⟩ := (witnessFit_iff K M).mp hfit (pubOf E) rfl
+  obtain ⟨z, hT⟩ := exists_fault_index S cfg hn E
   have hpos := fun k => S.vote.committeeSize_pos (pubOf E) k
     (by change 0 < Fintype.card V; omega)
   obtain ⟨hne, hgood⟩ := placedCommittee_fit
-    (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) E hn z
+    (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)) E (by omega) z
     (fun k T hpk (hk : S.vote.kindSel (pubOf E) k = .fixed T) => by
       have h := hpos k
       rw [hk] at h
-      refine ⟨h, (hT k T hpk hk).imp (by simpa only [Fin.cast_eq_self] using id) fun hb => ?_⟩
-      have hb' : (1 : ℚ) < 1 / 2 * T.card := hb
-      have : (2 : ℚ) < T.card := by linarith only [hb']
-      exact_mod_cast this)
+      exact ⟨h, hT k T hpk hk⟩)
     (fun k m _ (hk : S.vote.kindSel (pubOf E) k = .sized m) => by
       have h := hpos k
       rw [hk] at h
       exact h)
   obtain ⟨q, hq, hqz⟩ : ∃ q ∈ placedCommittee
-      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) E z, q ≠ z := by
+      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)) E z, q ≠ z := by
     rcases hgood with hz' | h3
     · obtain ⟨q, hq⟩ := hne
       exact ⟨q, hq, fun h => hz' (h ▸ hq)⟩
     · obtain ⟨q, hq, hqz⟩ := Finset.exists_mem_ne (lt_of_lt_of_le (by decide) h3) z
       exact ⟨q, hq, hqz⟩
-  exact ⟨x, z, q, hz, hqz, hq, hgood⟩
+  exact ⟨z, q, hqz, hq, hgood⟩
 
 omit [DecidableEq V] in
 private theorem admissible : K.toCapabilityContract.base.params.Admissible :=
@@ -295,30 +330,54 @@ private theorem outage_indices {D : Finset (Fin (Fintype.card V))}
   · obtain ⟨s, hsz, hsq⟩ := exists_other (by omega) z q
     exact ⟨s, q, hsz, hsq, fun h => absurd h hzD⟩
 
-/-- The budgets on a clean causal eager run of the shape whose submissions are all `x` and whose
-faults stay at index `z` of its PKI. -/
-private theorem budgets (hP : DynamicPremises S A V cfg C K) (hM : M ∈ C.supports)
-    (r : (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).Run)
+/-- **Budgets on a light witness run** of the shape: a clean causal eager run whose submissions
+are all `x`, a non-request or a deposit by an owner other than `z`, and whose faults stay at
+index `z` of its PKI. -/
+theorem run_budgets (hcov : RunCoverage) (hprov : RequestProvenance) (hn : 5 ≤ Fintype.card V)
+    (r : (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (hc : r.2.Causal)
     (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
-    {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x)
-    {z : Valset.Slot V} (hz : LightWitnessTx M x z) (hf : ∀ t, r.2.faultyAt t ⊆ {r.2.key z}) :
-    Valset.FGObservationBudget _ ((AsChainShape.dynamicAdapter S cfg C).interface M) r ∧
-      ∀ ahead, Valset.PairBudget _ ((AsChainShape.dynamicAdapter S cfg C).interface M)
-        ahead r :=
-  light_budgets S A cfg C K hP.advertisement M hM r hv hcol hc hrel hsub hz hf
+    {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x) {z : Valset.Slot V}
+    (hx : ∀ q, Valset.Request.decode (Fintype.card V) x = some q →
+      q.owner ≠ z ∧ ∃ a, q.kind = .deposit a)
+    (hf : ∀ t, r.2.faultyAt t ⊆ {r.2.key z}) :
+    Valset.FGObservationBudget _ ((AsChainShape.dynamicAdapter S cfg).interface) r ∧
+      ∀ ahead, Valset.PairBudget _ ((AsChainShape.dynamicAdapter S cfg).interface) ahead r := by
+  obtain ⟨hauth, -⟩ := (requestProvenance_iff.mp hprov) S V cfg.epochOf r hv hcol hc hrel
+  exact light_budgets (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V)
+    ((AsChainShape.dynamicAdapter S cfg).interface) r hn
+    (fun v i hi hh => by
+      obtain ⟨h1, h2, h3, -⟩ := hcov S V cfg r hv hcol v i hi hh
+      exact ⟨h1, h2, h3⟩)
+    (fun s ha => lightAt_of_tx (fun y t hm => by
+        obtain ⟨w, τ, hy⟩ := hauth s ha y t hm
+        exact hsub w τ y hy) hx) hf
 
-/-- **Every row of `DynamicActive` has a witness under a witness fit.** -/
-theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
-    (hroom : K.toCapabilityContract.base.params.Room (Fintype.card V))
-    (hM : M ∈ C.supports) (hfit : WitnessFit K M) :
-    Valset.DynamicActive schema ((AsChainShape.dynamicAdapter S cfg C).shape M)
-      ((AsChainShape.dynamicAdapter S cfg C).interface M) K.toCapabilityContract.base := by
+/-- The budgets when every submission is the ownerless transaction. -/
+private theorem budgets (hcov : RunCoverage) (hprov : RequestProvenance) (hn : 5 ≤ Fintype.card V)
+    (r : (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).Run)
+    (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (hc : r.2.Causal)
+    (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
+    {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x) (hx : x = 0)
+    {z : Valset.Slot V} (hf : ∀ t, r.2.faultyAt t ⊆ {r.2.key z}) :
+    Valset.FGObservationBudget _ ((AsChainShape.dynamicAdapter S cfg).interface) r ∧
+      ∀ ahead, Valset.PairBudget _ ((AsChainShape.dynamicAdapter S cfg).interface) ahead r := by
+  subst hx
+  have hnone : ∀ q, Valset.Request.decode (Fintype.card V) 0 ≠ some q := fun q h => by
+    rw [decode_zero] at h; cases h
+  exact run_budgets S cfg hcov hprov hn r hv hcol hc hrel hsub
+    (fun q hq => absurd hq (hnone q)) hf
+
+/-- **Every row of `DynamicActive` has a witness.** -/
+theorem dynamicActive_witness (hcov : RunCoverage) (hprov : RequestProvenance)
+    (hroom : K.toCapabilityContract.base.params.Room (Fintype.card V)) :
+    Valset.DynamicActive schema ((AsChainShape.dynamicAdapter S cfg).shape)
+      ((AsChainShape.dynamicAdapter S cfg).interface) K.toCapabilityContract.base := by
   have hn5 := five_le S A K hroom
   have hn : 3 ≤ Fintype.card V := by omega
   have ha := admissible S A K
   let key' : Fin (Fintype.card V) ≃ V := (Fintype.equivFin V).symm
-  let F' := Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)
+  let F' := Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)
   have hF : ∀ (E : Env V) s, (F' (pubOf E)).skel.proposerSel s = .sized 1 := fun _ _ => rfl
   let K' := K.toCapabilityContract.base
   refine ⟨⟨fun cap i a b ha1 hb1 => ?_, fun cap i a b g ha1 hb1 hr hg => ?_,
@@ -328,7 +387,8 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
   · -- sleepy
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S A cfg C K M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ := placement S cfg hn5 ⟨a, hΔ, b, hΔF, allAwake⟩
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     let H := a + (K'.params.latency cap i : Time) * a +
@@ -346,11 +406,12 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have henv : ((WSys _ V).pt ⟨_, rho⟩).env = _ :=
       realPoint_env (tx := x) key hn hΔ hΔF allAwake H
     exact ⟨⟨_, rho⟩, ⟨hw, by rw [henv], by rw [henv]⟩, ⟨hsl, hpr, ht⟩,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hz hf).2 _, hpa⟩
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hx0 hf).2 _, hpa⟩
   · -- healthy
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S A cfg C K M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ := placement S cfg hn5 ⟨a, hΔ, b, hΔF, allAwake⟩
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -380,7 +441,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have henv : ((WSys _ V).pt ⟨_, rho⟩).env = _ :=
       realPoint_env (tx := x) key hn hΔ hΔF allAwake H
     exact ⟨⟨_, rho⟩, ⟨hw, by rw [henv], by rw [henv]⟩, ⟨he, hh, hpr, ht⟩,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hz hf).1, hpa, hsa⟩
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hx0 hf).1, hpa, hsa⟩
   · -- sleepy stress
     let m := min k (Fintype.card V - 1)
     have hm : 2 ≤ m := by dsimp [m]; omega
@@ -397,8 +458,9 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     refine ⟨i, fun a b ha1 hb1 => ?_⟩
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq, hsD⟩ : ∃ s, s ≠ z ∧ s ≠ q ∧
         (z ∈ placedCommittee F' (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V) z →
           s ∈ placedCommittee F' (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V) z) := by
@@ -446,13 +508,14 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have henv : ((WSys _ V).pt ⟨_, rho⟩).env = _ :=
       realPoint_env (tx := x) key hn hΔ hΔF (awakeUpTo key m) H
     exact ⟨⟨_, rho⟩, ⟨hw, by rw [henv], by rw [henv]⟩, ⟨hsl, hpr, ht⟩,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hz hf).2 _, hpa,
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hx0 hf).2 _, hpa,
       fun t ht hH => (hb t ht hH).trans hmk⟩
   · -- outage
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, w, hsz, hsq, hwD⟩ := outage_indices hn5 hqD hD
     obtain ⟨key, hk0, hk1, hk2⟩ := exists_key key' hn hqz hsz hsq
     have hl : (0 : Time) ≤ (K'.params.lag : Time) * a := mul_nonneg (by positivity) hΔ.le
@@ -490,12 +553,13 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have henv : ((WSys _ V).pt ⟨_, rho⟩).env = _ :=
       realPoint_env (tx := x) key hn hΔ hΔF sl H
     exact ⟨⟨_, rho⟩, _, _, _, ⟨hw, by rw [henv], by rw [henv]⟩, ho,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hz hf).2 _, hoa, le_rfl⟩
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hx0 hf).2 _, hoa, le_rfl⟩
   · -- sleepy growth
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -519,12 +583,13 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     obtain ⟨hsub, hf⟩ := growthTxPoint_quiet rho hp hk hk0
     exact ⟨⟨_, rho⟩, hv, hnc, hAC, hFG,
       ⟨⟨he.psync le_rfl (by rwa [hAC]) (by rwa [hFG]), hs, hcs⟩, hpr, hl⟩,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hv hnc hc hrel hsub hz hf).2 _, hpa, hgr⟩
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hv hnc hc hrel hsub hx0 hf).2 _, hpa, hgr⟩
   · -- healthy growth
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     let start := max g 0 + (K'.params.heal cap i : Time) * a
@@ -550,7 +615,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
           (hk1 ▸ growthTxPoint_ready 1 (by decide) (by decide) fun t => allAwake_apply _ t)
           c s e)
     obtain ⟨hsub, hf⟩ := growthTxPoint_quiet rho hp hk hk0
-    let r : (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).Run := ⟨_, rho⟩
+    let r : (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).Run := ⟨_, rho⟩
     have hAC' : ((WSys _ V).pt r).env.ΔAC = a := hAC
     have hFG' : ((WSys _ V).pt r).env.ΔFG = b := hFG
     have e1 : (WSys _ V).ready K' g r = pstart := by
@@ -562,13 +627,14 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     refine ⟨r, hv, hnc, hAC, hFG,
       ⟨he, ⟨he.psync le_rfl (by rwa [hAC]) (by rwa [hFG]), hh, by rw [hAC', hFG']; exact hr,
         hch⟩, by rw [e1]; exact hpr, by rw [e2]; exact hl⟩,
-      (budgets S A cfg C K M hP hM r hv hnc hc hrel hsub hz hf).1,
+      (budgets S cfg hcov hprov hn5 r hv hnc hc hrel hsub hx0 hf).1,
       by rw [e1]; exact hpa, by rw [e2]; exact hgr⟩
   · -- outage growth
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, w, hsz, hsq, hwD⟩ := outage_indices hn5 hqD hD
     obtain ⟨key, hk0, hk1, hk2⟩ := exists_key key' hn hqz hsz hsq
     let sl := asleepAlways (kv key hn 2 (by decide))
@@ -594,7 +660,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
               (mem_map_iff key' _ w).mpr ((hDp w).mpr hw1), hne hwq⟩) d)
     obtain ⟨hsub, hf⟩ := growthTxPoint_quiet r.2 hp hk hk0
     exact ⟨r, T, b₀, b₁, u, κ, hv, hnc, hAC, hFG, ho,
-      (budgets S A cfg C K M hP hM r hv hnc hc hrel hsub hz hf).2 _, hoa, hkT, hu, hTκ, huκ,
+      (budgets S cfg hcov hprov hn5 r hv hnc hc hrel hsub hx0 hf).2 _, hoa, hkT, hu, hTκ, huκ,
       hrest⟩
   · -- bad proposer
     obtain ⟨i, ρ, hreq, hρ⟩ := exists_slack S A K cap
@@ -602,8 +668,9 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
       fun s => decide (s % (ρ.pattern.span + 2) = ρ.pattern.span + 1)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+    obtain ⟨x, hx0⟩ : ∃ x : Tx, x = 0 := ⟨0, rfl⟩
+    obtain ⟨z, q, hqz, hqD, hD⟩ :=
+      placement S cfg hn5 (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -640,21 +707,279 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have henv : ((WSys _ V).pt ⟨_, rho⟩).env = _ :=
       realPoint_env (tx := x) key hn hΔ hΔF allAwake H
     exact ⟨i, ⟨_, rho⟩, ⟨hw, by rw [henv], by rw [henv]⟩, ⟨he, hh, hpr, ht⟩,
-      (budgets S A cfg C K M hP hM ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hz hf).1, hpa,
+      (budgets S cfg hcov hprov hn5 ⟨_, rho⟩ hw.1 hw.2.1 hc hrel hsub hx0 hf).1, hpa,
       placeSel_badProposerEvery F' K' cap i hreq hρ rho z q hs hz0⟩
 
-/-- **The witness rows from a witness fit**: every supported policy of every premise set with
-`Room` that fits `WitnessFit` makes `WitnessRowsAll` hold. -/
-theorem witness_rows_of_fit
-    (h : ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-      (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A),
-      DynamicPremises S A V cfg C K → K.toCapabilityContract.base.params.Room (Fintype.card V) →
-      ∀ M ∈ C.supports, WitnessFit K M) :
+/-- **The witness rows**: from the coverage of the observed tables and the request provenance
+of the shape, every premise set with `Room` meets `WitnessRowsAll`. -/
+theorem witness_rows_of (hcov : RunCoverage) (hprov : RequestProvenance) :
     Dynasty.WitnessRowsAll := by
-  intro S A V _ _ cfg C K hP hroom M hM
-  exact dynamicActive_of_fit S A cfg C K M hP hroom hM (h S A V cfg C K hP hroom M hM)
+  intro S A V _ _ cfg K _ hroom
+  exact dynamicActive_witness S A cfg K hcov hprov hroom
+
+/-- Final transaction liveness of the shape from the heal point, on healthy, FG-budgeted
+runs with final progress: the final row of the dynamic `healthyLive` claim. -/
+def FinalTxLive : Prop :=
+  ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+    DynamicPremises S A V cfg K → ∀ idx gst,
+    (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Holds
+      (fun r => (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Healthy
+          (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape) V).toExternal
+          K.toCapabilityContract.base gst r ∧
+        Valset.FGObservationBudget _ (AsChainShape.dynamicAdapter S cfg).interface r ∧
+        (WSys (AsChainShape.dynamicAdapter S cfg).shape V).prog
+          (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape) V)
+          K.toCapabilityContract.base .final idx
+          ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).ready K.toCapabilityContract.base
+            gst r)
+          ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).pt r).horizon r)
+      (fun r => ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).trace r).TxLive
+        ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).cDur K.toCapabilityContract.base r)
+        .finalized
+        ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).heal K.toCapabilityContract.base
+          .final idx gst r)
+        ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).lat K.toCapabilityContract.base
+          .final idx r))
+
+theorem finalTxLive_iff : FinalTxLive ↔
+    ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
+      (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+      DynamicPremises S A V cfg K → ∀ idx gst,
+      (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Holds
+        (fun r => (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Healthy
+            (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape)
+              V).toExternal K.toCapabilityContract.base gst r ∧
+          Valset.FGObservationBudget _ (AsChainShape.dynamicAdapter S cfg).interface r ∧
+            (WSys (AsChainShape.dynamicAdapter S cfg).shape V).prog
+            (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape) V)
+            K.toCapabilityContract.base .final idx
+            ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).ready K.toCapabilityContract.base
+              gst r)
+            ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).pt r).horizon r)
+        (fun r => ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).trace r).TxLive
+          ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).cDur K.toCapabilityContract.base r)
+          .finalized
+          ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).heal K.toCapabilityContract.base
+            .final idx gst r)
+          ((WSys (AsChainShape.dynamicAdapter S cfg).shape V).lat K.toCapabilityContract.base
+            .final idx r)) := Iff.rfl
+
+/-- **The deposit run.** At `ΔAC = ΔFG = 2`, the healthy witness kernel at index `1` of final
+progress, from GST `0`, with the deposit `depositTx q` submitted at time `0` by its owner's
+validator (the honest proposer key), its horizon past the change deadline of the request's
+finalized inclusion. Transaction liveness finalizes the deposit at its source; the read and
+request bindings place it in the source's final log; final proposal liveness after the deadline
+gives an honest ready reader at a later cut; change liveness applies the deposit in that
+reader's governing table. The first occurrence of the deposit is fresh: every request of the
+log was submitted, so it is the deposit itself. -/
+theorem depositRealized_witness (hcov : RunCoverage) (hprov : RequestProvenance)
+    (hP : DynamicPremises S A V cfg K)
+    (hbind : ∃ B : Valset.ExecutionBinding (WSys (AsChainShape.dynamicAdapter S cfg).shape V)
+        (AsChainShape.dynamicAdapter S cfg).interface,
+          B.toExecutionData = (AsChainShape.dynamicAdapter S cfg).execution)
+    (hBind : (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Holds (fun _ => True)
+      (Valset.Bind _ (AsChainShape.dynamicAdapter S cfg).interface))
+    (hread : (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Holds (fun _ => True)
+      (Valset.ReadBinding _ (AsChainShape.dynamicAdapter S cfg).interface))
+    (hlive : HealthyLive S A V cfg K) (htxl : FinalTxLive) (hcl : ChangeLivenessAt)
+    (hroom : K.toCapabilityContract.base.params.Room (Fintype.card V)) :
+    ∃ r, (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Valid r ∧
+      ¬ (WSys (AsChainShape.dynamicAdapter S cfg).shape V).Excuse r ∧
+      Valset.DepositRealized _ (AsChainShape.dynamicAdapter S cfg).interface
+        (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape) V)
+        K.toCapabilityContract.base K.service r := by
+  classical
+  have hn5 := five_le S A K hroom
+  have hn : 3 ≤ Fintype.card V := by omega
+  have ha := admissible S A K
+  let key' : Fin (Fintype.card V) ≃ V := (Fintype.equivFin V).symm
+  let F' := Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)
+  have hF : ∀ (E : Env V) s, (F' (pubOf E)).skel.proposerSel s = .sized 1 := fun _ _ => rfl
+  let K' := K.toCapabilityContract.base
+  let a : Time := 2
+  have hΔ : 0 < a := by norm_num
+  have ha1 : 1 < a := by norm_num
+  have hr : a ≤ (K'.params.fgDelay : Time) * a :=
+    le_mul_of_one_le_left hΔ.le (by exact_mod_cast K'.params.fgDelay.pos)
+  let i : K'.Idx := ⟨1, A.deepAdmits_one⟩
+  obtain ⟨z, q, hqz, hqD, hD⟩ := placement S cfg hn5 ⟨a, hΔ, a, hΔ, allAwake⟩
+  obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
+  obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
+  let x : Tx := depositTx q
+  have hL := progLen_nonneg F' K' .final i (⟨a, hΔ, a, hΔ, allAwake⟩ : Env V)
+  -- The heal point, the liveness latency, the catch-up and the change latency.
+  let hl : Time := (K'.params.heal .final i : Time) * a
+  let lt : Time := (K'.params.latency .final i : Time) * a
+  let cu : Time := (K'.params.catchUp : Time) * a
+  let cl : Time := (K.service.changeLatency i : Time) * a
+  have hhl : 0 ≤ hl := mul_nonneg (by positivity) hΔ.le
+  have hlt : 0 ≤ lt := mul_nonneg (by positivity) hΔ.le
+  have hcu : 0 ≤ cu := mul_nonneg (by positivity) hΔ.le
+  have hcl0 : 0 ≤ cl := mul_nonneg (by positivity) hΔ.le
+  -- The inclusion deadline `t₁` and the change deadline `t₂`.
+  let t₁ : Time := hl + a + lt
+  let t₂ : Time := t₁ + cl + cu
+  let H : Time := t₂ + lt + cu + 1 + progLen F' K' .final i (⟨a, hΔ, a, hΔ, allAwake⟩ : Env V)
+  let p := txPoint key hn a hΔ a hΔ allAwake H x
+  obtain ⟨rho, hp, hk, -, hrel, hc, hw, -, hh, hpr, -, -, -⟩ :=
+    healthy_witness_sel_at (F := F') (tx := x) key hn hΔ hΔ H ha hroom ha1 ha1 .final i 0 key'
+      (placeSel F' p.env (fun _ => false) z q) (placeSel_admits F' _ _ z q (hF _)) _
+      (placeSel_selected F' p.env (fun _ => false) z q key')
+      (by rw [kv_eq, hk0]; exact (fit_margins S A K (map_fit key' (by
+        rw [realPoint_env]; exact hD))).2)
+      (fun c s e => placeSel_holds F' p key' _ _ z q (Or.inl rfl)
+        (hk1 ▸ txPoint_ready 1 (by decide) (by decide) fun t => allAwake_apply _ t) c s e) hr
+      (by simp only [max_self, zero_add]; linarith only [hhl, hlt, hcu, hcl0, hL, hΔ])
+      (by simp only [max_self, zero_add]; linarith only [hhl, hlt, hcu, hcl0, hL, hΔ])
+      (by simp only [max_self, zero_add]; linarith only [hhl, hlt, hcu, hcl0, hL, hΔ])
+  let sys := WSys ((AsChainShape.dynamicAdapter S cfg).shape) V
+  let I := (AsChainShape.dynamicAdapter S cfg).interface
+  let r : sys.Run := ⟨_, rho⟩
+  have hv : sys.Valid r := hw.1
+  have hnc : ¬ sys.Excuse r := hw.2.1
+  obtain ⟨hsub, hf⟩ := txPoint_quiet rho hp hk hk0
+  have hpt : rho.point = p := hp
+  have henv : (sys.pt r).env = ⟨a, hΔ, a, hΔ, allAwake⟩ :=
+    realPoint_env (tx := x) key hn hΔ hΔ allAwake H
+  have hhor : rho.horizon = H := by
+    have h : (txPoint key hn a hΔ a hΔ allAwake H x).horizon = H := by rw [txPoint_eq]
+    exact (congrArg EnvPoint.horizon hpt).trans h
+  -- The source: the honest proposer key, owner of the deposit.
+  let u : V := key ⟨1, by omega⟩
+  have hu : ∀ c t, rho.point.Ready c u t ∧ rho.point.HonestAt u t := fun c t => by
+    rw [hpt]
+    exact ⟨(txPoint_ready (x := x) (key := key) (hn := hn) (Δ := a) (hΔ := hΔ) (ΔF := a)
+      (hΔF := hΔ) (awake := allAwake) (H := H) 1 (by decide) (by decide)
+      (fun t => allAwake_apply _ t) c t 0).1,
+      realPoint_honest (tx := x) key hn hΔ hΔ allAwake H (j := 1) (by decide) (by decide)⟩
+  have hsub0 : x ∈ rho.point.submit u 0 := by
+    have h : (txPoint key hn a hΔ a hΔ allAwake H x).submit u 0 = [x] := by
+      rw [txPoint_eq]
+      simp only [u, and_self, ↓reduceIte]
+    rw [hpt]
+    exact h ▸ List.mem_singleton_self x
+  have hdec : Valset.Request.decode (Fintype.card V) x = some ⟨q, .deposit 1, 0⟩ :=
+    decode_depositTx q
+  obtain ⟨hFG, -⟩ := run_budgets S cfg hcov hprov hn5 r hv hnc hc hrel hsub
+    (fun q' hq' => by
+      rw [hdec] at hq'
+      cases hq'
+      exact ⟨hqz, 1, rfl⟩) hf
+  -- Final proposal liveness from the heal point.
+  have hheal : sys.heal K' .final i 0 r = hl := by
+    change max 0 0 + (K'.params.heal .final i : Time) * (sys.pt r).env.ΔAC = hl
+    rw [henv]; simp only [max_self, zero_add]; rfl
+  have hcdur : sys.cDur K' r = cu := by
+    change (K'.params.catchUp : Time) * (sys.pt r).env.ΔAC = cu
+    rw [henv]
+  have hpl : ProposalLiveReady rho (((K'.params.catchUp : Nat) : Time) * p.env.ΔAC) .finalized
+      (sys.heal K' .final i 0 r) (K'.params.latency .final i) :=
+    (hlive hP .final .finalized rfl i 0 r hv ⟨hh, hFG, hpr⟩).resolve_right hnc
+  -- Transaction liveness: the deposit is in the source's final read at the end of `t₁`.
+  have htx := ((finalTxLive_iff.mp htxl) S A V cfg K hP i 0 r hv
+    ⟨hh, hFG, hpr⟩).resolve_right hnc
+  have hpenv : p.env = ⟨a, hΔ, a, hΔ, allAwake⟩ := realPoint_env (tx := x) key hn hΔ hΔ allAwake H
+  have hΔr : rho.point.env.ΔAC = a := by rw [hpt, hpenv]
+  have hread₁ : x ∈ (sys.trace r).readAt .finalized u t₁ := by
+    have haw : rho.point.env.awake u 0 = true := by
+      rw [hpt, hpenv]; exact allAwake_apply _ _
+    refine htx x 0 t₁ ⟨u, 0, le_rfl, le_rfl, (hu 0 0).2, haw, hsub0⟩ ?_ ?_ u (hu _ _).1
+    · change max 0 (sys.heal K' .final i 0 r) + rho.point.env.ΔAC +
+        (K'.params.latency .final i : Time) * rho.point.env.ΔAC ≤ t₁
+      rw [hheal, hΔr, max_eq_right hhl]
+    · change t₁ ≤ rho.horizon
+      rw [hhor]; linarith only [hlt, hcu, hcl0, hL, hΔ]
+  let k := (sys.trace r).endCut t₁
+  have hk₁ : k ≤ (sys.trace r).cuts := Nat.findGreatest_le _
+  have hkt : (sys.trace r).cutTime k ≤ t₁ :=
+    Nat.findGreatest_spec (P := fun i => (sys.trace r).cutTime i ≤ t₁) (Nat.zero_le _)
+      (by
+        have h0 : (sys.trace r).cutTime 0 = 0 := rfl
+        rw [h0]; linarith only [hhl, hlt, hΔ])
+  -- The read and request bindings put the deposit in the source's final log.
+  obtain ⟨B, -⟩ := hbind
+  have hrb := ((hread r hv trivial).resolve_right hnc) .finalized u k hk₁
+  have hmem : ∃ (j : Nat) (t : Nat),
+      (I.finalLog r .finalized u k)[j]? = some (Valset.Entry.request x t) := by
+    have hx : x ∈ I.transactions r (I.readChain r .finalized u k) := by
+      have h := hread₁
+      change x ∈ (sys.trace r).read .finalized u k at h
+      rw [hrb.2] at h
+      exact List.mem_eraseDups.mp h
+    rw [← B.requestProjection, ← hrb.1] at hx
+    obtain ⟨e, he, hex⟩ := List.mem_filterMap.mp hx
+    cases e with
+    | request y t =>
+      cases hex
+      obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp he
+      exact ⟨j, t, hj⟩
+    | handoff _ _ => cases hex
+  let j := Nat.find hmem
+  obtain ⟨t, hj⟩ := Nat.find_spec hmem
+  obtain ⟨-, hfin⟩ := (requestProvenance_iff.mp hprov) S V cfg.epochOf r hv hnc hc hrel
+  -- A ready honest reader at a cut after the change deadline.
+  obtain ⟨τ, kk, h, hτ, hready, hprop, -⟩ := hpl t₂
+    (by rw [hheal]; linarith only [hlt, hcu, hcl0, hΔ])
+    (by
+      rw [hhor, realPoint_env]
+      change t₂ + lt ≤ H
+      linarith only [hcu, hL])
+    ⟨u, (hu _ _).1⟩
+  obtain ⟨-, -, -, -, e, he, -⟩ := hprop
+  obtain ⟨ev, hev, hevt⟩ : ∃ ev, rho.events[e]? = some ev ∧ ev.time = τ := by
+    rcases he with he | ⟨_, he⟩
+    · exact ⟨_, he, rfl⟩
+    · exact ⟨_, he, rfl⟩
+  have he₁ : e + 1 ≤ (sys.trace r).cuts :=
+    (List.getElem?_eq_some_iff.mp hev).1
+  have hct : (sys.trace r).cutTime (e + 1) = τ := by
+    change rho.cutTime (e + 1) = τ
+    simp only [Model.Run.cutTime, hev, hevt]
+  obtain ⟨hne, -⟩ := (hBind r hv trivial).resolve_right hnc (rho.key kk) (e + 1) he₁
+    (by rw [hct]; exact hready.1)
+  obtain ⟨src, hsrc⟩ := hne
+  have hdl : Valset.deadline sys K' K.service i r
+      (max ((sys.trace r).cutTime k) (sys.heal K' .final i 0 r)) ≤
+        (sys.trace r).cutTime (e + 1) := by
+    rw [hct, hheal]
+    change max ((sys.trace r).cutTime k) hl + (K.service.changeLatency i : Time) *
+      (sys.pt r).env.ΔAC + sys.cDur K' r ≤ τ
+    rw [henv, hcdur]
+    have hm : max ((sys.trace r).cutTime k) hl ≤ t₁ :=
+      max_le hkt (by linarith only [hlt, hΔ])
+    change max ((sys.trace r).cutTime k) hl + cl + cu ≤ τ
+    linarith only [hm, hτ]
+  have hreq : Valset.IsRequestAt (Fintype.card V) (I.finalLog r .finalized u k) j := by
+    unfold Valset.IsRequestAt Valset.ownerAt
+    rw [hj]
+    change ((Valset.Request.decode (Fintype.card V) x).map (·.owner)).isSome = true
+    rw [hdec]
+    rfl
+  obtain ⟨hpre, happ⟩ := ((hcl S A V cfg K hP .finalized rfl i 0 r hv
+    ⟨hh, hFG, hpr⟩).resolve_right hnc) u k j hk₁ (hu 0 _).2 hreq (rho.key kk) (e + 1) he₁
+    (by rw [hct]; exact hready) hdl src hsrc
+  refine ⟨r, hv, hnc, .finalized, i, 0, u, k, j, x, t, ⟨q, .deposit 1, 0⟩, rho.key kk, e + 1, src,
+    rfl, hh, hFG, hpr, hk₁, (hu 0 _).2, hj, hdec, ⟨1, Nat.one_pos, rfl⟩, ?_, he₁,
+    (by rw [hct]; exact hready), hdl, hsrc, hpre, happ⟩
+  intro j' hj' x' t' q' hx' hq' heq
+  obtain ⟨w, τ', hw'⟩ := hfin .finalized u k x' t' hk₁ (hu 0 _).2
+    (List.mem_of_getElem? hx')
+  obtain rfl := hsub w τ' x' hw'
+  exact Nat.find_min hmem hj' ⟨t', hx'⟩
 
 end Rows
+
+/-- **The deposit run**, from the coverage of the observed tables, the request provenance of the
+shape, the bindings, final transaction liveness and change liveness. -/
+theorem deposit_run_of (hcov : RunCoverage) (hprov : RequestProvenance) (hbind : ValsetBindings)
+    (hlive : ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
+      (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A), HealthyLive S A V cfg K)
+    (htxl : FinalTxLive) (hcl : ChangeLivenessAt) : DepositRun := by
+  intro S A V _ _ cfg K hP hroom
+  obtain ⟨-, hB, hBind, -, hread, -, -⟩ := hbind S A V cfg K hP
+  exact depositRealized_witness S A cfg K hcov hprov hP hB hBind hread (hlive S A V cfg K) htxl
+    hcl hroom
 
 end Consensus.Goldilocks.Dynasty.Realizable
 

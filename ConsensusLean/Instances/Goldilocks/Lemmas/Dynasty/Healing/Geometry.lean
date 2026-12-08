@@ -428,14 +428,14 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Cached justification height never falls across native cuts. -/
 theorem nativeTrace_hj_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :
-    ((Simulation.nativeTrace S P rho hn).state y i).fg.hj ≤
-      ((Simulation.nativeTrace S P rho hn).state y j).fg.hj := by
+    ((Simulation.nativeTrace S epochOf rho hn).state y i).fg.hj ≤
+      ((Simulation.nativeTrace S epochOf rho hn).state y j).fg.hj := by
   classical
   induction j, hij using Nat.le_induction with
   | base => exact le_rfl
@@ -445,12 +445,12 @@ theorem nativeTrace_hj_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ 
     split
     · rename_i h
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp h.2
-      obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S P rho hn hc
-      have ht := Simulation.nativeTrace_at S P rho hn he hg
+      obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S epochOf rho hn hc
+      have ht := Simulation.nativeTrace_at S epochOf rho hn he hg
       rw [hk, ht.2.2.2.2.2, ← h.1, hnode,
-        Simulation.nativeTrace_state_at S P rho hn he
+        Simulation.nativeTrace_state_at S epochOf rho hn he
           (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1),
-        Simulation.timedMicroState_succ S P rho hn e.node i j hg]
+        Simulation.timedMicroState_succ S epochOf rho hn e.node i j hg]
       cases c with
       | ac l => rw [Node.cutPost_ac]
       | fg l =>
@@ -461,7 +461,7 @@ theorem nativeTrace_hj_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ 
           · exact le_rfl
           · dsimp only
             cases hb : Store.onBlock AsChainShape.encodeAC
-                (Simulation.timedMicroState S P rho hn e.node i j).fg b with
+                (Simulation.timedMicroState S epochOf rho hn e.node i j).fg b with
             | none => simp only [Option.getD_none]; exact le_rfl
             | some next =>
               simp only [Option.getD_some]
@@ -469,37 +469,37 @@ theorem nativeTrace_hj_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ 
         | attestation a =>
           dsimp only
           obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq
-            (Simulation.timedMicroState S P rho hn e.node i j).fg.toStore a
+            (Simulation.timedMicroState S epochOf rho hn e.node i j).fg.toStore a
           rw [he]
         | attest src signed => exact le_rfl
     · exact le_rfl
 
 /-- Finalized ancestry grows across every native cut, including failed admissions. -/
 theorem nativeTrace_finalized_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :
-    Anc (((Simulation.nativeTrace S P rho hn).state y j).fg.toStore.tree)
-      ((Simulation.nativeTrace S P rho hn).state y i).fg.F
-      ((Simulation.nativeTrace S P rho hn).state y j).fg.F :=
-  Simulation.nativeTrace_finalized_anc S P rho hn y hij
+    Anc (((Simulation.nativeTrace S epochOf rho hn).state y j).fg.toStore.tree)
+      ((Simulation.nativeTrace S epochOf rho hn).state y i).fg.F
+      ((Simulation.nativeTrace S epochOf rho hn).state y j).fg.F :=
+  Simulation.nativeTrace_finalized_anc S epochOf rho hn y hij
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Native stores supply the shared geometry at bounded honest observations.
 Only cross-store root identity requires execution validity and collision freedom. -/
 theorem heldStoreGeometry (horizon : Time) (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) :
-    Generic.HeldStoreGeometry horizon (projectedTrace S P rho hn)
+    Generic.HeldStoreGeometry horizon (projectedTrace S epochOf rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) := by
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
   have state (y : Fin (Fintype.card V)) (i : Nat) :
-      (tr.state y i).fg = ((Simulation.nativeTrace S P rho hn).state y i).fg.toStore := by
+      (tr.state y i).fg = ((Simulation.nativeTrace S epochOf rho hn).state y i).fg.toStore := by
     rw [projectedTrace_state, Simulation.project_eq]
   have reachable (y : Fin (Fintype.card V)) (i : Nat) :=
-    Simulation.nativeTrace_store_reachable S P rho hn y i
+    Simulation.nativeTrace_store_reachable S epochOf rho hn y i
   have held (y : Fin (Fintype.card V)) (i : Nat) (t : Time)
       (ht : 0 ≤ t) (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
       (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ hb => ⟨y, i, t, ht, hi, hy, hb⟩
-  have inj := Simulation.projectedTrace_honest_blocks_root_injective S P rho hn hv hcol
+  have inj := Simulation.projectedTrace_honest_blocks_root_injective S epochOf rho hn hv hcol
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro y i t _ _ _ _
     dsimp only
@@ -555,17 +555,17 @@ theorem heldStoreGeometry (horizon : Time) (hv : rho.ExecutionValid)
     exact congrArg ChainState.toChainState
       (stores_shared_state (reachable y i) (reachable z k) (inj.mono hsub) hb hc)
   · intro y i t _ _ _ _ k hki
-    exact Simulation.projectedTrace_tree_mono S P rho hn y hki
+    exact Simulation.projectedTrace_tree_mono S epochOf rho hn y hki
   · intro y i t ht _ hi hy k hki
     have hsub := held y i t ht hi hy
     rw [state y i] at hsub
     rw [state y k, state y i]
-    exact (nativeTrace_finalized_mono S P rho hn y hki).mono hsub
+    exact (nativeTrace_finalized_mono S epochOf rho hn y hki).mono hsub
   · intro y i t _ _ _ _
     change FrameOK (Goldilocks.Node.frame (tr.state y i))
     change FrameOK (tr.state y i).fg.toFrame
     rw [state]
-    exact Simulation.nativeTrace_frame_ok S P rho hn y i
+    exact Simulation.nativeTrace_frame_ok S epochOf rho hn y i
   · intro y i t _ _ _ _
     dsimp only
     intro W hw p hp
@@ -573,7 +573,7 @@ theorem heldStoreGeometry (horizon : Time) (hv : rho.ExecutionValid)
     exact store_pending_justified (reachable y i) hw p hp
   · intro y i t _ _ _ _ k hki
     rw [state y k, state y i]
-    exact nativeTrace_hj_mono S P rho hn y hki
+    exact nativeTrace_hj_mono S epochOf rho hn y hki
   · intro y i t _ _ _ _
     rw [state]
     exact store_jmax (reachable y i)

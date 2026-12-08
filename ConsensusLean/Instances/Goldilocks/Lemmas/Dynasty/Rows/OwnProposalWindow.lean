@@ -25,8 +25,8 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Selected cache geometry supplies the full-frame witness; native placement
@@ -38,62 +38,62 @@ theorem ownProposalAt_window_witness
     {labels : RunTrace.EventLabels (goldilocksNode (S.params (pubOf E) hn))}
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}))
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      (projectedTrace S P rho hn) ini ownOrigin)
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC
       (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      ((projectedTrace S P rho hn).HonestBlocksAt
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {y | rho.key y ∉ rho.faultyAt t})) acini)
     (hinput : ∀ v j src a,
-      rho.key v ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+      rho.key v ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {y : Fin (Fintype.card V)} {q k : Nat} {lo hi : Time}
     {M : Nat} {isTop : Prop} {J B : Blk (S.params (pubOf E) hn)}
-    (hwin : Generic.FrameWindow (projectedTrace S P rho hn)
+    (hwin : Generic.FrameWindow (projectedTrace S epochOf rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) lo hi M isTop J)
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B)
-    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
-    (hslot : (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
-    (hlo : lo ≤ (projectedTrace S P rho hn).time k)
-    (hhi : (projectedTrace S P rho hn).time k ≤ hi)
+      (projectedTrace S epochOf rho hn) y q k B)
+    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k))
+    (hslot : (projectedTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
+    (hlo : lo ≤ (projectedTrace S epochOf rho hn).time k)
+    (hhi : (projectedTrace S epochOf rho hn).time k ≤ hi)
     (hbudget : ∀ cfg Q root j, facts.Counted y q cfg Q root j →
-      facts.LiveBudget cfg ((projectedTrace S P rho hn).time q))
-    (hF : ((projectedTrace S P rho hn).state y q).fg.F ∈
-      ((projectedTrace S P rho hn).state y q).fg.tree)
-    (hcarrier : ∃ X ∈ ((projectedTrace S P rho hn).state y q).fg.tree,
-      (((projectedTrace S P rho hn).state y q).fg.σ X.root).F =
-        ((projectedTrace S P rho hn).state y q).fg.F.root ∧
-      (((projectedTrace S P rho hn).state y q).fg.σ X.root).hF ≤
-        ((projectedTrace S P rho hn).state y q).fg.hj)
-    (hj : ((projectedTrace S P rho hn).state y q).fg.hj <
-      ((projectedTrace S P rho hn).state y q).fg.hmax)
-    (hmax : ∃ Q ∈ ((projectedTrace S P rho hn).state y q).fg.tree,
-      (((projectedTrace S P rho hn).state y q).fg.σ Q.root).h =
-        ((projectedTrace S P rho hn).state y q).fg.hmax) :
-    M - 1 ≤ (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h ∧
-      (isTop → (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h = M - 1 →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      facts.LiveBudget cfg ((projectedTrace S epochOf rho hn).time q))
+    (hF : ((projectedTrace S epochOf rho hn).state y q).fg.F ∈
+      ((projectedTrace S epochOf rho hn).state y q).fg.tree)
+    (hcarrier : ∃ X ∈ ((projectedTrace S epochOf rho hn).state y q).fg.tree,
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ X.root).F =
+        ((projectedTrace S epochOf rho hn).state y q).fg.F.root ∧
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ X.root).hF ≤
+        ((projectedTrace S epochOf rho hn).state y q).fg.hj)
+    (hj : ((projectedTrace S epochOf rho hn).state y q).fg.hj <
+      ((projectedTrace S epochOf rho hn).state y q).fg.hmax)
+    (hmax : ∃ Q ∈ ((projectedTrace S epochOf rho hn).state y q).fg.tree,
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ Q.root).h =
+        ((projectedTrace S epochOf rho hn).state y q).fg.hmax) :
+    M - 1 ≤ (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h ∧
+      (isTop → (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h = M - 1 →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
           (fun t => {y | rho.key y ∉ rho.faultyAt t})) J B) := by
   obtain ⟨_, _, _, _, _, _, htime, _⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  have hhon : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time q) := htime ▸ hh
+  have hhon : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time q) := htime ▸ hh
   have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.1
   have hawake := hrun.toLocalRun.awake_of_call y q hhon ⟨_, hcall⟩
   rw [projectedTrace_awake, nativeTrace_awake_iff] at hawake
-  have hqh : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
-      (projectedTrace S P rho hn).time q ≤ horizon := by
+  have hqh : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon,
+      (projectedTrace S epochOf rho hn).time q ≤ horizon := by
     intro horizon hhorizon
-    have hproj := congrArg (fun t => t.observationHorizon) (projectedTrace_projAC S P rho hn)
-    change (projectedTrace S P rho hn).observationHorizon = _ at hproj
+    have hproj := congrArg (fun t => t.observationHorizon) (projectedTrace_projAC S epochOf rho hn)
+    change (projectedTrace S epochOf rho hn).observationHorizon = _ at hproj
     rw [hproj, nativeACTrace_observationHorizon_eq] at hhorizon
     have he : rho.horizon = horizon := Option.some.inj (Option.mem_def.mp hhorizon)
     subst horizon
@@ -101,7 +101,7 @@ theorem ownProposalAt_window_witness
   have hfull := Healing.Growing.full_frame_viable_witness_atWith facts crossing hrun
     hinput hac.localRun.coherent hhon hqh hbudget hF hcarrier hj hmax
   exact Healing.Growing.proposal_window_witness_of_placement hrun.time_mono hwin
-    (ownProposalAt_window_placement S P rho hn hv hcol hac ho hh hslot hlo hhi hfull)
+    (ownProposalAt_window_placement S epochOf rho hn hv hcol hac ho hh hslot hlo hhi hfull)
     hrun.time_nonneg
 
 /-- The native window witness is already held at its actual paired AC receipt.
@@ -114,65 +114,65 @@ theorem ownProposalAt_accepted_window_witness
     {labels : RunTrace.EventLabels (goldilocksNode (S.params (pubOf E) hn))}
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}))
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      (projectedTrace S P rho hn) ini ownOrigin)
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC
       (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      ((projectedTrace S P rho hn).HonestBlocksAt
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {y | rho.key y ∉ rho.faultyAt t})) acini)
     (hinput : ∀ v j src a,
-      rho.key v ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+      rho.key v ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {y : Fin (Fintype.card V)} {q k : Nat} {lo hi : Time}
     {M : Nat} {isTop : Prop} {J B : Blk (S.params (pubOf E) hn)}
-    (hwin : Generic.FrameWindow (projectedTrace S P rho hn)
+    (hwin : Generic.FrameWindow (projectedTrace S epochOf rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) lo hi M isTop J)
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B)
-    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
-    (hslot : (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
-    (hlo : lo ≤ (projectedTrace S P rho hn).time k)
-    (hhi : (projectedTrace S P rho hn).time k ≤ hi)
+      (projectedTrace S epochOf rho hn) y q k B)
+    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k))
+    (hslot : (projectedTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts B.slot)
+    (hlo : lo ≤ (projectedTrace S epochOf rho hn).time k)
+    (hhi : (projectedTrace S epochOf rho hn).time k ≤ hi)
     (hbudget : ∀ cfg Q root j, facts.Counted y q cfg Q root j →
-      facts.LiveBudget cfg ((projectedTrace S P rho hn).time q))
-    (hF : ((projectedTrace S P rho hn).state y q).fg.F ∈
-      ((projectedTrace S P rho hn).state y q).fg.tree)
-    (hcarrier : ∃ X ∈ ((projectedTrace S P rho hn).state y q).fg.tree,
-      (((projectedTrace S P rho hn).state y q).fg.σ X.root).F =
-        ((projectedTrace S P rho hn).state y q).fg.F.root ∧
-      (((projectedTrace S P rho hn).state y q).fg.σ X.root).hF ≤
-        ((projectedTrace S P rho hn).state y q).fg.hj)
-    (hj : ((projectedTrace S P rho hn).state y q).fg.hj <
-      ((projectedTrace S P rho hn).state y q).fg.hmax)
-    (hmax : ∃ Q ∈ ((projectedTrace S P rho hn).state y q).fg.tree,
-      (((projectedTrace S P rho hn).state y q).fg.σ Q.root).h =
-        ((projectedTrace S P rho hn).state y q).fg.hmax) :
-    ∃ ell, (projectedTrace S P rho hn).projAC.CallAt y (k + 1) ell ∧
+      facts.LiveBudget cfg ((projectedTrace S epochOf rho hn).time q))
+    (hF : ((projectedTrace S epochOf rho hn).state y q).fg.F ∈
+      ((projectedTrace S epochOf rho hn).state y q).fg.tree)
+    (hcarrier : ∃ X ∈ ((projectedTrace S epochOf rho hn).state y q).fg.tree,
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ X.root).F =
+        ((projectedTrace S epochOf rho hn).state y q).fg.F.root ∧
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ X.root).hF ≤
+        ((projectedTrace S epochOf rho hn).state y q).fg.hj)
+    (hj : ((projectedTrace S epochOf rho hn).state y q).fg.hj <
+      ((projectedTrace S epochOf rho hn).state y q).fg.hmax)
+    (hmax : ∃ Q ∈ ((projectedTrace S epochOf rho hn).state y q).fg.tree,
+      (((projectedTrace S epochOf rho hn).state y q).fg.σ Q.root).h =
+        ((projectedTrace S epochOf rho hn).state y q).fg.hmax) :
+    ∃ ell, (projectedTrace S epochOf rho hn).projAC.CallAt y (k + 1) ell ∧
       ell.call = .block B ∧ B ∈ ell.frame.tree ∧
-      (projectedTrace S P rho hn).time (k + 1) =
-        (projectedTrace S P rho hn).time k ∧
-      M - 1 ≤ (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h ∧
-      (isTop → (((projectedTrace S P rho hn).state y (k + 1)).fg.σ B.root).h = M - 1 →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (projectedTrace S epochOf rho hn).time (k + 1) =
+        (projectedTrace S epochOf rho hn).time k ∧
+      M - 1 ≤ (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h ∧
+      (isTop → (((projectedTrace S epochOf rho hn).state y (k + 1)).fg.σ B.root).h = M - 1 →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
           (fun t => {y | rho.key y ∉ rho.faultyAt t})) J B) := by
-  have bound := ownProposalAt_window_witness S P rho hn hv hcol facts crossing hrun hac
+  have bound := ownProposalAt_window_witness S epochOf rho hn hv hcol facts crossing hrun hac
     hinput hwin ho hh hslot hlo hhi hbudget hF hcarrier hj hmax
   obtain ⟨_, _, _, _, _, hc, _, _⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  obtain ⟨ha, ht⟩ := projected_accept_ac_next S P rho hn hc
+  obtain ⟨ha, ht⟩ := projected_accept_ac_next S epochOf rho hn hc
   obtain ⟨ell, he, hb⟩ := ha
-  have hr := hac.upTo (d := (projectedTrace S P rho hn).time (k + 1))
+  have hr := hac.upTo (d := (projectedTrace S epochOf rho hn).time (k + 1))
     (hac.localRun.time_nonneg (k + 1))
   have hy : y ∈ {y | rho.key y ∉ rho.faultyAt
-      ((projectedTrace S P rho hn).time (k + 1))} := ht ▸ hh
+      ((projectedTrace S epochOf rho hn).time (k + 1))} := ht ▸ hh
   have he' := (Trace.upTo_callAt _).mpr ⟨le_rfl, he⟩
   exact ⟨ell, he, hb, (AC.accept_new (S.params (pubOf E) hn) hr.localRun hy
     ⟨ell, he', hb⟩).1 ell he', ht, bound⟩
@@ -187,76 +187,77 @@ theorem optimistic_next_proposal_of_early_call
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {lo hi g : Time} {M s : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H lo hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      lo ≤ (projectedTrace S P rho hn).time j → (projectedTrace S P rho hn).time j ≤ hi →
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-      ((projectedTrace S P rho hn).HonestBlocksAt H)
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H)
       g ((S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
-      (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+      (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
     {X Q D : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c)) {CV : Set (AC.Vote (Fintype.card V))}
-    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c s D CV)
-    (hXD : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X D)
-    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X Q)
-    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
-    (halo : lo ≤ (projectedTrace S P rho hn).time a)
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c)) {CV : Set (AC.Vote (Fintype.card V))}
+    (hopt : AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC x c s D CV)
+    (hXD : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X D)
+    (hXQ : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X Q)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (halo : lo ≤ (projectedTrace S epochOf rho hn).time a)
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
     {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
-    (hat : (projectedTrace S P rho hn).time a <
+    (ha : (projectedTrace S epochOf rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S epochOf rho hn).time a <
       (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
     (hvi : Q ∈ ellw.frame.viableHeads)
-    {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S P rho hn).time i))
-    (hilo : lo ≤ (projectedTrace S P rho hn).time i)
-    (hihi : (projectedTrace S P rho hn).time i ≤ hi)
+    {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S epochOf rho hn).time i))
+    (hilo : lo ≤ (projectedTrace S epochOf rho hn).time i)
+    (hihi : (projectedTrace S epochOf rho hn).time i ≤ hi)
     {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : (projectedTrace S P rho hn).projAC.CallAt y i ell)
+    (hc : (projectedTrace S epochOf rho hn).projAC.CallAt y i ell)
     (hcall : ell.call = .proposal)
-    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (s + 1 : Nat))
+    (hti : (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (s + 1 : Nat))
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
     (hd : (AC.acProposal (S.params (pubOf E) hn)
-      ((projectedTrace S P rho hn).projAC.state y i) ell.frame
-      ((projectedTrace S P rho hn).time i)).2 = some (d, pay))
+      ((projectedTrace S epochOf rho hn).projAC.state y i) ell.frame
+      ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay))
     (hf : ∀ r ∈ ({s, s + 1} : Finset Nat),
-      2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      2 * (CK.committee r ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize) :
-    Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head := by
+    Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X d.head := by
   apply Healing.Growing.optimistic_next_proposal_of_early_call_atWith facts crossing hrun hac
     hPK hsize hinput hac.localRun.coherent hframe geometry hhorizon hbudget hsync hcatch hg
     hx hopt hXD hXQ hw halo hahi ha hat hvi hy hilo hihi hc hcall hti hd
   · intro k hki C CV
-    exact projected_proposal_no_optimistic S P rho hn hv proposer
+    exact projected_proposal_no_optimistic S epochOf rho hn hv proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
       (hf (s + 1) (by simp)) y k
       (hac.localRun.antitone (hac.localRun.time_mono hki.le) hy) hki C CV
@@ -272,107 +273,108 @@ theorem later_heads_of_early_call
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {lo hi g : Time} {M s N : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H lo hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      lo ≤ (projectedTrace S P rho hn).time j → (projectedTrace S P rho hn).time j ≤ hi →
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ m, s + 1 ≤ m → m + 1 ≤ N →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H)
         g ((S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ)
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
     (hlo : lo ≤ (S.params (pubOf E) hn).ts (s + 1 : Nat))
     {X Q : Blk (S.params (pubOf E) hn)}
-    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X Q)
-    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
-    (halo : lo ≤ (projectedTrace S P rho hn).time a)
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    (hXQ : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X Q)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (halo : lo ≤ (projectedTrace S epochOf rho hn).time a)
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
     {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
-    (hat : (projectedTrace S P rho hn).time a <
+    (ha : (projectedTrace S epochOf rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S epochOf rho hn).time a <
       (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
     (hvi : Q ∈ ellw.frame.viableHeads)
-    (hbase : ∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-      (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = s + 1 →
-      AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg X)
+    (hbase : ∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+      (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = s + 1 →
+      AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg X)
     (hbatch : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = m + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S P rho hn).time i), ∃ q e',
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
-        (projectedTrace S P rho hn).time q ≤
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = m + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e',
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ) ∧
-      AC.FaultBoundK CK m (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      AC.FaultBoundK CK m (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hproposal : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (∀ r ∈ ({m, m + 1} : Finset Nat),
-        2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+        2 * (CK.committee r ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
           (S.params (pubOf E) hn).committeeSize) ∧
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg X) ∧
-      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg X) ∧
+      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X d.head) := by
   apply Healing.Growing.later_heads_of_early_call_atWith facts crossing hrun hac hPK hTK hsize
     hinput hframe geometry hhorizon hbudget hsync hcatch hg hlo hXQ hw halo hahi ha hat hvi
     hbase hbatch
@@ -380,7 +382,7 @@ theorem later_heads_of_early_call
   obtain ⟨hf, hhalf, hpool, hP⟩ := hproposal m hsm hmN y i ell hy hc hcall hti hib
   refine ⟨?_, hf m (by simp), hhalf, hpool, hP⟩
   intro k hki C CV
-  exact projected_proposal_no_optimistic S P rho hn hv proposer
+  exact projected_proposal_no_optimistic S epochOf rho hn hv proposer
     (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
     (hf (m + 1) (by simp)) y k
     (hac.localRun.antitone (hac.localRun.time_mono hki.le) hy) hki C CV
@@ -395,119 +397,120 @@ theorem optimistic_later_heads_of_early_call
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {lo hi g : Time} {M s N : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H lo hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      lo ≤ (projectedTrace S P rho hn).time j → (projectedTrace S P rho hn).time j ≤ hi →
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ m, s ≤ m → m + 1 ≤ N →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H)
         g ((S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ)
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
     (hlo : lo ≤ (S.params (pubOf E) hn).ts (s + 1 : Nat))
     {X Q D : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c)) {CV : Set (AC.Vote (Fintype.card V))}
-    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c s D CV)
-    (hXD : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X D)
-    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X Q)
-    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
-    (halo : lo ≤ (projectedTrace S P rho hn).time a)
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c)) {CV : Set (AC.Vote (Fintype.card V))}
+    (hopt : AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC x c s D CV)
+    (hXD : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X D)
+    (hXQ : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X Q)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (halo : lo ≤ (projectedTrace S epochOf rho hn).time a)
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
     {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
-    (hat : (projectedTrace S P rho hn).time a <
+    (ha : (projectedTrace S epochOf rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S epochOf rho hn).time a <
       (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
     (hvi : Q ∈ ellw.frame.viableHeads)
-    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = s + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = s + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize ∧
-      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hbatch : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = m + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S P rho hn).time i), ∃ q e',
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
-        (projectedTrace S P rho hn).time q ≤
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = m + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e',
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ) ∧
-      AC.FaultBoundK CK m (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      AC.FaultBoundK CK m (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hproposal : ∀ m, s ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (∀ r ∈ ({m, m + 1} : Finset Nat),
-        2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+        2 * (CK.committee r ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
           (S.params (pubOf E) hn).committeeSize) ∧
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg X) ∧
-      (∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg X) ∧
+      (∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X d.head) := by
   intro r hr hrN
   have hsync0 := hsync s le_rfl (hr.trans hrN)
   have hbase := Healing.Growing.optimistic_next_votes_of_early_call_atWith facts crossing
     hrun hac hPK hTK hsize hinput hac.localRun.coherent hframe geometry hhorizon hbudget
     hsync0 hcatch hg hlo hx hopt hXD hXQ hw halo hahi ha hat hvi hfirst
-  obtain ⟨hvotes, hprops⟩ := later_heads_of_early_call S P rho hn hv facts crossing hrun hac
+  obtain ⟨hvotes, hprops⟩ := later_heads_of_early_call S epochOf rho hn hv facts crossing hrun hac
     hPK hTK hsize hinput hframe geometry hhorizon hbudget
     (fun m hsm hmN => hsync m (by omega) hmN) hcatch hg hlo hXQ hw halo hahi ha hat hvi
     hbase hbatch (fun m hsm hmN y i ell hy hc hcall hti hib => by
@@ -517,7 +520,7 @@ theorem optimistic_later_heads_of_early_call
   by_cases heq : r = s + 1
   · subst r
     intro y i ell hy hc hcall hti hib d pay hd
-    exact optimistic_next_proposal_of_early_call S P rho hn hv facts crossing hrun hac hPK
+    exact optimistic_next_proposal_of_early_call S epochOf rho hn hv facts crossing hrun hac hPK
       hsize hinput hframe geometry hhorizon hbudget hsync0 hcatch hg hx hopt hXD hXQ
       hw halo hahi ha hat hvi hy (hti ▸ hlo) hib hc hcall hti hd
       (hproposal s le_rfl hrN y i ell hy hc hcall hti hib).1
@@ -533,116 +536,117 @@ theorem regular_later_heads_of_early_call
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {lo hi g : Time} {M s N : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H lo hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      lo ≤ (projectedTrace S P rho hn).time j → (projectedTrace S P rho hn).time j ≤ hi →
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
     (hslow : AC.gbar g ≤ (S.params (pubOf E) hn).ts
       ((s : Int) - (S.params (pubOf E) hn).k + 1))
     (hlo : lo ≤ (S.params (pubOf E) hn).ts (s + 1 : Nat))
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
     {D Q : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c))
-    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x c s D CV) ∨
-      AC.SlowLockAt (projectedTrace S P rho hn).projAC x c s D)
-    (hchi : (projectedTrace S P rho hn).time c ≤ hi)
-    (hDQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) D Q)
-    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
-    (halo : lo ≤ (projectedTrace S P rho hn).time a)
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c))
+    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC x c s D CV) ∨
+      AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC x c s D)
+    (hchi : (projectedTrace S epochOf rho hn).time c ≤ hi)
+    (hDQ : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) D Q)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (halo : lo ≤ (projectedTrace S epochOf rho hn).time a)
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
     {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
-    (hat : (projectedTrace S P rho hn).time a <
+    (ha : (projectedTrace S epochOf rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S epochOf rho hn).time a <
       (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
     (hvi : Q ∈ ellw.frame.viableHeads)
-    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = s + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = s + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hbatch : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = m + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S P rho hn).time i), ∃ q e',
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
-        (projectedTrace S P rho hn).time q ≤
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = m + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e',
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ) ∧
-      AC.FaultBoundK CK m (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      AC.FaultBoundK CK m (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hproposal : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (∀ r ∈ ({m, m + 1} : Finset Nat),
-        2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+        2 * (CK.committee r ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
           (S.params (pubOf E) hn).committeeSize) ∧
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg D) ∧
-      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) D d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg D) ∧
+      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) D d.head) := by
   apply Healing.Growing.regular_later_heads_of_early_call_atWith facts crossing hrun hac
     hPK hTK hsize hinput hframe geometry hhorizon hbudget hsync hcatch hg hslow hlo hN
     hx horigin hchi hDQ hw halo hahi ha hat hvi hfirst hbatch
@@ -651,7 +655,7 @@ theorem regular_later_heads_of_early_call
   refine ⟨?_, hf m (by simp), hhalf, hpool,
     hP⟩
   intro k hki C CV
-  exact projected_proposal_no_optimistic S P rho hn hv proposer
+  exact projected_proposal_no_optimistic S epochOf rho hn hv proposer
     (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
     (hf (m + 1) (by simp)) y k
     (hac.localRun.antitone (hac.localRun.time_mono hki.le) hy) hki C CV
@@ -667,78 +671,80 @@ theorem regular_result_classification_of_window
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
     (hH : ∀ y t, y ∈ H t → rho.key y ∉ rho.faultyAt t)
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ s : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-      ((projectedTrace S P rho hn).HonestBlocksAt H)
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H)
       g ((S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
-      (projectedTrace S P rho hn).projAC)
+      (projectedTrace S epochOf rho hn).projAC)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤
       (S.params (pubOf E) hn).ts ((s - 1 : Nat) : Int))
     (hwarm : s₀ + (S.params (pubOf E) hn).k ≤ s) (hpos : 0 < s) (hs₀ : s₀ ≤ s - 1)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi → (projectedTrace S epochOf rho
+          hn).time j ≤ AC.gbar g)
     {x : Fin (Fintype.card V)} {c : Nat}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c))
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c))
     {C : Blk (S.params (pubOf E) hn)} {CV : Set (AC.Vote (Fintype.card V))}
-    (hres : AC.ResultAt (projectedTrace S P rho hn).projAC x c s C CV)
-    (hchi : (projectedTrace S P rho hn).time c ≤ hi)
-    (hbatch : ∀ y ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time c), ∃ q e,
-      AC.VoteAt (projectedTrace S P rho hn).projAC y q e ∧ e.msg.slot = s ∧
-      (projectedTrace S P rho hn).time q ≤
+    (hres : AC.ResultAt (projectedTrace S epochOf rho hn).projAC x c s C CV)
+    (hchi : (projectedTrace S epochOf rho hn).time c ≤ hi)
+    (hbatch : ∀ y ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time c), ∃ q e,
+      AC.VoteAt (projectedTrace S epochOf rho hn).projAC y q e ∧ e.msg.slot = s ∧
+      (projectedTrace S epochOf rho hn).time q ≤
         (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
-    (hpool : ∀ v ∈ ((projectedTrace S P rho hn).projAC.state x c).pool s,
+    (hpool : ∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state x c).pool s,
       v.val ∈ CK.committee s)
-    (hf : 2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time c))ᶜ).ncard <
+    (hf : 2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time c))ᶜ).ncard <
       (CK.committee s).ncard) :
-    ∃ z q ell e Hd, z ∈ H ((projectedTrace S P rho hn).time q) ∧ q < c ∧
-      AC.CastAt (projectedTrace S P rho hn).projAC z q ell e ∧ e.msg ∈ CV ∧
+    ∃ z q ell e Hd, z ∈ H ((projectedTrace S epochOf rho hn).time q) ∧ q < c ∧
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC z q ell e ∧ e.msg ∈ CV ∧
       e.msg.slot = s ∧ Hd ∈ ell.frame.tree ∧ Hd.root = e.msg.head ∧
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) C Hd ∧
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) C Hd ∧
       ((Hd ∈ AC.voteDomain (S.params (pubOf E) hn) e.readPoint ell.frame s ∧
         Hd ∈ ell.frame.viableHeads) ∨
       (Hd = AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
-          ((projectedTrace S P rho hn).time q) ∧
+          ((projectedTrace S epochOf rho hn).time q) ∧
         ∃ l ∈ e.readPoint.locks, l.slot = s ∧
-        ∃ a ≤ q, ∃ D CV', z ∈ H ((projectedTrace S P rho hn).time a) ∧
-          AC.OptimisticLockAt (projectedTrace S P rho hn).projAC z a s D CV' ∧
-          (S.params (pubOf E) hn).ts s ≤ (projectedTrace S P rho hn).time a ∧
-          ∃ L ∈ (projectedTrace S P rho hn).HonestBlocksAt H, L.root = l.block ∧
-            ell.frame.Anc Hd L ∧ Anc ((projectedTrace S P rho hn).HonestBlocksAt H) L D)) := by
+        ∃ a ≤ q, ∃ D CV', z ∈ H ((projectedTrace S epochOf rho hn).time a) ∧
+          AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC z a s D CV' ∧
+          (S.params (pubOf E) hn).ts s ≤ (projectedTrace S epochOf rho hn).time a ∧
+          ∃ L ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, L.root = l.block ∧
+            ell.frame.Anc Hd L ∧ Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
+                H) L D)) := by
   apply Healing.PU.regular_result_classification_of_window_atWith facts crossing hrun hac
     hinput hframe geometry hhorizon hbudget hsync hm hwarm hpos hs₀ ?_ hawake hnr
     hx hres hchi hbatch hpool hf
   intro y t hy _ hp hw
-  have hw' : (nativeACTrace S P rho hn).awake y t := by
+  have hw' : (nativeACTrace S epochOf rho hn).awake y t := by
     rw [nativeACTrace_awake_iff]
-    exact (projectedTrace_awake S P rho hn y t).mp hw
+    exact (projectedTrace_awake S epochOf rho hn y t).mp hw
   obtain ⟨a, ell, ha, _, ht⟩ :=
-    nativeACTrace_tick_of_awake S P rho hn hv (hH y t hy) hp hw'
-  refine ⟨a, ell, (projectedTrace_projAC_callAt S P rho hn y a ell).mpr ha, ?_⟩
+    nativeACTrace_tick_of_awake S epochOf rho hn hv (hH y t hy) hp hw'
+  refine ⟨a, ell, (projectedTrace_projAC_callAt S epochOf rho hn y a ell).mpr ha, ?_⟩
   simpa only [nativeACTrace_time_eq, projectedTrace_time] using ht
 
 /-- Native scheduling and proposal chronology discharge the regular propagation
@@ -752,45 +758,45 @@ theorem regular_later_heads_of_window
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
     (hH : ∀ y t, y ∈ H t → rho.key y ∉ rho.faultyAt t)
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ s N : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤
       (S.params (pubOf E) hn).ts ((s - 1 : Nat) : Int))
     (hwarm : s₀ + (S.params (pubOf E) hn).k ≤ s) (hpos : 0 < s) (hs₀ : s₀ ≤ s - 1)
@@ -798,97 +804,98 @@ theorem regular_later_heads_of_window
       ((s : Int) - (S.params (pubOf E) hn).k + 1))
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi) (hsN : s ≤ N)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi → (projectedTrace S epochOf rho
+          hn).time j ≤ AC.gbar g)
     {D : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c))
-    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x c s D CV) ∨
-      AC.SlowLockAt (projectedTrace S P rho hn).projAC x c s D)
-    (hchi : (projectedTrace S P rho hn).time c ≤ hi)
-    (hresultBatch : ∀ y ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time c), ∃ q e,
-      AC.VoteAt (projectedTrace S P rho hn).projAC y q e ∧ e.msg.slot = s ∧
-      (projectedTrace S P rho hn).time q ≤
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c))
+    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC x c s D CV) ∨
+      AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC x c s D)
+    (hchi : (projectedTrace S epochOf rho hn).time c ≤ hi)
+    (hresultBatch : ∀ y ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time c), ∃ q e,
+      AC.VoteAt (projectedTrace S epochOf rho hn).projAC y q e ∧ e.msg.slot = s ∧
+      (projectedTrace S epochOf rho hn).time q ≤
         (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
-    (hresultPool : ∀ v ∈ ((projectedTrace S P rho hn).projAC.state x c).pool s,
+    (hresultPool : ∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state x c).pool s,
       v.val ∈ CK.committee s)
-    (hresultHalf : 2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time c))ᶜ).ncard <
+    (hresultHalf : 2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time c))ᶜ).ncard <
       (CK.committee s).ncard)
-    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = s + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+    (hfirst : ∀ y i ell e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = s + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (s + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hbatch : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      AC.CastAt (projectedTrace S P rho hn).projAC y i ell e → e.msg.slot = m + 1 →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S P rho hn).time i), ∃ q e',
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
-        (projectedTrace S P rho hn).time q ≤
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e → e.msg.slot = m + 1 →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      (∀ x ∈ CK.committee m ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e',
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e' ∧ e'.msg.slot = m ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ) ∧
-      AC.FaultBoundK CK m (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i) ∧
-      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      AC.FaultBoundK CK m (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i) ∧
+      2 * (CK.committee (m + 1) ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hproposal : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (∀ r ∈ ({m, m + 1} : Finset Nat),
-        2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+        2 * (CK.committee r ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
           (S.params (pubOf E) hn).committeeSize) ∧
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg D) ∧
-      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) D d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg D) ∧
+      (s + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) D d.head) := by
   apply Healing.Growing.regular_later_heads_of_window_atWith facts crossing hrun hac
     hPK hTK hsize hinput hframe geometry hhorizon hbudget hsync hcatch hm hwarm hpos hs₀
     hslow hN hsN ?_ hawake hnr hx horigin hchi hresultBatch hresultPool hresultHalf hfirst
     hbatch
   rotate_left
   · intro y t hy _ hp hw
-    have hw' : (nativeACTrace S P rho hn).awake y t := by
+    have hw' : (nativeACTrace S epochOf rho hn).awake y t := by
       rw [nativeACTrace_awake_iff]
-      exact (projectedTrace_awake S P rho hn y t).mp hw
+      exact (projectedTrace_awake S epochOf rho hn y t).mp hw
     obtain ⟨a, ell, ha, _, ht⟩ :=
-      nativeACTrace_tick_of_awake S P rho hn hv (hH y t hy) hp hw'
-    refine ⟨a, ell, (projectedTrace_projAC_callAt S P rho hn y a ell).mpr ha, ?_⟩
+      nativeACTrace_tick_of_awake S epochOf rho hn hv (hH y t hy) hp hw'
+    refine ⟨a, ell, (projectedTrace_projAC_callAt S epochOf rho hn y a ell).mpr ha, ?_⟩
     simpa only [nativeACTrace_time_eq, projectedTrace_time] using ht
   · intro m hsm hmN y i ell hy hc hcall hti hib
     obtain ⟨hf, hhalf, hpool, hP⟩ := hproposal m hsm hmN y i ell hy hc hcall hti hib
     refine ⟨?_, hf m (by simp), hhalf, hpool,
       hP⟩
     intro k hki C CV
-    exact projected_proposal_no_optimistic S P rho hn hv proposer
+    exact projected_proposal_no_optimistic S epochOf rho hn hv proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
       (hf (m + 1) (by simp)) y k
       (hac.localRun.antitone (hac.localRun.time_mono hki.le) hy) hki C CV
@@ -904,109 +911,110 @@ theorem regular_later_heads_of_lock_origin_window
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
     (hH : ∀ y t, y ∈ H t → rho.key y ∉ rho.faultyAt t)
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ N : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
-    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi → (projectedTrace S epochOf rho
+          hn).time j ≤ AC.gbar g)
+    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i))
-    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time i), ∃ q e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e ∧ e.msg.slot = s ∧
-        (projectedTrace S P rho hn).time q ≤
+    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i))
+    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e ∧ e.msg.slot = s ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
     (hproposal : ∀ m, s₀ ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg))
     {x : Fin (Fintype.card V)} {a j : Nat} {D : Blk (S.params (pubOf E) hn)}
-    (hxa : x ∈ H ((projectedTrace S P rho hn).time a))
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
-    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x a j D CV) ∨
-      AC.SlowLockAt (projectedTrace S P rho hn).projAC x a j D)
+    (hxa : x ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
+    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC x a j D CV) ∨
+      AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC x a j D)
     (hjwarm : s₀ + (S.params (pubOf E) hn).k ≤ j) (hjN : j + 1 ≤ N) :
     ∀ r, j + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg D) ∧
-      (j + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) D d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg D) ∧
+      (j + 2 ≤ r → ∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) D d.head) := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   have hΔ := sp.toParams.hΔ
   have hk := sp.two_le_k
   have hts {p q : Nat} (hpq : p ≤ q) : sp.ts p ≤ sp.ts q :=
@@ -1035,7 +1043,7 @@ theorem regular_later_heads_of_lock_origin_window
     rw [AC.ts_succ]
     linarith
   have hjs₀ : s₀ ≤ j - 1 := by omega
-  apply regular_later_heads_of_window S P rho hn hv hH facts crossing hrun hac
+  apply regular_later_heads_of_window S epochOf rho hn hv hH facts crossing hrun hac
     hPK hTK hsize hinput hframe geometry hhorizon hbudget hsync hcatch
     (hm.trans (hts hjs₀)) hjwarm (by omega) hjs₀ hslow hN (by omega) hawake hnr hxa horigin
     hahi (hbatch j (by omega) (by omega) x a hxa hat hahi) hpool hh
@@ -1064,113 +1072,113 @@ theorem optimistic_later_heads_of_lock_origin_window
     {proposer : Nat → Fin (Fintype.card V)} {ini acini}
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ N : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
-    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i))
-    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time i), ∃ q e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e ∧ e.msg.slot = s ∧
-        (projectedTrace S P rho hn).time q ≤
+    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i))
+    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e ∧ e.msg.slot = s ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
     (hproposal : ∀ m, s₀ ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg))
     {x : Fin (Fintype.card V)} {c j : Nat} {X D Q : Blk (S.params (pubOf E) hn)}
     {CV : Set (AC.Vote (Fintype.card V))}
-    (hx : x ∈ H ((projectedTrace S P rho hn).time c))
-    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c j D CV)
-    (hXD : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X D)
-    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X Q)
+    (hx : x ∈ H ((projectedTrace S epochOf rho hn).time c))
+    (hopt : AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC x c j D CV)
+    (hXD : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X D)
+    (hXQ : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X Q)
     (hjwarm : s₀ ≤ j) (hjN : j + 1 ≤ N)
-    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
-    (halo : (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time a)
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (halo : (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time a)
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
     {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
-    (hat : (projectedTrace S P rho hn).time a <
+    (ha : (projectedTrace S epochOf rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S epochOf rho hn).time a <
       (S.params (pubOf E) hn).ts j + 2 * (S.params (pubOf E) hn).Δ)
     (hvi : Q ∈ ellw.frame.viableHeads) :
     ∀ r, j + 1 ≤ r → r ≤ N →
-      (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
-        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
-        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
-        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt H) e.msg X) ∧
-      (∀ y i ell, y ∈ H ((projectedTrace S P rho hn).time i) →
-        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
-        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-          Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head) := by
+      (∀ y i e, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC y i e →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt H) e.msg X) ∧
+      (∀ y i ell, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+        (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S epochOf rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+          Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X d.head) := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   have hΔ := sp.toParams.hΔ
   have hk := sp.two_le_k
   have hts {p q : Nat} (hpq : p ≤ q) : sp.ts p ≤ sp.ts q :=
@@ -1185,7 +1193,7 @@ theorem optimistic_later_heads_of_lock_origin_window
     change (m + 1 : Int) ≤ (sp.slot (tr.time q) : Int)
     rw [hslot]
     omega
-  apply optimistic_later_heads_of_early_call S P rho hn hv facts crossing hrun hac
+  apply optimistic_later_heads_of_early_call S epochOf rho hn hv facts crossing hrun hac
     hPK hTK hsize hinput hframe geometry hhorizon hbudget
     (fun m hjm hmN => hsync g _ le_rfl (by
       have h := hts hmN
@@ -1216,115 +1224,117 @@ theorem later_proposal_head_of_lock_origin_window
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
     (hH : ∀ y t, y ∈ H t → rho.key y ∉ rho.faultyAt t)
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ N r : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
-    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi → (projectedTrace S epochOf rho
+          hn).time j ≤ AC.gbar g)
+    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i))
-    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time i), ∃ q e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e ∧ e.msg.slot = s ∧
-        (projectedTrace S P rho hn).time q ≤
+    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i))
+    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e ∧ e.msg.slot = s ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
     (hproposal : ∀ m, s₀ ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg))
     {x : Fin (Fintype.card V)} {a j : Nat} {X D : Blk (S.params (pubOf E) hn)}
-    (hxa : x ∈ H ((projectedTrace S P rho hn).time a))
-    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
-    (hat : (projectedTrace S P rho hn).time a < (S.params (pubOf E) hn).ts r) (hrN : r ≤ N)
-    (horigin : (((∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x a j D CV) ∨
-        AC.SlowLockAt (projectedTrace S P rho hn).projAC x a j D) ∧
+    (hxa : x ∈ H ((projectedTrace S epochOf rho hn).time a))
+    (hahi : (projectedTrace S epochOf rho hn).time a ≤ hi)
+    (hat : (projectedTrace S epochOf rho hn).time a < (S.params (pubOf E) hn).ts r) (hrN : r ≤ N)
+    (horigin : (((∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC x a j D CV) ∨
+        AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC x a j D) ∧
         s₀ + (S.params (pubOf E) hn).k ≤ j ∧
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X D) ∨
-      (∃ ellw CV, (projectedTrace S P rho hn).projAC.CallAt x a ellw ∧ D ∈ ellw.frame.tree ∧
-        AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x a j D CV ∧
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X D) ∨
+      (∃ ellw CV, (projectedTrace S epochOf rho hn).projAC.CallAt x a ellw ∧ D ∈ ellw.frame.tree ∧
+        AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC x a j D CV ∧
         s₀ + (S.params (pubOf E) hn).k ≤ j ∧
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X (ellw.frame.viableAncestor D)) ∨
-      (∃ ellx, (projectedTrace S P rho hn).projAC.CallAt x a ellx ∧
-        (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time a ∧
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X ellx.frame.F))
-    {z : Fin (Fintype.card V)} {c : Nat} (hz : z ∈ H ((projectedTrace S P rho hn).time c))
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X (ellw.frame.viableAncestor D)) ∨
+      (∃ ellx, (projectedTrace S epochOf rho hn).projAC.CallAt x a ellx ∧
+        (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time a ∧
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X ellx.frame.F))
+    {z : Fin (Fintype.card V)} {c : Nat} (hz : z ∈ H ((projectedTrace S epochOf rho hn).time c))
     {ellp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (hcp : (projectedTrace S P rho hn).projAC.CallAt z c ellp) (hcall : ellp.call = .proposal)
-    (hti : (projectedTrace S P rho hn).time c = (S.params (pubOf E) hn).ts r)
+    (hcp : (projectedTrace S epochOf rho hn).projAC.CallAt z c ellp) (hcall : ellp.call = .proposal)
+    (hti : (projectedTrace S epochOf rho hn).time c = (S.params (pubOf E) hn).ts r)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))}
     {pay : AC.Payload (Fintype.card V)}
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state z c)
-      ellp.frame ((projectedTrace S P rho hn).time c)).2 = some (d, pay)) :
-    Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head := by
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
+      ellp.frame ((projectedTrace S epochOf rho hn).time c)).2 = some (d, pay)) :
+    Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) X d.head := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   have hΔ := sp.toParams.hΔ
   have hk := sp.two_le_k
   have hts {p q : Nat} (hpq : p ≤ q) : sp.ts p ≤ sp.ts q :=
@@ -1354,7 +1364,7 @@ theorem later_proposal_head_of_lock_origin_window
       push_cast at hstep hlo
       change tr.time a < sp.ts r at hat
       linarith
-    exact hXD.trans ((regular_later_heads_of_lock_origin_window S P rho hn hv hH facts
+    exact hXD.trans ((regular_later_heads_of_lock_origin_window S epochOf rho hn hv hH facts
       crossing hrun hac hPK hTK hsize hinput hframe geometry hhorizon hbudget hsync hcatch hm hN
       hawake hnr hhalf hCS hbatch hproposal hxa hahi hregular hjw (by omega) r (by omega)
       hrN).2 hjr2 z c ellp hz hcp hcall hti hchi d pay hd)
@@ -1384,7 +1394,7 @@ theorem later_proposal_head_of_lock_origin_window
       (AC.optimisticLockAt_spec (hac.upTo (hrun.time_nonneg a)) hya
         ((AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hopt⟩)
         (AC.CommitteeDict.full sp.n) (fun _ _ _ => AC.mem_full _ _)).1
-    exact (optimistic_later_heads_of_lock_origin_window S P rho hn hv facts crossing hrun
+    exact (optimistic_later_heads_of_lock_origin_window S epochOf rho hn hv facts crossing hrun
       hac hPK hTK hsize hinput hframe geometry hhorizon hbudget hsync hcatch hm hN
       hhalf hCS hbatch hproposal hya hopt hRD hRQT (by omega) (by omega) hya halo hahi ha hat hvQ
       r (by omega) hrN).2 z c ellp hz hcp hcall hti hchi d pay hd
@@ -1402,108 +1412,110 @@ theorem toFG_later_proposal_head_of_window
     {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
     {H : Time → Set (Fin (Fintype.card V))}
     (hH : ∀ y t, y ∈ H t → rho.key y ∉ rho.faultyAt t)
-    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S epochOf rho hn) H)
     (crossing : Generic.SelectedCrossingFacts facts)
     (hrun : Growing.GoldilocksRunWith law labels proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
-      (projectedTrace S P rho hn) ini ownOrigin)
+      (projectedTrace S epochOf rho hn) ini ownOrigin)
     {CK : AC.CommitteeDict (Fintype.card V)}
-    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
-      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
-    (hTK : AC.CommitteeTAt CK (projectedTrace S P rho hn).projAC H)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S epochOf rho hn).projAC H
+      ((projectedTrace S epochOf rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S epochOf rho hn).projAC H)
+    (hTK : AC.CommitteeTAt CK (projectedTrace S epochOf rho hn).projAC H)
     (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
-    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
-      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
-        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S epochOf rho hn).state v j).fg.σ
+        (((projectedTrace S epochOf rho hn).state v j).fg.σ src.root).Th
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {s₀ u N r : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
     {J : Blk (S.params (pubOf E) hn)}
-    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H
+    (hframe : Generic.FrameWindow (projectedTrace S epochOf rho hn) H
       ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
-    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
-    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤ hi →
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S epochOf rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hsync : ∀ a b, g ≤ a → b ≤ hi →
       SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
-        ((projectedTrace S P rho hn).HonestBlocksAt H) a b
-        (projectedTrace S P rho hn).projAC)
-    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
-      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
-      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell →
-      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
-      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
-        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+        ((projectedTrace S epochOf rho hn).HonestBlocksAt H) a b
+        (projectedTrace S epochOf rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S epochOf rho hn).time kw) →
+      (projectedTrace S epochOf rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S epochOf rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time i →
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S epochOf rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S epochOf rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
-    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, y ∈ H ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ hi → (projectedTrace S epochOf rho
+          hn).time j ≤ AC.gbar g)
+    (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      2 * (CK.committee s ∩ (H ((projectedTrace S epochOf rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
-        (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i))
-    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
-      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
-      (projectedTrace S P rho hn).time i ≤ hi →
-      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S P rho hn).time i), ∃ q e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x q e ∧ e.msg.slot = s ∧
-        (projectedTrace S P rho hn).time q ≤
+    (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      AC.FaultBoundK CK s (projectedTrace S epochOf rho hn).projAC
+        (H ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).time i))
+    (hbatch : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S epochOf rho hn).time i →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
+      ∀ x ∈ CK.committee s ∩ H ((projectedTrace S epochOf rho hn).time i), ∃ q e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x q e ∧ e.msg.slot = s ∧
+        (projectedTrace S epochOf rho hn).time q ≤
           (S.params (pubOf E) hn).ts s + (S.params (pubOf E) hn).Δ)
     (hproposal : ∀ m, s₀ ≤ m → m + 1 ≤ N → ∀ y i ell,
-      y ∈ H ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
-      (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
-      (projectedTrace S P rho hn).time i ≤ hi →
+      y ∈ H ((projectedTrace S epochOf rho hn).time i) →
+      (projectedTrace S epochOf rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+      (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat) →
+      (projectedTrace S epochOf rho hn).time i ≤ hi →
       (S.params (pubOf E) hn).committeeSize ≤
-        2 * {x | x ∈ H ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
-          AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
-            ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
-      (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
+        2 * {x | x ∈ H ((projectedTrace S epochOf rho hn).time i) ∧ ∃ j e,
+          AC.VoteAt ((projectedTrace S epochOf rho hn).projAC.upTo
+            ((projectedTrace S epochOf rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
       (∀ d pay,
-        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
-          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
-        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
-        AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
-        (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S epochOf rho hn).time i), ∀ j e,
+        AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
+        (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time i →
         e.msg.slot = m →
-        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        ∀ head ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i)
           ell.frame m e.msg))
-    {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S P rho hn).time i))
+    {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S epochOf rho hn).time i))
     {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {B R : Blk (S.params (pubOf E) hn)}
-    (hto : AC.ToFGAt (projectedTrace S P rho hn).projAC y i ell R) (hBs : B.slot = u)
-    (hBR : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) B R)
-    (hihi : (projectedTrace S P rho hn).time i ≤ hi)
-    (ht : (projectedTrace S P rho hn).time i < (S.params (pubOf E) hn).ts r) (hrN : r ≤ N)
-    {z : Fin (Fintype.card V)} {c : Nat} (hz : z ∈ H ((projectedTrace S P rho hn).time c))
+    (hto : AC.ToFGAt (projectedTrace S epochOf rho hn).projAC y i ell R) (hBs : B.slot = u)
+    (hBR : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) B R)
+    (hihi : (projectedTrace S epochOf rho hn).time i ≤ hi)
+    (ht : (projectedTrace S epochOf rho hn).time i < (S.params (pubOf E) hn).ts r) (hrN : r ≤ N)
+    {z : Fin (Fintype.card V)} {c : Nat} (hz : z ∈ H ((projectedTrace S epochOf rho hn).time c))
     {ellp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (hcp : (projectedTrace S P rho hn).projAC.CallAt z c ellp) (hcall : ellp.call = .proposal)
-    (hti : (projectedTrace S P rho hn).time c = (S.params (pubOf E) hn).ts r)
+    (hcp : (projectedTrace S epochOf rho hn).projAC.CallAt z c ellp) (hcall : ellp.call = .proposal)
+    (hti : (projectedTrace S epochOf rho hn).time c = (S.params (pubOf E) hn).ts r)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))}
     {pay : AC.Payload (Fintype.card V)}
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state z c)
-      ellp.frame ((projectedTrace S P rho hn).time c)).2 = some (d, pay)) :
-    Anc ((projectedTrace S P rho hn).HonestBlocksAt H) R d.head := by
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
+      ellp.frame ((projectedTrace S epochOf rho hn).time c)).2 = some (d, pay)) :
+    Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt H) R d.head := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   have hk := sp.two_le_k
   change s₀ + 2 * sp.k ≤ u at hwarm
   have hilo : sp.ts s₀ ≤ tr.time i := by
@@ -1516,7 +1528,7 @@ theorem toFG_later_proposal_head_of_window
     omega
   have hkernel {a j D} (hya : y ∈ H (tr.time a)) (hahi : tr.time a ≤ hi)
       (hat : tr.time a < sp.ts r) := fun horigin =>
-    later_proposal_head_of_lock_origin_window S P rho hn hv hH facts crossing hrun hac hPK hTK
+    later_proposal_head_of_lock_origin_window S epochOf rho hn hv hH facts crossing hrun hac hPK hTK
       hsize hinput hframe geometry hhorizon hbudget hsync hcatch hm hN hawake hnr hhalf
       hCS hbatch hproposal
       (x := y) (a := a) (j := j) (X := R) (D := D) hya hahi hat hrN horigin

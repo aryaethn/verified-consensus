@@ -1,123 +1,143 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.LightBudgets
-import ConsensusLean.Lemmas.Problem.Valset.Basic
+public import ConsensusLean.Dynamic.Spec.Binding
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Group.Action.Defs
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
-/-! # Sources of a witness fit
+/-! # Light witness logs under canonical membership
 
-A policy is *quiet* on a transaction `x` when every `x`-only log replays to the seed vector.
-Quiet replay with a positive seed gives a witness fit at five or more validators
-(`witnessFit_of_quiet`): the seed has a light slot, outside any fixed participation committee of
-at most two keys. Quiet replay follows from an inert witness transaction and capture stability at
-empty pops (`quiet_replay`, `witnessFit_of_idle`); a quiet policy with a positive seed table has a
-light witness transaction even without a positive seed vector (`lightWitnessTx_of_quiet`). -/
+Genesis membership is one unit per key slot, a deposit adds to its owner and an exit zeroes it.
+A log is *light* at slot `z` (`LightAt`) when every request entry of it is a non-request or a
+deposit by an owner other than `z`. Every applied set of a light log keeps `z` at its genesis
+unit and every slot at one or more (`membersOn_light`), so with five or more slots `z` stays
+below a third of every such table (`below_light`). The witnesses submit either the ownerless
+transaction `0` (`decode_zero`) or a deposit of `1` by an honest slot (`depositTx`,
+`decode_depositTx`). -/
 
 namespace Consensus.Goldilocks.Dynasty.Realizable
-open Consensus Goldilocks.AsChainShape
+open Consensus
 
-variable {V : Type} [Fintype V] [DecidableEq V]
+/-- A deposit of amount `1` by key slot `q`, at nonce `0`. -/
+def depositTx {n : Nat} (q : Fin n) : Tx := Nat.pair (q.val + 1) (Nat.pair 2 0)
 
-omit [Fintype V] in
-/-- One committed entry extends the replay by one policy step. -/
-private theorem replay_append (M : Valset.Policy V) (L : Valset.CommittedLog)
-    (e : Valset.Entry) : M.replay (L ++ [e]) = M.step (M.replay L) e := by
-  unfold Valset.Policy.replay
-  rw [List.foldl_append]
+theorem decode_depositTx {n : Nat} (q : Fin n) :
+    Valset.Request.decode n (depositTx q) = some ⟨q, .deposit 1, 0⟩ := by
+  have h : 0 < q.val + 1 ∧ q.val + 1 - 1 < n := ⟨by omega, by omega⟩
+  simp only [Valset.Request.decode, depositTx, Nat.unpair_pair, h, and_self, ↓reduceDIte]
   rfl
 
-omit [Fintype V] in
-/-- **Quiet replay.** An inert (hence unauthorized) transaction never steps the policy, and a
-handoff with an empty queue pops nothing; when such a handoff keeps the captured vector, every
-log whose requests all carry the inert transaction replays to the seed vector with an empty
-queue. -/
-theorem quiet_replay (M : Valset.Policy V) {Q : M.Serves} {Idx : Type} {D : Valset.Service Idx}
-    (B : Valset.ServiceBinding M Q D) (hI : M.Integrity)
-    (hidle : ∀ pre h f, B.popped (M.replay pre).1 h f = ∅ →
-      M.captured (M.handoff (M.replay pre).1 h f) = M.captured (M.replay pre).1)
-    {x : Tx} (hx : M.inert x) (L : Valset.CommittedLog)
-    (hL : ∀ y t, Valset.Entry.request y t ∈ L → y = x) :
-    M.captured (M.replay L).1 = M.captured M.init ∧ B.queue (M.replay L).1 = [] := by
-  induction L using List.reverseRecOn with
-  | nil => exact ⟨rfl, B.queueInit⟩
-  | append_singleton L e ih =>
-    obtain ⟨hc, hq⟩ := ih fun y t hm => hL y t (List.mem_append_left _ hm)
-    rw [replay_append]
-    cases e with
-    | request y t =>
-      have hy : y = x := hL y t (List.mem_append_right _ (List.mem_singleton_self _))
-      subst hy
-      rw [hI.invalidNoop _ _ _ (hI.inertUnauthorized _ hx)]
-      exact ⟨hc, hq⟩
-    | handoff h f =>
-      have hpop : B.popped (M.replay L).1 h f = ∅ := by
-        rw [← Finset.card_eq_zero, B.workConserving, hq]; rfl
-      change M.captured (M.activate (M.rotate (M.handoff (M.replay L).1 h f) h f) h f) = _ ∧
-        B.queue (M.activate (M.rotate (M.handoff (M.replay L).1 h f) h f) h f) = []
-      rw [B.activationCaptured, B.rotationCaptured, hidle L h f hpop, hc, B.activationQueue,
-        B.rotationQueue, B.queueAfterPop, hq, List.drop_nil]
-      exact ⟨rfl, rfl⟩
+/-- The transaction `0` is ownerless, so it is not a request. -/
+theorem decode_zero (n : Nat) : Valset.Request.decode n 0 = none := by
+  have h : Nat.unpair 0 = (0, 0) := Nat.unpair_zero
+  unfold Valset.Request.decode
+  rw [h]
+  rfl
 
-omit [DecidableEq V] in
-/-- **A quiet policy with a positive seed vector fits the witnesses** at five or more
-validators: a light slot of the seed, outside the fixed participation committee when that
-committee has at most two keys. -/
-theorem witnessFit_of_quiet {S : Setup} {A : ContractAssumptions S} (K : DynamicContract S A)
-    (M : Valset.Policy (Valset.Slot V)) {x : Tx}
-    (hquiet : ∀ L : Valset.CommittedLog, (∀ y t, Valset.Entry.request y t ∈ L → y = x) →
-      M.captured (M.replay L).1 = M.captured M.init)
-    (hseed : ∀ v, 0 < M.captured M.init v) (hn : 5 ≤ Fintype.card V) : WitnessFit K M := by
-  rw [witnessFit_iff K M]
-  rintro ⟨n, ΔAC, hΔ, ΔF, hΔF⟩ (h : n = Fintype.card V)
-  subst h
-  have hlight : ∀ z, 3 * M.captured M.init z < total (M.captured M.init) →
-      LightWitnessTx M x z := fun z hz => (lightWitnessTx_iff M x z).mpr fun L hL => by
-    change 3 * M.captured (M.replay L).1 z < total (M.captured (M.replay L).1)
-    rw [hquiet L hL]; exact hz
-  by_cases hsmall : ∃ k T, S.vote.participationKind = some k ∧
-      S.vote.kindSel ⟨Fintype.card V, ΔAC, hΔ, ΔF, hΔF⟩ k = .fixed T ∧ T.card ≤ 2
-  · obtain ⟨k, T, hk, hT, hc⟩ := hsmall
-    obtain ⟨z, hzT, hz⟩ := Valset.exists_light_outside _ hn hseed T hc
-    refine ⟨x, z, hlight z hz, fun k' T' hk' hT' => Or.inl ?_⟩
-    obtain rfl : k' = k := Option.some.inj (hk'.symm.trans hk)
-    obtain rfl : T' = T := Model.SelSpec.fixed.inj (hT'.symm.trans hT)
-    rwa [Fin.cast_eq_self]
-  · push Not at hsmall
-    have htot : 0 < total (M.captured M.init) :=
-      Finset.sum_pos (fun v _ => hseed v) ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
-    obtain ⟨z, hz⟩ := Valset.exists_light _ (by omega) htot
-    refine ⟨x, z, hlight z hz, fun k T hk hT => Or.inr ?_⟩
-    have h3 : (3 : ℚ) ≤ T.card := by exact_mod_cast hsmall k T hk hT
-    change (1 : ℚ) < 1 / 2 * T.card
-    linarith only [h3]
+/-- Every request entry of `L` is a non-request or a deposit by an owner other than `z`. -/
+def LightAt {n : Nat} (z : Fin n) (L : Valset.CommittedLog) : Prop :=
+  ∀ x t, Valset.Entry.request x t ∈ L → ∀ q, Valset.Request.decode n x = some q →
+    q.owner ≠ z ∧ ∃ a, q.kind = .deposit a
 
-omit [DecidableEq V] in
-/-- **An idle-stable policy with an inert transaction and a positive seed vector fits the
-witnesses** at five or more validators. -/
-theorem witnessFit_of_idle {S : Setup} {A : ContractAssumptions S} (K : DynamicContract S A)
-    (M : Valset.Policy (Valset.Slot V)) {Q : M.Serves}
-    {Idx : Type} {D : Valset.Service Idx} (B : Valset.ServiceBinding M Q D) (hI : M.Integrity)
-    (hidle : ∀ pre h f, B.popped (M.replay pre).1 h f = ∅ →
-      M.captured (M.handoff (M.replay pre).1 h f) = M.captured (M.replay pre).1)
-    (hord : ∃ x, M.inert x) (hseed : ∀ v, 0 < M.captured M.init v)
-    (hn : 5 ≤ Fintype.card V) : WitnessFit K M := by
-  obtain ⟨x, hx⟩ := hord
-  exact witnessFit_of_quiet K M (fun L hL => (quiet_replay M B hI hidle hx L hL).1) hseed hn
+theorem lightAt_iff {n : Nat} (z : Fin n) (L : Valset.CommittedLog) :
+    LightAt z L ↔ ∀ x t, Valset.Entry.request x t ∈ L → ∀ q,
+      Valset.Request.decode n x = some q → q.owner ≠ z ∧ ∃ a, q.kind = .deposit a := Iff.rfl
 
-omit [DecidableEq V] in
-/-- **A quiet policy has a light witness transaction** at four or more validators, from the
-positive seed table alone. -/
-theorem lightWitnessTx_of_quiet (M : Valset.Policy (Valset.Slot V)) (hM : M.Admissible)
-    {x : Tx} (hquiet : ∀ L : Valset.CommittedLog,
-      (∀ y t, Valset.Entry.request y t ∈ L → y = x) →
-        M.captured (M.replay L).1 = M.captured M.init)
-    (hn : 4 ≤ Fintype.card V) : ∃ z, LightWitnessTx M x z := by
-  obtain ⟨z, hz⟩ := Valset.exists_light (M.captured M.init) hn
-    (hM.positive [] (by simp only [Fintype.card_fin]; omega))
-  exact ⟨z, (lightWitnessTx_iff M x z).mpr fun L hL => by
-    change 3 * M.captured (M.replay L).1 z < total (M.captured (M.replay L).1)
-    rw [hquiet L hL]; exact hz⟩
+/-- A log whose requests are all one transaction, which is not a request or a deposit by an
+owner other than `z`, is light at `z`. -/
+theorem lightAt_of_tx {n : Nat} {z : Fin n} {L : Valset.CommittedLog} {x : Tx}
+    (hL : ∀ y t, Valset.Entry.request y t ∈ L → y = x)
+    (hx : ∀ q, Valset.Request.decode n x = some q → q.owner ≠ z ∧ ∃ a, q.kind = .deposit a) :
+    LightAt z L := fun y t hm q hq => hx q (hL y t hm ▸ hq)
+
+/-- The membership invariant of a light log: `z` at one and every slot at one or more. -/
+private def Unitlike {n : Nat} (z : Fin n) (s : Valset.MemberState n) : Prop :=
+  s.1 z = 1 ∧ ∀ v, 1 ≤ s.1 v
+
+private theorem unitlike_step {n : Nat} {z : Fin n} {L : Valset.CommittedLog} (hL : LightAt z L)
+    {e : Valset.Entry} (he : e ∈ L) {s : Valset.MemberState n} (hs : Unitlike z s) :
+    Unitlike z (Valset.memberStep s e) := by
+  cases e with
+  | handoff _ _ => exact hs
+  | request x t =>
+    change Unitlike z (match Valset.Request.decode n x with
+      | some q => Valset.applyRequest s q
+      | none => s)
+    split
+    · next q hq =>
+      obtain ⟨hqz, a, ha⟩ := hL x t he q hq
+      unfold Valset.applyRequest
+      split
+      · exact hs
+      · refine ⟨?_, fun v => ?_⟩
+        · change Function.update s.1 q.owner _ z = 1
+          rw [Function.update_of_ne hqz.symm]
+          exact hs.1
+        · change 1 ≤ Function.update s.1 q.owner _ v
+          by_cases hv : v = q.owner
+          · subst hv
+            rw [Function.update_self, ha]
+            exact (hs.2 _).trans (Nat.le_add_right _ _)
+          · rw [Function.update_of_ne hv]
+            exact hs.2 v
+    · exact hs
+
+private theorem unitlike_fold {n : Nat} {z : Fin n} {L : Valset.CommittedLog} (hL : LightAt z L)
+    (A : Finset Nat) (l : List (Valset.Entry × Nat)) (hl : ∀ p ∈ l, p.1 ∈ L)
+    (s : Valset.MemberState n) (hs : Unitlike z s) :
+    Unitlike z (l.foldl (fun s (p : Valset.Entry × Nat) =>
+      if p.2 ∈ A then Valset.memberStep s p.1 else s) s) := by
+  induction l generalizing s with
+  | nil => exact hs
+  | cons p l ih =>
+    rw [List.foldl_cons]
+    refine ih (fun p hp => hl p (List.mem_cons_of_mem _ hp)) _ ?_
+    split
+    · exact unitlike_step hL (hl p List.mem_cons_self) hs
+    · exact hs
+
+/-- **Membership of a light log.** Every applied set keeps `z` at its genesis unit and every
+slot at one or more. -/
+theorem membersOn_light {n : Nat} {z : Fin n} {L : Valset.CommittedLog} (hL : LightAt z L)
+    (A : Finset Nat) :
+    (Valset.membersOn L A : Weight (Fin n)) z = 1 ∧
+      ∀ v, 1 ≤ (Valset.membersOn L A : Weight (Fin n)) v := by
+  refine unitlike_fold hL A L.zipIdx (fun p hp => ?_) (Valset.genesis n, []) ⟨rfl, fun _ => le_rfl⟩
+  obtain ⟨e, i⟩ := p
+  exact List.mem_zipIdx' hp |>.2 ▸ List.getElem_mem _
+
+variable {V : Type} [Fintype V]
+
+/-- **A light table stays below a third at `z`**: with five or more slots, the pulled membership
+of a light log charges every fault set inside `{e z}` less than a third of its total. -/
+theorem below_light (e : Valset.Slot V ≃ V) (hn : 5 ≤ Fintype.card V) {z : Valset.Slot V}
+    {L : Valset.CommittedLog} (hL : LightAt z L) (A : Finset Nat) {F : Finset V}
+    (hF : F ⊆ {e z}) :
+    Valset.Below (Valset.pull e (Valset.membersOn L A)) F (1 / 3) ∧
+      Valset.Below (Valset.pull e (Valset.membersOn L A)) F (2 / 3) := by
+  obtain ⟨hz, hone⟩ := membersOn_light hL A
+  set w : Weight (Valset.Slot V) := Valset.membersOn L A
+  have htot : total (Valset.pull e w) = total w := by
+    unfold total mass Valset.pull
+    exact Equiv.sum_comp e.symm (fun i => w i)
+  have hge : Fintype.card V ≤ total w := by
+    have h := Finset.sum_le_sum (s := (Finset.univ : Finset (Valset.Slot V)))
+      (f := fun _ => 1) (g := w) (fun v _ => hone v)
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
+      total, mass] using h
+  have hmass : mass (Valset.pull e w) F ≤ 1 := by
+    calc mass (Valset.pull e w) F ≤ mass (Valset.pull e w) {e z} :=
+          Finset.sum_le_sum_of_subset_of_nonneg hF (fun _ _ _ => Nat.zero_le _)
+      _ = 1 := by
+          simp only [mass, Finset.sum_singleton, Valset.pull, Equiv.symm_apply_apply, hz]
+  have hm : (mass (Valset.pull e w) F : ℚ) ≤ 1 := by exact_mod_cast hmass
+  have ht : (5 : ℚ) ≤ total (Valset.pull e w) := by
+    rw [htot]; exact_mod_cast hn.trans hge
+  have hpos : 0 < total (Valset.pull e w) := by
+    have : (0 : ℚ) < total (Valset.pull e w) := by linarith
+    exact_mod_cast this
+  exact ⟨⟨hpos, by linarith⟩, ⟨hpos, by linarith⟩⟩
 
 end Consensus.Goldilocks.Dynasty.Realizable
 

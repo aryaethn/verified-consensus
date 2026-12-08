@@ -30,14 +30,14 @@ The reset seed places every descendant of a unanimous post-drain head above `H_z
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Descendants of a unanimous post-drain head are high.** In quarantine or under the
 high-source cover, every block above the head `P` of a unanimous honest slot `u` after the
 drain of the reset, held by a node honest at a bounded cut, has height above `H_z`: the reset
 seed is a high origin below `P`. -/
-theorem final_high_above_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_above_unanimous (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -58,7 +58,7 @@ theorem final_high_above_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
     (hPX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) P X) :
     Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
       ((Q.trace.state y k).fg.σ X.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -100,7 +100,7 @@ bounded cut `j` of a node honest at it, a block `Z` compatible with the finalize
 it, or a node honest at the horizon reports a block above `Z` before `j`, held in its store and
 strictly higher than `Z` there: a finalized block strictly above `Z` is the target of an honest
 finalization row, whose signer reported higher first. -/
-theorem final_finality_below_or_higher_report_of_compatible (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_finality_below_or_higher_report_of_compatible (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     (hjd : Q.trace.time j ≤ Q.deadline)
@@ -114,7 +114,7 @@ theorem final_finality_below_or_higher_report_of_compatible (Q : HealthyQueryAt 
         AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) Z C ∧
         ((Q.trace.state z r').fg.σ Z.root).h < ((Q.trace.state z r').fg.σ C.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let U := Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
   have hbh := Q.deadline_bounded
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -147,7 +147,7 @@ theorem final_finality_below_or_higher_report_of_compatible (Q : HealthyQueryAt 
     · rw [hFg] at hY
       exact absurd hY.2.2 (by simp [Params.genesisBlock])
   -- a finalization row of the cache, signed by a validator honest at the horizon
-  obtain ⟨W, hW, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M) Q.run Q.hn
+  obtain ⟨W, hW, att, ha, hav, haT⟩ := native_cache_honest_row S cfg.epochOf Q.run Q.hn
     Q.valid Q.observationBudget.1 y j (Q.trace.time j) ht0
     (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hy (Or.inr rfl) hng
   have havh : Q.run.2.key att.val ∉ Q.run.2.faultyAt Q.run.2.horizon := hav
@@ -168,7 +168,7 @@ above it.** At a bounded cut `j` of a node honest at it, in quarantine or under 
 high-source cover, the finalized block is below every block `Z` under a bounded high origin `O`
 written by `j`, or a node honest at the horizon reports a block above `Z` before `j`, held in
 its store and strictly higher than `Z` there. Finality compares with `O`, hence with `Z`. -/
-theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt S A V cfg cap)
     {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
@@ -188,7 +188,7 @@ theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt 
         AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) Z C ∧
         ((Q.trace.state z r').fg.σ Z.root).h < ((Q.trace.state z r').fg.σ C.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let U := Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
   have hbh := Q.deadline_bounded
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -213,7 +213,7 @@ theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt 
         ho hrd)
       (fun hc C s hC _ => hc.s1 C s O m hC (Compose.Growing.HealedOrigin.of_high hrd ho))
       fun hlow => Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 hjh hle hy hlow ho (hrd.trans hbh)
   have hcompZ : Compatible U (Q.trace.state y j).fg.F Z := by
     rcases hcomp with h | h
@@ -223,7 +223,7 @@ theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt 
 
 /-- **Finality is below a high origin, or an earlier report is strictly higher above it**:
 the instance `Z = O` of `final_finality_below_or_higher_report_of_origin_anc`. -/
-theorem final_finality_below_origin_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_finality_below_origin_or_higher_report (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)

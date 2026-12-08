@@ -33,10 +33,10 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Every reset of a healthy query drains before the query (`final_drain_before_query`). -/
-theorem healthy_drain_le_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem healthy_drain_le_query (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.drainTime Q.params a ≤ Q.query :=
@@ -46,7 +46,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Healed read equality.** After the reader's own honest slot-`u` update at cut `j₀`, its
 read at a later read point `(i, t)` with `t_u + 6Δ ≤ t ≤ deadline`, where it is ready with
 catch-up `c ≥ 8Δ − 1`, is its effective record. -/
-theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -69,7 +69,7 @@ theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     Regimes.readAfter Q.trace y i t =
       (AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
         (Q.trace.state y i).fg.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono
@@ -128,7 +128,7 @@ theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
 set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy inclusion.** The own proposal `B` of a drained slot `u` is below the read, at
 the cut after `t`, of every reader ready at `t` with `t_u + 6Δ ≤ t ≤ deadline`. -/
-theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem healthy_include_at (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -149,7 +149,7 @@ theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hj : Regimes.CutAfter Q.trace j t) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B
       (Regimes.readAfter Q.trace y j t) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono

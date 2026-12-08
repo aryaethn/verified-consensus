@@ -11,12 +11,12 @@ open Shape Goldilocks.AsChainShape Blocks
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 /-- Every ready accepted anchor with publication slack is actually processed
 strictly before the native reader boundary. This supplies the final window's
 carrier field without imposing a call at that boundary. -/
-theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_processed (Q : FinalQueryAt S A V cfg)
     {B : Blk Q.params} {k : Nat}
     (ha : Q.trace.AcceptAt B.proposer k B)
     (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer (Q.trace.time k))
@@ -27,7 +27,7 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
   have hx : Q.run.2.key B.proposer ∉ Q.run.2.faultyAt (Q.trace.time k) := by
     have hhor : Q.trace.time k ≤ Q.run.2.horizon := by
       have haw := projectedTrace_awake_of_call S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid ⟨_, ha⟩
+        cfg.epochOf Q.run.2 Q.hn Q.valid ⟨_, ha⟩
       exact ((nativeTrace_awake_iff S _ Q.run.2 Q.hn _ _).mp
         ((projectedTrace_awake S _ Q.run.2 Q.hn _ _).mp haw)).2.2
     have hmem := hh.1
@@ -52,7 +52,7 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
   have hr : Q.run.2.point.Ready Q.duration (Q.run.2.key Q.readerKey) Q.deadline := by
     simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
   obtain ⟨j, hj, _, hc, _⟩ := accepted_block_before_ready_boundary S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hnet Q.cut_bound Q.deadline_bounded hx ha hr
     (by change Q.run.1.ΔAC ≤ 19 * Q.run.1.ΔAC + 1; linarith)
     (by change 0 ≤ Q.deadline - Q.run.1.ΔAC; linarith)
@@ -61,7 +61,7 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
 
 /-- Recurrence supplies ordered actual anchors and processing of the last
 carrier at the reader. Ancestry and height steps are separate obligations. -/
-theorem final_four_processed (Q : FinalQueryAt S A V cfg M) :
+theorem final_four_processed (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (k : Fin 4 → Nat),
       StrictMono k ∧
       (∀ a, (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
@@ -81,23 +81,23 @@ theorem final_four_processed (Q : FinalQueryAt S A V cfg M) :
 /-- The actual final query supplies every timed-delivery premise for native
 admission of an accepted ready anchor. Only the ancestry condition used by
 cache adoption remains; no carrier, clock or honest-prefix supplier is needed. -/
-theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg)
     {B : Blk Q.params} {k : Nat}
     (ha : Q.trace.AcceptAt B.proposer k B)
     (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer (Q.trace.time k))
     (hb : Q.trace.time k + Q.params.Δ ≤ Q.deadline)
     (hFB : Anc (Q.trace.HonestBlocksAt (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}))
-      ((nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      ((nativeTrace S cfg.epochOf
         Q.run.2 Q.hn).state Q.readerKey Q.readerCut).fg.F B) :
     ∃ j < Q.readerCut,
-      (nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      (nativeTrace S cfg.epochOf
         Q.run.2 Q.hn).CallAt Q.readerKey j (.fg (.block B true)) := by
   have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst :=
     (Model.sysOf_delivers_iff _ _ _ _).mp Q.healthy.1
   have hx : Q.run.2.key B.proposer ∉ Q.run.2.faultyAt (Q.trace.time k) := by
     have hhor : Q.trace.time k ≤ Q.run.2.horizon := by
       have haw := projectedTrace_awake_of_call S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid ⟨_, ha⟩
+        cfg.epochOf Q.run.2 Q.hn Q.valid ⟨_, ha⟩
       exact ((nativeTrace_awake_iff S _ Q.run.2 Q.hn _ _).mp
         ((projectedTrace_awake S _ Q.run.2 Q.hn _ _).mp haw)).2.2
     have hmem := hh.1
@@ -114,7 +114,7 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
     exact le_trans (le_add_of_nonneg_right (mul_nonneg hn hΔ.le)) h
   have hr : Q.run.2.point.Ready Q.duration (Q.run.2.key Q.readerKey) Q.deadline := by
     simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
-  apply accepted_ready_reader_accepts_at_boundary S (fun n => (cfg.policies M n).toFGPolicy)
+  apply accepted_ready_reader_accepts_at_boundary S cfg.epochOf
     Q.run.2 Q.hn Q.valid Q.noCollision hnet Q.cut_bound Q.deadline_bounded hx ha
     (by change Q.run.1.ΔAC ≤ 19 * Q.run.1.ΔAC + 1; linarith) hb
     (by change max 0 Q.gst + Q.run.1.ΔAC ≤ Q.deadline
@@ -123,12 +123,12 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
 
 /-- The actual final reader's entire native prefix is bounded by its deadline;
 its stored cache and output therefore need no external honest-prefix supplier. -/
-theorem final_reader_prefix (Q : FinalQueryAt S A V cfg M) :
+theorem final_reader_prefix (Q : FinalQueryAt S A V cfg) :
     (∀ q < Q.readerCut, Q.trace.time q ≤ Q.deadline) ∧
       Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt Q.deadline := by
   refine ⟨?_, ?_⟩
   · exact fun q hq => projectedTrace_prefix_before_boundary S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.cut_bound hq
+      cfg.epochOf Q.run.2 Q.hn Q.valid Q.cut_bound hq
   · change Q.run.2.key (Q.run.2.key.symm Q.reader) ∉
       Q.run.2.faultyAt (Q.run.2.cutTime Q.cut)
     rw [Equiv.apply_symm_apply]

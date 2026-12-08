@@ -10,10 +10,10 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
-theorem final_viable_head_persists_at_cut (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_viable_head_persists_at_cut (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -26,15 +26,15 @@ theorem final_viable_head_persists_at_cut (Q : HealthyQueryAt S A V cfg M cap)
     (hv : B ∈ ell.frame.viableHeads) :
     B ∈ (Q.trace.state y i).fg.toFrame.viableTree (Q.trace.state y i).fg.toFrame.tree ∧
       (Q.trace.state y i).fg.toFrame.viableAncestor B = B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   have geom := heldStoreGeometry S policy Q.run.2 Q.hn bf Q.valid Q.noCollision
   have hhorizon : ∀ horizon ∈ Q.trace.observationHorizon, bf ≤ horizon := by
@@ -71,7 +71,7 @@ theorem final_viable_head_persists_at_cut (Q : HealthyQueryAt S A V cfg M cap)
       (fun q hq => hr.time_mono hq.le) hy)
     (Frame.ancestorCandidate_iff.mpr (Or.inr hvi))
 
-theorem final_viable_head_persists (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_viable_head_persists (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -86,10 +86,10 @@ theorem final_viable_head_persists (Q : HealthyQueryAt S A V cfg M cap)
     B ∈ next.frame.viableTree next.frame.tree ∧ next.frame.viableAncestor B = B := by
   have h := final_viable_head_persists_at_cut Q win hbf hy hai halo hihi hc hv
   have hf := Simulation.projectedTrace_call_frame S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn (Compose.projAC_callAt.mp hn)
+    cfg.epochOf Q.run.2 Q.hn (Compose.projAC_callAt.mp hn)
   simpa only [hf, Node.frame_eq] using h
 
-theorem final_viable_head_persists_interval (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_viable_head_persists_interval (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -103,7 +103,7 @@ theorem final_viable_head_persists_interval (Q : HealthyQueryAt S A V cfg M cap)
       (Q.trace.state y q).fg.toFrame.viableAncestor B = B := by
   intro q haq hqi
   have hm := Simulation.projectedTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
+    cfg.epochOf Q.run.2 Q.hn Q.valid
   obtain ⟨hB, hfix⟩ := final_viable_head_persists_at_cut Q win hbf
     (fun hf => hy (Q.run.2.faultyAt_mono (hm hqi) hf)) haq halo
     ((hm hqi).trans hihi) hc hv

@@ -7,6 +7,12 @@ public import ConsensusLean.Instances.Goldilocks.Dynasty.AsChainShape
 /-! # Pending dynasty headlines
 
 These trusted statements are not yet proved and are outside the Challenge/Solution endpoint.
+
+Scope: the dynamic claim covers request-driven membership only, deposits and exits under the
+canonical `Valset.members`. Stake changes that come from no request (rewards, inactivity
+leak, ejection, slashing) are not modelled and not claimed. Requests are not authenticated:
+every guarantee holds whatever a request's authorship, and forged requests apply under the
+canonical rule.
 -/
 
 namespace Consensus.Goldilocks.Dynasty
@@ -16,23 +22,20 @@ noncomputable section
 open Blocks Shape
 open Goldilocks.AsChainShape (Setup schema)
 
-/-- The dynamic extension chooses only service and advertisement data. The stock
-Goldilocks base, including its admitted deep indices, is fixed definitionally. -/
+/-- The dynamic extension chooses only the public service and the dynasty's handoff
+interval. Membership is canonical; there is no policy class. The stock Goldilocks base,
+including its admitted deep indices, is fixed definitionally. -/
 structure DynamicContract (S : Setup) (A : ContractAssumptions S) where
   service : Valset.Service (goldilocksContract A (contract_coefficients S A)).Idx
-  advertisement : (V : Type) → [Fintype V] → [DecidableEq V] →
-    Option (Valset.Advertisement V) := fun _ => none
-  serviceBinding : ∀ (V : Type) [Fintype V] [DecidableEq V] (C : Valset.Advertisement V),
-    advertisement V = some C → ∀ M (h : M ∈ C.supports),
-      Nonempty (Valset.ServiceBinding M (C.serves M h) service)
+  /-- Dynasty mechanism: the advertised bound between consecutive finalized handoffs. -/
+  handoffInterval : (goldilocksContract A (contract_coefficients S A)).Idx → Nat
+  handoffInterval_pos : ∀ idx, 0 < handoffInterval idx
 
 /-- Assemble the capability contract without an equality premise or index cast. -/
 abbrev DynamicContract.toCapabilityContract {S : Setup} {A : ContractAssumptions S}
     (K : DynamicContract S A) : Valset.CapabilityContract ProgressReq where
   base := goldilocksContract A (contract_coefficients S A)
   service := K.service
-  advertisement := K.advertisement
-  serviceBinding := K.serviceBinding
 
 /-- Four final-latency intervals with their reserves, in ΔAC units.
 Indexed by the same outer proposer gap as final progress. The conservative bound
@@ -41,97 +44,141 @@ def handoffBound (S : Setup) (A : ContractAssumptions S)
     (idx : {X : ℕ+ // DeepAdmits S A X}) : Nat :=
   4 * (contract_latency S A .final idx.val + 1)
 
-/-- The service binding supplies next-handoff service of the eligible prefix.
-HandoffLive and Adoption remain conclusions of the dynamic claims. -/
+/-- The dynasty's advertised change latency, in ΔAC units: one epoch for the stamp,
+then capture, installation and retirement at three handoffs. -/
+def dynastyLatency {S : Setup} {A : ContractAssumptions S} (K : DynamicContract S A)
+    (idx : (goldilocksContract A (contract_coefficients S A)).Idx) : Nat :=
+  K.service.epochDuration + 3 * K.handoffInterval idx
+
+section Mechanism
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+/-- Marker recurrence: a dynasty mechanism lemma, not part of the generic claim. A marker
+must be in every ready reader's finalized log within the interval, even if no quorum test
+was performed. -/
+def HandoffLive (S : WSystem V) (I : Valset.Interface S) {Prog : Type}
+    (X : Progress S.toSystem Prog) (K : Contract Prog) (interval : K.Idx → Nat) : Prop :=
+  ∀ g, S.schema.output .final = some g → ∀ idx gst,
+    S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ Valset.FGObservationBudget S I r ∧
+      S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
+    (fun r => ∀ k v i, k ≤ (S.trace r).cuts → i ≤ (S.trace r).cuts →
+      S.heal K .final idx gst r ≤ (S.trace r).cutTime k →
+      (S.trace r).cutTime k + (interval idx : Time) * (S.pt r).env.ΔAC ≤
+        (S.trace r).cutTime i →
+      (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) →
+      ∃ pre h f post, I.finalLog r g v i = pre ++ .handoff h f :: post ∧
+        (S.trace r).cutTime k ≤ I.entryTime r (I.readChain r g v i) pre.length ∧
+        f = I.entryFinalizedEpoch r (I.readChain r g v i) pre.length ∧
+        (S.trace r).cutTime k ≤ I.entryFinalizedTime r (I.readChain r g v i) pre.length)
+
+/-- A dynasty capture identity: the genesis table (index 0, empty log and ledger), or a
+capture whose index is its log's marker count plus one. -/
+def CaptureIndexed (s : Valset.Source V) : Prop :=
+  (s.snapshot.index = 0 ∧ s.log = [] ∧ s.ledger = []) ∨ s.snapshot.index = markers s.log + 1
+
+/-- The dynasty roles of a chain `L`: it installs exactly the previous table `a` and the
+current table `b`, whose logs are the marker pair of `L`'s committed log and whose indices
+are its marker count minus one and its marker count. -/
+def DynastyRoles (S : WSystem V) (I : Valset.Interface S) (r : S.Run) (L : Ledger)
+    (a b : Valset.Source V) : Prop :=
+  I.governingOf r L = {a, b} ∧
+    a.log = (markerPair (I.commitLog r L)).previous ∧
+    b.log = (markerPair (I.commitLog r L)).current ∧
+    a.snapshot.index = markers (I.commitLog r L) - 1 ∧
+    b.snapshot.index = markers (I.commitLog r L)
+
+/-- The dynasty's previous/current pair schedule: every authentic table has its capture
+index; every honest reader's adopted chain installs both roles; and every quorum test uses
+exactly the two roles of its candidate's parent chain, in order. -/
+def PairSchedule (S : WSystem V) (I : Valset.Interface S) (r : S.Run) : Prop :=
+  (∀ s, I.authentic r s → CaptureIndexed s) ∧
+  ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
+    (∃ a b, DynastyRoles S I r (I.adoptedChain r v i) a b) ∧
+    ∀ a b, (a, b) ∈ I.tests r v i →
+      ∃ p c, DynastyRoles S I r a.chain.dropLast p c ∧ p.SameTable a ∧ c.SameTable b
+
+end Mechanism
+
+/-- The explicit dynamic premises: the dynasty interval covers the handoff bound, the epoch
+clock and change latency are the advertised ones, and the slot verifier signs requests. -/
 structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : DynamicContract S A) : Prop where
-  advertisement : K.advertisement V = some C
-  handoff : ∀ idx, handoffBound S A idx ≤ K.service.handoffInterval idx
-  epoch : ∀ M ∈ C.supports, ∀ s, (cfg.policies M (Fintype.card V)).epochOf s =
-    4 * s / K.service.epochDuration
-  integrity : ∀ M, M ∈ C.supports →
-    Valset.RequestIntegrity M (AsChainShape.execution S cfg M)
+    (K : DynamicContract S A) : Prop where
+  handoff : ∀ idx, handoffBound S A idx ≤ K.handoffInterval idx
+  epoch : ∀ s, cfg.epochOf s = 4 * s / K.service.epochDuration
+  latency : ∀ idx, K.service.changeLatency idx = dynastyLatency K idx
+  integrity : Valset.RequestIntegrity (AsChainShape.execution S cfg)
 
-/-- The class, public service and operational configuration are fixed before
-correctness is asserted. Unsupported policies still build the same total shape. -/
+/-- The configuration and operational shape are fixed before correctness is asserted. The
+dynasty's pair schedule is part of the claim. -/
 def DynamicMeetsObligationsAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : DynamicContract S A) : Prop :=
-  Valset.DynamicShapeObligations C (AsChainShape.dynamicAdapter S cfg C) K.toCapabilityContract
+    (K : DynamicContract S A) : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg
+  Valset.DynamicShapeObligations F K.toCapabilityContract ∧
+    (Shape.WSys F.shape V).Holds (fun _ => True) (PairSchedule _ F.interface)
 
-/-- Concrete optional headline: fixed class, policy-built shape, progress and
-service; arbitrary validator types and per-run PKIs remain quantified by the system. -/
+/-- Concrete optional headline: fixed shape, progress, service and canonical membership;
+arbitrary validator types and per-run PKIs remain quantified by the system. -/
 def DynamicGoldilocksCorrectAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (D : DynamicContract S A) : Prop :=
+    (D : DynamicContract S A) : Prop :=
   let K := D.toCapabilityContract
-  Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
+  let F := AsChainShape.dynamicAdapter S cfg
+  Valset.DynamicExtractionFaithful F ∧
   K.base.params.OptimalFaultTolerance ∧
-  ∀ M, ∀ h : M ∈ C.supports,
-    let F := AsChainShape.dynamicAdapter S cfg C
-    Valset.DynamicCorrect (Shape.WSys (F.shape M) V)
-      (shapeProgress (Shape.unweighted (F.shape M)) V)
-      K.base M (C.serves M h)
-      (F.interface M) K.service (F.execution M)
+  Valset.DynamicCorrect (Shape.WSys F.shape V)
+    (shapeProgress (Shape.unweighted F.shape) V)
+    K.base F.interface K.service F.execution ∧
+  (Shape.WSys F.shape V).Holds (fun _ => True) (PairSchedule _ F.interface)
 
 /-- Actual compiled structural validity and binding failure only. Extraction,
 global laws, adequacy and clean realizability are not hidden by the disjunction. -/
 def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (D : DynamicContract S A) : Prop :=
+    (D : DynamicContract S A) : Prop :=
   let K := D.toCapabilityContract
-  Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
-  ∀ M, ∀ h : M ∈ C.supports,
-    let F := AsChainShape.dynamicAdapter S cfg C
-    let S := Shape.WSys (F.shape M) V
-    let X := shapeProgress (Shape.unweighted (F.shape M)) V
+  let F := AsChainShape.dynamicAdapter S cfg
+  let S := Shape.WSys F.shape V
+  let X := shapeProgress (Shape.unweighted F.shape) V
+  Valset.DynamicExtractionFaithful F ∧
+    S.Holds (fun _ => True) (PairSchedule S F.interface) ∧
     S.Laws ∧ (∀ r : S.Run, r.2.StructuralValid →
-      Valset.DynamicBehaviour (S.atRun r) (X.atRun r) K.base M (C.serves M h)
-        ((F.interface M).atRun r) K.service ((F.execution M).atRun r) ∨ r.2.BindingFailure) ∧
-    Valset.Adequate S X (F.interface M) ∧
+      Valset.DynamicBehaviour (S.atRun r) (X.atRun r) K.base
+        (F.interface.atRun r) K.service (F.execution.atRun r) ∨ r.2.BindingFailure) ∧
+    Valset.Adequate S X F.interface ∧
     (K.base.params.Room (Fintype.card V) →
-      Valset.WitnessRows S X K.base (Valset.FGObservationBudget S (F.interface M))
-        (fun r => Valset.PairBudget S (F.interface M) (S.aheadDur K.base r) r) ∧
+      Valset.WitnessRows S X K.base (Valset.FGObservationBudget S F.interface)
+        (fun r => Valset.PairBudget S F.interface (S.aheadDur K.base r) r) ∧
       ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
-        Valset.Changes S M (C.serves M h) (F.interface M) X K.base r)
+        Valset.DepositRealized S F.interface X K.base K.service r)
 
 /-- Universal obligations under the explicit dynamic premises. -/
 def DynamicMeetsObligations : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A),
-    DynamicPremises S A V cfg C K → DynamicMeetsObligationsAt S A V cfg C K
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+    DynamicPremises S A V cfg K → DynamicMeetsObligationsAt S A V cfg K
 
 /-- All implementations meeting the explicit premises, not an existential choice. -/
 def DynamicGoldilocksCorrect : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A),
-    DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectAt S A V cfg C K
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+    DynamicPremises S A V cfg K → DynamicGoldilocksCorrectAt S A V cfg K
 
 /-- The universal closure retains actual structural validity and binding excuses. -/
 def DynamicGoldilocksCorrectWithExcuses : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A),
-    DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg C K
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+    DynamicPremises S A V cfg K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg K
 
-/-- Non-vacuity at the useful handoff bound. The supported policy has genuine captured-weight
-change at a committed handoff, separate from protocol correctness.
+/-- The explicit premises are satisfiable at the useful handoff bound, for every nonempty
+population. Non-vacuity of change itself is the `nonVacuous` clause of correctness.
 This is a statement only; the instance supplies concrete inhabitants. -/
 def DynamicPremisesRealizable : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V],
     0 < Fintype.card V →
-    ∃ (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-      (K : DynamicContract S A),
-      DynamicPremises S A V cfg C K ∧
-      (∀ idx, K.service.handoffInterval idx = handoffBound S A idx) ∧
-      ∃ (M : Valset.Policy (Valset.Slot V)) (h : M ∈ C.supports),
-        ∃ pre x t mid epoch finalizedEpoch,
-          Valset.Fresh M pre x ∧ (C.serves M h).due pre x t ≤ epoch ∧
-          (M.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff epoch finalizedEpoch])).2 ≠
-            (M.snapshot (pre ++ mid ++ [.handoff epoch finalizedEpoch])).2
+    ∃ (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A),
+      DynamicPremises S A V cfg K ∧ ∀ idx, K.handoffInterval idx = handoffBound S A idx
 
 end
 

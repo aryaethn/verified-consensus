@@ -50,7 +50,7 @@ theorem digest_type_eq (FGP ACP : Type) :
 
 /-- Unequal weights make an inverted or ignored PKI mapping observable. -/
 def keyedSource : Valset.Source (Fin 3) :=
-  ⟨⟨4, 17, fun k => k.val + 2⟩, [11, 17, 23], [11, 17], []⟩
+  ⟨⟨4, 17, fun k => k.val + 2⟩, [11, 17, 23], [11, 17], [], ∅⟩
 
 def keyedEvent : Valset.TestEvent (Fin 3) :=
   ⟨[11, 17, 23], [], keyedSource, keyedSource, {0}, false⟩

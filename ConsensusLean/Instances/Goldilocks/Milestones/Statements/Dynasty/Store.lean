@@ -61,44 +61,40 @@ def StoreLocal : Prop :=
         ∀ v ∈ Q, ∃ Z ∈ tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root)
 
 /-- Governing, tested and read sources are authentic on actual valid runs
-without a hash collision or substitution by a same-root block.
-Only advertised policies are covered; the contract supplies their service binding. -/
+without a hash collision or substitution by a same-root block. -/
 def RunCoverage : Prop :=
-  ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A), K.advertisement V = some C → ∀ M ∈ C.supports,
-    let sys := WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V
-    let I := AsChainShape.interface S (cfg.policies M)
+  ∀ (S : Setup) (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V),
+    let sys := WSys (AsChainShape.goldilocks S cfg.epochOf) V
+    let I := AsChainShape.interface S cfg.epochOf
     ∀ r : sys.Run, sys.Valid r → ¬ sys.Excuse r → ∀ v i, i ≤ (sys.trace r).cuts →
       (sys.pt r).HonestAt v ((sys.trace r).cutTime i) →
-      (∀ s ∈ I.governing r v i, Valset.Bound M I r s ∧ Valset.Installed M I r s) ∧
-      (∀ a b, (a, b) ∈ I.tests r v i →
-        Valset.Bound M I r a ∧ Valset.Bound M I r b ∧ a.chain = b.chain ∧
-        a.log = (M.installedPair (I.commitLog r a.chain.dropLast)).previous ∧
-        b.log = (M.installedPair (I.commitLog r a.chain.dropLast)).current) ∧
-      (∀ g s, I.onReadPath r g v i s → Valset.Bound M I r s)
+      (∀ s ∈ I.governing r v i, Valset.Bound I r s) ∧
+      (∀ a b, (a, b) ∈ I.tests r v i → Valset.Bound I r a ∧ Valset.Bound I r b) ∧
+      (∀ g s, I.onReadPath r g v i s → Valset.Bound I r s) ∧
+      PairSchedule sys I r
 
-/-- The fixed adapter has exact execution extraction, all bindings and same-prefix adequacy. -/
+/-- The fixed adapter has exact execution extraction, all bindings, the dynasty pair
+schedule and same-prefix adequacy. -/
 def ValsetBindings : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A), DynamicPremises S A V cfg C K →
-    let F := AsChainShape.dynamicAdapter S cfg C
-    Valset.DynamicExtractionFaithful C F ∧ ∀ M ∈ C.supports,
-      let sys := WSys (F.shape M) V
-      (∃ B : Valset.ExecutionBinding sys M (F.interface M),
-        B.toExecutionData = F.execution M) ∧
-      sys.Holds (fun _ => True) (Valset.Bind sys M (F.interface M)) ∧
-      sys.Holds (fun _ => True) (Valset.ReadBinding sys (F.interface M)) ∧
-      sys.Holds (fun _ => True) (Valset.PathBinding sys (F.interface M)) ∧
-      Valset.Adequate sys (shapeProgress (Shape.unweighted (F.shape M)) V) (F.interface M)
+    (cfg : AsChainShape.AdapterConfig V)
+    (K : DynamicContract S A), DynamicPremises S A V cfg K →
+    let F := AsChainShape.dynamicAdapter S cfg
+    let sys := WSys F.shape V
+    Valset.DynamicExtractionFaithful F ∧
+      (∃ B : Valset.ExecutionBinding sys F.interface, B.toExecutionData = F.execution) ∧
+      sys.Holds (fun _ => True) (Valset.Bind sys F.interface) ∧
+      sys.Holds (fun _ => True) (PairSchedule sys F.interface) ∧
+      sys.Holds (fun _ => True) (Valset.ReadBinding sys F.interface) ∧
+      sys.Holds (fun _ => True) (Valset.PathBinding sys F.interface) ∧
+      Valset.Adequate sys (shapeProgress (Shape.unweighted F.shape) V) F.interface
 
 /-- Idle guards are a concrete engine obligation, independent of service timing. -/
 def GuardIdle : Prop :=
   ∀ (S : Setup) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V),
-    let F := AsChainShape.dynamicAdapter S cfg C
-    ∀ M ∈ C.supports, Shape.GuardIdleAlways (Shape.unweighted (F.shape M))
+    (cfg : AsChainShape.AdapterConfig V),
+    let F := AsChainShape.dynamicAdapter S cfg
+    Shape.GuardIdleAlways (Shape.unweighted F.shape)
 
 end
 end Consensus.Goldilocks.Dynasty

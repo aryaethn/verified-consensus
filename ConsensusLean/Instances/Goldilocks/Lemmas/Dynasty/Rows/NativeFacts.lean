@@ -21,24 +21,24 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Native primitive facts at the run's existing observation horizon.
 The run packaging is independent of sleepy invariants and arming. -/
 theorem native_sleepy_facts {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run) :
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run) :
     Compose.Growing.SleepyKernel.Facts
-      (OnBlockLaw.dynasty (policyRegistry ((P (Fintype.card V)).toFGPolicy))
+      (OnBlockLaw.dynasty ((canonicalRegistry (Fintype.card V) epochOf))
         (AsChainShape.encodeAC (sp := S.params (Model.pubOf run.1) hn)))
-      (Simulation.nativeEventLabels S (fun n => (P n).toFGPolicy) run.2 hn
-        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (Simulation.nativeEventLabels S epochOf run.2 hn
+        (projectedTrace S epochOf run.2 hn)
         (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
         (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot))
       run.2.horizon (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
       (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (Simulation.nativeACTrace S (fun n => (P n).toFGPolicy) run.2 hn).init := by
-  let policy := fun n => (P n).toFGPolicy
+      (projectedTrace S epochOf run.2 hn)
+      (Simulation.nativeACTrace S epochOf run.2 hn).init := by
+  let policy := epochOf
   let tr := projectedTrace S policy run.2 hn
   let proposer := NodeAsChainShape.CanonicalTrace.runProposer run.2 hn
   let dg := Goldilocks.Simulation.dgOf (n := Fintype.card V) run.2.hash S.genesisRoot
@@ -52,7 +52,7 @@ theorem native_sleepy_facts {V : Type} [Fintype V] [DecidableEq V]
     (projectedTrace_acRun S policy run.2 hn hv rfl hcol)
     (Simulation.projectedTrace_honest_blocks_coherent S policy run.2 hn hv hcol)
     (heldStoreGeometry S policy run.2 hn run.2.horizon hv hcol)
-    (quorum := selectedQuorumFacts S P run hn hv hcol hobs)
+    (quorum := selectedQuorumFacts S epochOf run hn hv hcol hobs)
   · intro d _
     exact (Simulation.nativeTrace_attestSources S policy run.2 hn tr
       (projectedTrace_time S policy run.2 hn)
@@ -64,7 +64,7 @@ theorem native_sleepy_facts {V : Type} [Fintype V] [DecidableEq V]
     rw [selectedQuorumFacts_counted_iff] at hc
     exact selectedBudget_mono run.2
       ((selectedBudget_iff run.2 cfg run.2.horizon).mpr
-        (native_heldCounted_budget S P run hn hv hobs.1 y i t ht
+        (native_heldCounted_budget S epochOf run hn hv hobs.1 y i t ht
           (fun k hk => by simpa only [projectedTrace_time] using hi k hk) hy hc)) hd
 
 end Consensus.Goldilocks.Dynasty

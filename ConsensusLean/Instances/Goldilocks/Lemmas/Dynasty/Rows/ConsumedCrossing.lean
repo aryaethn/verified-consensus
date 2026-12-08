@@ -14,47 +14,47 @@ set_option backward.isDefEq.respectTransparency false in
 /-- An actual replay crossing retains its exact consumed candidate and a row
 naming the pre-step height and root, honest at that receipt's look-ahead. -/
 theorem crossing_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat) (ahead : Time)
     (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {pre : List (FGBlock (Fintype.card V))} {B : FGBlock (Fintype.card V)}
-    {s post : ChainState (Fintype.card V) (policyRegistry (P _).toFGPolicy).App}
+    {s post : ChainState (Fintype.card V) (canonicalRegistry _ epochOf).App}
     (hr : replay { (S.params (pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } pre = some s)
+      registry := canonicalRegistry _ epochOf } pre = some s)
     (hs : stateTransition { (S.params (pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } s B = some post)
+      registry := canonicalRegistry _ epochOf } s B = some post)
     (hcross : s.h < post.h)
     (hl : ParentLinked S.genesisRoot (pre ++ [B]))
     (held : ∀ b ∈ pre ++ [B], ∃ W ∈
-      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      (stateAt S epochOf run.2 hn v i).fg.tree,
       Store.blockView AsChainShape.encodeAC W = b) :
-    ∃ k, k < i ∧ ∃ r ∈ (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v
+    ∃ k, k < i ∧ ∃ r ∈ (stateAt S epochOf run.2 hn v
         (k + 1)).consumed.drop
-      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v k).consumed.length,
+      (stateAt S epochOf run.2 hn v k).consumed.length,
       r.candidate = pre ++ [B] ∧ r.test.height = s.h ∧
       r.test.previous = s.cfg.previous ∧ r.test.current = s.cfg.current ∧
       ∃ b ∈ pre ++ [B], ∃ a ∈ b.atts,
         a.h = s.h ∧ a.T = s.Th ∧
         run.2.key a.val ∉ run.2.faultyAt
           (run.2.point.lookAhead ahead (run.2.cutTime (k + 1))) ∧
-        ∃ Z ∈ (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v (k + 1)).fg.tree,
+        ∃ Z ∈ (stateAt S epochOf run.2 hn v (k + 1)).fg.tree,
           Store.blockView AsChainShape.encodeAC Z = b := by
   classical
-  let policy := fun n => (P n).toFGPolicy
+  let policy := epochOf
   let gp : FGParams := { (S.params (pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (policy (Fintype.card V)) }
+    registry := canonicalRegistry (Fintype.card V) policy }
   obtain ⟨votes, hc, hrows⟩ := stateTransition_crossing_certificate gp hr hs hcross
   obtain ⟨k, hk, r, hreceipt, hcandidate, hheight, hprev, hcur, _, _⟩ :=
     countedAt_consumed S policy run.2 hn v i hc hl held
   have he := receipt_engine_event S policy run hn v k r hreceipt
   have hpair :
-      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r)).previous,
         (AsChainShape.reindexEvent run.2.key
-          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
-      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+          (AsChainShape.testEvent _ epochOf r)).current) ∈
+      (AsChainShape.interface S epochOf).tests run v (k + 1) := ⟨_, he, rfl⟩
   have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
     (honest_before S policy run hv v i hi hh (k + 1) (by omega)) _ _ hpair
   change Valset.Below _

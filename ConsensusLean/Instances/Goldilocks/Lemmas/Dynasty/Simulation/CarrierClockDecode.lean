@@ -26,14 +26,14 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Every retained native clock is nonnegative on a valid schedule, including
 cuts past the end of the event list. -/
 theorem now_nonneg (hv : rho.ExecutionValid) (v : V) (i : Nat) :
-    0 ≤ (stateAt S P rho hn v i).envelope.now := by
+    0 ≤ (stateAt S epochOf rho hn v i).envelope.now := by
   rw [now_eq_lastClock]
   induction i with
   | zero => rw [lastClock_zero]
@@ -52,11 +52,11 @@ theorem now_nonneg (hv : rho.ExecutionValid) (v : V) (i : Nat) :
 and monotone time from the native engine, not from a stock replay. -/
 theorem stateAt_wrappersDecoded_restore (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (t : Time) (he : rho.events[i]? = some (.restart v t))
-    (h : WrappersDecoded (digestsOf rho.hash) (stateAt S P rho hn v i).envelope) :
+    (h : WrappersDecoded (digestsOf rho.hash) (stateAt S epochOf rho hn v i).envelope) :
     WrappersDecoded (digestsOf rho.hash)
       (NodeAsChainShape.restore (AsChainShape.adapter (S.sign (pubOf E))
-        (S.release (pubOf E))) (rho.ownKey v) (stateAt S P rho hn v i) t).envelope :=
+        (S.release (pubOf E))) (rho.ownKey v) (stateAt S epochOf rho hn v i) t).envelope :=
   wrappersDecoded_restore rho.hash _ _ _ _ _ h
-    (self_eq_ownKey S P rho hn v i).symm (now_le_event S P rho hn hv v he)
+    (self_eq_ownKey S epochOf rho hn v i).symm (now_le_event S epochOf rho hn hv v he)
 
 end Consensus.Goldilocks.Dynasty.Simulation

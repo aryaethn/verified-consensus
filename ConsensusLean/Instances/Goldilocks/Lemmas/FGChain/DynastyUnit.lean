@@ -5,16 +5,6 @@ public section
 
 namespace Consensus.Goldilocks.Dynasty
 
-theorem Registry.zeroPath_capture {n : Nat} (R : Registry n) (hn : R.WitnessNoop)
-    {a : R.App} (h : ZeroPath R a) : R.capture a = R.capture R.seed := by
-  induction h with
-  | seed => rfl
-  | update h B s hz ih => exact ((hn _ h B s Consensus.unit hz).1).trans ih
-  | cycle h B s w hz ih => exact ((hn _ h B s w hz).2.2).trans ih
-
-theorem Registry.unit_witnessNoop (n : Nat) : (Registry.unit n).WitnessNoop :=
-  fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
-
 theorem unit_quorum_all_n (n k : Nat) :
     (0 < n ∧ 2 * n ≤ 3 * k) ↔ (0 < n ∧ (2 * n + 2) / 3 ≤ k) := by omega
 

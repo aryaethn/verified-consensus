@@ -12,11 +12,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- A signature naming the actual target entry retains ancestry to its
 actual report-backed source, including historical signatures. -/
-theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg cap)
     {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
     {T : Blk Q.params} {att : FG.Att (Fintype.card V)}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j))
@@ -29,7 +29,7 @@ theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg M cap)
     ∃ D, Q.trace.CallAt z j (.fg (.attest D (some att))) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   obtain ⟨D, hc⟩ := hs
@@ -54,7 +54,7 @@ theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A safe paired report acquires an actual signing source above its target,
 even when the paired attempt was suppressed by an earlier signature. -/
-theorem final_report_high_sign_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_high_sign_source (Q : HealthyQueryAt S A V cfg cap)
     {z y : Fin (Fintype.card V)} {r m : Nat} {t : Time}
     {C T : Blk Q.params} {signed : Option (FG.Att (Fintype.card V))}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
@@ -88,7 +88,7 @@ theorem final_report_high_sign_source (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.CallAt z j (.fg (.attest D (some att))) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨j, att, hs, hjr, hah, haT⟩ := Healing.Growing.selected_sign_of_report
     (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)

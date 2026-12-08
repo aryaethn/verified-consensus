@@ -76,26 +76,27 @@ theorem mem_chainTo
 omit sp st acp₀ in
 /-- Every actual dynasty read has linkage, increasing positions and proposal provenance. -/
 theorem engine_output_valid {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) (g : Out) :
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+    (g : Out) :
     Shape.OutputValid rho g := by
   intro v i _ _
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  have hr := engine_reachable S P rho hn v i
+  have hr := engine_reachable S epochOf rho hn v i
   obtain ⟨_, hc, hg, ha, _, hF, _, _, _, _, _, _, hframe, _⟩ :=
     store_local _ _ _ _ _ _ hr
-  have hvalid : ∀ B ∈ (stateAt S P rho hn v i).fg.tree,
-      Chain.Linked rho.hash (chainTo (stateAt S P rho hn v i).fg.blocks (B.slot + 1) B) ∧
-      Chain.PosIncreasing (chainTo (stateAt S P rho hn v i).fg.blocks (B.slot + 1) B) ∧
+  have hvalid : ∀ B ∈ (stateAt S epochOf rho hn v i).fg.tree,
+      Chain.Linked rho.hash (chainTo (stateAt S epochOf rho hn v i).fg.blocks (B.slot + 1) B) ∧
+      Chain.PosIncreasing (chainTo (stateAt S epochOf rho hn v i).fg.blocks (B.slot + 1) B) ∧
       Chain.Provenant (rho.ViewIdx v i) ProposalRole
-        (chainTo (stateAt S P rho hn v i).fg.blocks (B.slot + 1) B) := by
+        (chainTo (stateAt S epochOf rho hn v i).fg.blocks (B.slot + 1) B) := by
     intro B hB
-    have hhash : ∀ X ∈ (stateAt S P rho hn v i).fg.tree,
+    have hhash : ∀ X ∈ (stateAt S epochOf rho hn v i).fg.tree,
         X.root ≠ (S.params (Model.pubOf E) hn).genesisRoot →
         parentRef (S.params (Model.pubOf E) hn).genesisRoot (some X.root) =
           .digest (rho.hash (headerOf (S.params (Model.pubOf E) hn) X)) := by
       intro X hX hgen
-      have he := (held_root_auth S P rho hn v i hX hgen).1
+      have he := (held_root_auth S epochOf rho hn v i hX hgen).1
       simp only [parentRef_eq, he, Goldilocks.Simulation.rawRoot_taggedRoot,
         Goldilocks.Simulation.taggedRoot_ne, ite_false]
     have hs := chainTo_append_valid hc hg ha rho.hash hhash hB
@@ -104,14 +105,14 @@ theorem engine_output_valid {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     refine ⟨hs.1, hs.2, ?_⟩
     intro h hh
     obtain ⟨X, hX, hgen, rfl⟩ := mem_chainTo ha hB hh
-    exact ⟨X.proposer, .proposer X.slot, _, rfl, held_in_view_at S P rho hn v i hX hgen⟩
-  rw [read_eq_out S P rho hn]
+    exact ⟨X.proposer, .proposer X.slot, _, rfl, held_in_view_at S epochOf rho hn v i hX hgen⟩
+  rw [read_eq_out S epochOf rho hn]
   cases g with
   | finalized => exact hvalid _ hF
   | confirmed =>
     exact hvalid _ (AC.acConfirmed_lower hframe
-      (stateAt S P rho hn v i).envelope.node.ac
-      (stateAt S P rho hn v i).envelope.now).1.1
+      (stateAt S epochOf rho hn v i).envelope.node.ac
+      (stateAt S epochOf rho hn v i).envelope.now).1.1
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

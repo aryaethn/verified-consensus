@@ -212,16 +212,16 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Native tree growth inside one actual engine event. -/
 theorem timedMicroState_tree_mono (v : V) (i : Nat) {a b : Nat} (hab : a ≤ b) :
-    (timedMicroState S P rho hn v i a).fg.tree ⊆
-      (timedMicroState S P rho hn v i b).fg.tree := by
+    (timedMicroState S epochOf rho hn v i a).fg.tree ⊆
+      (timedMicroState S epochOf rho hn v i b).fg.tree := by
   rw [timedMicroState_eq, timedMicroState_eq,
-    ← List.take_append_drop a ((timedCutsAt S P rho hn v i).take b), List.foldl_append,
+    ← List.take_append_drop a ((timedCutsAt S epochOf rho hn v i).take b), List.foldl_append,
     List.take_take, Nat.min_eq_left hab]
   exact timedFold_tree_mono _ _ _
 
@@ -230,25 +230,25 @@ It is not enough for the network to hold the block: the indexed cut must be
 the acceptance produced by the actual traversal. -/
 theorem accepted_mem_stateAt (v : V) (i k : Nat) (t : Time)
     (b : Blk (S.params (pubOf E) hn))
-    (hc : (timedCutsAt S P rho hn v i)[k]? = some (t, .fg (.block b true))) :
-    b ∈ (stateAt S P rho hn v (i + 1)).fg.tree := by
-  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S P rho hn v i k t b hc
-  have hb : b ∈ (timedMicroState S P rho hn v i (k + 1)).fg.tree := by
-    rw [timedMicroState_succ S P rho hn v i k hc, Node.cutPost_fg_store]
+    (hc : (timedCutsAt S epochOf rho hn v i)[k]? = some (t, .fg (.block b true))) :
+    b ∈ (stateAt S epochOf rho hn v (i + 1)).fg.tree := by
+  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S epochOf rho hn v i k t b hc
+  have hb : b ∈ (timedMicroState S epochOf rho hn v i (k + 1)).fg.tree := by
+    rw [timedMicroState_succ S epochOf rho hn v i k hc, Node.cutPost_fg_store]
     simp only [ha, Option.getD_some]
     obtain ⟨_, _, _, _, _, _, hblocks, _, _⟩ :=
       Goldilocks.Store.onBlock_fieldsWith (OnBlockLaw.dynasty_accept ha)
     change next.blocks b.root = some b
     rw [hblocks, Function.update_self]
   have hk := (List.getElem?_eq_some_iff.mp hc).1
-  have hm := timedMicroState_tree_mono S P rho hn v i (Nat.succ_le_of_lt hk) hb
+  have hm := timedMicroState_tree_mono S epochOf rho hn v i (Nat.succ_le_of_lt hk) hb
   rwa [timedMicroState_end] at hm
 
 /-- Actual engine stores retain every block across arbitrary later events. -/
 theorem stateAt_tree_mono (v : V) {i j : Nat} (hij : i ≤ j) :
-    (stateAt S P rho hn v i).fg.tree ⊆ (stateAt S P rho hn v j).fg.tree := by
+    (stateAt S epochOf rho hn v i).fg.tree ⊆ (stateAt S epochOf rho hn v j).fg.tree := by
   intro b hb
-  apply cuts_keep S P rho hn (fun st => b ∈ st.tree) ?_ ?_ v hij hb
+  apply cuts_keep S epochOf rho hn (fun st => b ∈ st.tree) ?_ ?_ v hij hb
   · intro st next c hb ha
     exact onBlock_tree_mono ha hb
   · intro st a hb
@@ -263,23 +263,23 @@ theorem received_mem_stateAt {v : V} {i : Nat} {t : Time}
     (b : Blk (S.params (pubOf E) hn))
     (hd : Goldilocks.NodeAsChainShape.canonEvent
       (wireCodec (S.params (pubOf E) hn) S.vote
-        (stateAt S P rho hn v i).envelope.voteIO)
+        (stateAt S epochOf rho hn v i).envelope.voteIO)
       (Model.digests rho.hash o) o = some (.block b))
     (ht : b.slot ≤ (S.params (pubOf E) hn).toParams.slotOf
-      (stateAt S P rho hn v i).envelope.now)
+      (stateAt S epochOf rho hn v i).envelope.now)
     {next : Store (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))
-      (policyRegistry (P (Fintype.card V)))}
-    (ha : (stateAt S P rho hn v i).fg.onBlock AsChainShape.encodeAC b = some next) :
-    b ∈ (stateAt S P rho hn v (i + 1)).fg.tree := by
-  have hhead := visitCuts_accept_head (stateAt S P rho hn v i)
+      (canonicalRegistry (Fintype.card V) epochOf)}
+    (ha : (stateAt S epochOf rho hn v i).fg.onBlock AsChainShape.encodeAC b = some next) :
+    b ∈ (stateAt S epochOf rho hn v (i + 1)).fg.tree := by
+  have hhead := visitCuts_accept_head (stateAt S epochOf rho hn v i)
     (Model.digests rho.hash o) o b hd ht ha
-  apply accepted_mem_stateAt S P rho hn v i 0
-    (stateAt S P rho hn v i).envelope.now b
-  rw [timedCutsAt_deliver S P rho hn v i t o he]
+  apply accepted_mem_stateAt S epochOf rho hn v i 0
+    (stateAt S epochOf rho hn v i).envelope.now b
+  rw [timedCutsAt_deliver S epochOf rho hn v i t o he]
   simp only [List.getElem?_map]
   rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hhead).1]
   exact congrArg (Option.map fun c =>
-    ((stateAt S P rho hn v i).envelope.now, c)) hhead
+    ((stateAt S epochOf rho hn v i).envelope.now, c)) hhead
 
 /-- Bounded causal receipt plus the target's actual admission checks put the
 decoded block in its store before a strictly later observation event. The
@@ -288,26 +288,27 @@ theorem delivered_ready_at (hv : rho.ExecutionValid) {v : V} {i j : Nat} {t : Ti
     {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (hj : rho.events[j]? = some e) (hbound : t < e.time)
     (b : Blk (S.params (pubOf E) hn))
     (hd : Goldilocks.NodeAsChainShape.canonEvent
       (wireCodec (S.params (pubOf E) hn) S.vote
-        (stateAt S P rho hn v i).envelope.voteIO)
+        (stateAt S epochOf rho hn v i).envelope.voteIO)
       (Model.digests rho.hash o) o = some (.block b))
     (ht : b.slot ≤ (S.params (pubOf E) hn).toParams.slotOf
-      (stateAt S P rho hn v i).envelope.now)
+      (stateAt S epochOf rho hn v i).envelope.now)
     (pr : Nat) (hp : b.parent = some pr)
-    (hnew : (stateAt S P rho hn v i).fg.blocks b.root = none)
-    (hparent : ((stateAt S P rho hn v i).fg.blocks pr).isSome)
-    (hanc : Goldilocks.Anc (insert b (stateAt S P rho hn v i).fg.toStore.tree)
-      (stateAt S P rho hn v i).fg.F b)
-    (next : ChainState (Fintype.card V) (policyRegistry (P (Fintype.card V))).App)
+    (hnew : (stateAt S epochOf rho hn v i).fg.blocks b.root = none)
+    (hparent : ((stateAt S epochOf rho hn v i).fg.blocks pr).isSome)
+    (hanc : Goldilocks.Anc (insert b (stateAt S epochOf rho hn v i).fg.toStore.tree)
+      (stateAt S epochOf rho hn v i).fg.F b)
+    (next : ChainState (Fintype.card V) (canonicalRegistry (Fintype.card V) epochOf).App)
     (htransition : stateTransition
-      { (S.params (pubOf E) hn).toParams.fg with registry := policyRegistry (P (Fintype.card V)) }
-      ((stateAt S P rho hn v i).fg.chainState pr)
+      { (S.params (pubOf E) hn).toParams.fg with
+          registry := canonicalRegistry (Fintype.card V) epochOf }
+      ((stateAt S epochOf rho hn v i).fg.chainState pr)
       (Store.blockView AsChainShape.encodeAC b) = some next) :
-    b ∈ (stateAt S P rho hn v j).fg.tree := by
+    b ∈ (stateAt S epochOf rho hn v j).fg.tree := by
   have hij : i < j := by
     rcases lt_trichotomy i j with hij | rfl | hji
     · exact hij
@@ -317,18 +318,19 @@ theorem delivered_ready_at (hv : rho.ExecutionValid) {v : V} {i j : Nat} {t : Ti
     · have horder := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hj he hji
       have hle : e.time ≤ t := horder.elim le_of_lt (fun h => h.1.le)
       exact (not_lt_of_ge hle hbound).elim
-  obtain ⟨post, ha⟩ := onBlock_of_ready (stateAt S P rho hn v i).fg b pr hp hnew
+  obtain ⟨post, ha⟩ := onBlock_of_ready (stateAt S epochOf rho hn v i).fg b pr hp hnew
     hparent hanc next htransition
-  exact stateAt_tree_mono S P rho hn v (Nat.succ_le_of_lt hij)
-    (received_mem_stateAt S P rho hn he b hd ht ha)
+  exact stateAt_tree_mono S epochOf rho hn v (Nat.succ_le_of_lt hij)
+    (received_mem_stateAt S epochOf rho hn he b hd ht ha)
 
 /-- Once actual native traversal accepts a block it remains in every later
 engine store; no honesty or collision assumption is used. -/
 theorem accepted_mem_later_stateAt (v : V) (i k : Nat) (t : Time)
     (b : Blk (S.params (pubOf E) hn))
-    (hc : (timedCutsAt S P rho hn v i)[k]? = some (t, .fg (.block b true)))
-    {j : Nat} (hij : i + 1 ≤ j) : b ∈ (stateAt S P rho hn v j).fg.tree := by
-  exact stateAt_tree_mono S P rho hn v hij (accepted_mem_stateAt S P rho hn v i k t b hc)
+    (hc : (timedCutsAt S epochOf rho hn v i)[k]? = some (t, .fg (.block b true)))
+    {j : Nat} (hij : i + 1 ≤ j) : b ∈ (stateAt S epochOf rho hn v j).fg.tree := by
+  exact stateAt_tree_mono S epochOf rho hn v hij
+      (accepted_mem_stateAt S epochOf rho hn v i k t b hc)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

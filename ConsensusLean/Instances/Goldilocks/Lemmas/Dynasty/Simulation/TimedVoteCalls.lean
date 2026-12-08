@@ -14,8 +14,8 @@ namespace Consensus.Goldilocks.Dynasty.Simulation
 open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Native AC emissions cannot originate in proposal, toFG or restart calls.
@@ -24,16 +24,16 @@ theorem nativeACTrace_vote_call (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (nativeACTrace S P rho hn) y k l e) :
-    (l.call = .tick → (nativeACTrace S P rho hn).time k =
+    (hc : AC.CastAt (nativeACTrace S epochOf rho hn) y k l e) :
+    (l.call = .tick → (nativeACTrace S epochOf rho hn).time k =
       (S.params (pubOf E) hn).ts ((S.params (pubOf E) hn).slot
-        ((nativeACTrace S P rho hn).time k)) + (S.params (pubOf E) hn).Δ) ∧
+        ((nativeACTrace S epochOf rho hn).time k)) + (S.params (pubOf E) hn).Δ) ∧
       l.call ≠ .proposal ∧ l.call ≠ .toFG ∧ l.call ≠ .restart := by
-  have hx := nativeACTrace_exec S P rho hn hc.1.2
+  have hx := nativeACTrace_exec S epochOf rho hn hc.1.2
   rw [hc.1.1] at hx
   have he : e ∈ ((goldilocksNode (S.params (pubOf E) hn)).step y
-      ((nativeACTrace S P rho hn).state y k) l.frame
-      ((nativeACTrace S P rho hn).time k) l.call).2 := by
+      ((nativeACTrace S epochOf rho hn).state y k) l.frame
+      ((nativeACTrace S epochOf rho hn).time k) l.call).2 := by
     rw [hx]
     exact hc.2
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> rw [h] at he
@@ -42,8 +42,8 @@ theorem nativeACTrace_vote_call (hv : rho.ExecutionValid)
   · simp [ACInterface.step] at he
   · change e ∈ (AC.acRestart _ y _ l.frame _).2 at he
     rw [((AC.restart_state _) _ y _ l.frame _
-      (nativeACTrace_frame_ok S P rho hn hc.1)
-      (by rw [nativeACTrace_time_eq]; exact nativeTrace_time_nonneg S P rho hn hv k)).1] at he
+      (nativeACTrace_frame_ok S epochOf rho hn hc.1)
+      (by rw [nativeACTrace_time_eq]; exact nativeTrace_time_nonneg S epochOf rho hn hv k)).1] at he
     simp at he
 
 /-- At a slot start every native vote comes from a block or message call. -/
@@ -51,10 +51,10 @@ theorem nativeACTrace_slot_vote_call (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k s : Nat}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (nativeACTrace S P rho hn) y k l e)
-    (ht : (nativeACTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s) :
+    (hc : AC.CastAt (nativeACTrace S epochOf rho hn) y k l e)
+    (ht : (nativeACTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts s) :
     (∃ B, l.call = .block B) ∨ ∃ m, l.call = .message m := by
-  obtain ⟨htick, hp, hf, hr⟩ := nativeACTrace_vote_call S P rho hn hv hc
+  obtain ⟨htick, hp, hf, hr⟩ := nativeACTrace_vote_call S epochOf rho hn hv hc
   have hn : l.call ≠ .tick := by
     intro h
     have he := htick h
@@ -74,7 +74,7 @@ theorem engineTickCuts_slot_block_selected (hv : rho.ExecutionValid)
     {v : V} {i s : Nat}
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : .ac l ∈ engineTickCuts S P rho hn v ((S.params (pubOf E) hn).ts s)
+    (hc : .ac l ∈ engineTickCuts S epochOf rho hn v ((S.params (pubOf E) hn).ts s)
       (rho.stateBefore i v))
     {B : (goldilocksNode (S.params (pubOf E) hn)).Blk} (hb : l.call = .block B) :
     0 < s ∧ rho.ownKey v ∈ rho.sel (.proposer s) := by
@@ -83,8 +83,8 @@ theorem engineTickCuts_slot_block_selected (hv : rho.ExecutionValid)
   · rw [dutiesGossipCuts_eq] at hc
     rcases List.mem_append.mp hc with hc | hc
     · obtain ⟨pre, post, r, hr, hd, hsel, _⟩ :=
-        dutiesCuts_block_proposal_origin S P rho hn v _ _ l hc B hb
-      obtain ⟨_, ht⟩ := scheduled_proposal_prefix_unique S P hn _
+        dutiesCuts_block_proposal_origin S epochOf rho hn v _ _ l hc B hb
+      obtain ⟨_, ht⟩ := scheduled_proposal_prefix_unique S epochOf hn _
         (hv.in_horizon _ (List.mem_of_getElem? he)).1 pre post r hr hd
       rw [(S.params (pubOf E) hn).slotTime_eq] at ht
       have hsr : s = r := by
@@ -96,7 +96,7 @@ theorem engineTickCuts_slot_block_selected (hv : rho.ExecutionValid)
         exact_mod_cast hcast
       subst r
       exact ⟨hr, hsel⟩
-    · exact (releaseCuts_gossip_no_ac S P rho hn _ _ _ _ l hc).elim
+    · exact (releaseCuts_gossip_no_ac S epochOf rho hn _ _ _ _ l hc).elim
   · cases hc
 
 /-- A slot-start vote in a phase-at-most-one native group is an own block
@@ -108,42 +108,42 @@ theorem nativeACTrace_slot_vote_in_early_group (hv : rho.ExecutionValid)
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (nativeACTrace S P rho hn) y k l em)
-    (ht : (nativeACTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s)
-    (hg : (projectedTrace S P rho hn).InGroupWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
+    (hc : AC.CastAt (nativeACTrace S epochOf rho hn) y k l em)
+    (ht : (nativeACTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts s)
+    (hg : (projectedTrace S epochOf rho hn).InGroupWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
       y j k ((S.params (pubOf E) hn).ts s) tag)
     (hp : tag.phase ≤ 1) :
     ∃ B i, l.call = .block B ∧ 0 < s ∧ y ∈ rho.sel (.proposer s) ∧
       rho.events[i]? = some (.tick (rho.key y) ((S.params (pubOf E) hn).ts s)) ∧
-      j = nativeCutMap S P rho hn i := by
+      j = nativeCutMap S epochOf rho hn i := by
   have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
       ((S.params (pubOf E) hn).ts s) := by
     exact ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
-  obtain ⟨i, off, e, he, hj, htime, hphase, hilen⟩ := nativeTrace_group_phase S P rho hn
-    (projectedTrace S P rho hn) (projectedTrace_node S P rho hn)
-    (projectedTrace_time S P rho hn) (projectedTrace_event S P rho hn)
-    (projectedTrace_pos S P rho hn) (projectedTrace_label S P rho hn)
+  obtain ⟨i, off, e, he, hj, htime, hphase, hilen⟩ := nativeTrace_group_phase S epochOf rho hn
+    (projectedTrace S epochOf rho hn) (projectedTrace_node S epochOf rho hn)
+    (projectedTrace_time S epochOf rho hn) (projectedTrace_event S epochOf rho hn)
+    (projectedTrace_pos S epochOf rho hn) (projectedTrace_label S epochOf rho hn)
     proposer dg hv hpublic hg.1
-  have hoff : off < (timedCutsAt S P rho hn e.node i).length := by
-    rwa [nativeEventAddresses_length S P rho hn he] at hilen
-  have hfirst := nativeTrace_at S P rho hn he (List.getElem?_eq_getElem hoff)
-  have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc.1
-  obtain ⟨a, q, ea, ha, hq, hk, _⟩ := nativeTrace_origin S P rho hn hcn.2
+  have hoff : off < (timedCutsAt S epochOf rho hn e.node i).length := by
+    rwa [nativeEventAddresses_length S epochOf rho hn he] at hilen
+  have hfirst := nativeTrace_at S epochOf rho hn he (List.getElem?_eq_getElem hoff)
+  have hcn := (nativeACTrace_callAt S epochOf rho hn y k l).mp hc.1
+  obtain ⟨a, q, ea, ha, hq, hk, _⟩ := nativeTrace_origin S epochOf rho hn hcn.2
   have hai : a = i := by
     have hlo := hg.2.1
     have hhi := hg.2.2
     have hgidx := (hg.1.2.1 (k - j) (by omega)).2.2.1
     rw [Nat.add_sub_cancel' hg.2.1] at hgidx
     rw [projectedTrace_event, projectedTrace_event] at hgidx
-    have hcur := (nativeTrace_at S P rho hn ha hq).2.2.1
+    have hcur := (nativeTrace_at S epochOf rho hn ha hq).2.2.1
     rw [← hk] at hcur
     rw [hj, hfirst.2.2.1, hcur] at hgidx
     exact (Nat.pair_eq_pair.mp hgidx).1
   subst a
   cases he.symm.trans ha
   have hkey : e.node = rho.key y := by
-    have hn' := (nativeTrace_at S P rho hn he hq).1
+    have hn' := (nativeTrace_at S epochOf rho hn he hq).1
     rw [← hk, hcn.1] at hn'
     exact (rho.key.apply_symm_apply e.node).symm.trans (congrArg rho.key hn'.symm)
   have hphase' : e.phase ≤ 1 := hphase ▸ hp
@@ -151,13 +151,13 @@ theorem nativeACTrace_slot_vote_in_early_group (hv : rho.ExecutionValid)
   | deliver v o t => simp [Model.Event.phase] at hphase'
   | restart v t =>
     dsimp only [Model.Event.node] at hq
-    rw [timedCutsAt_restart S P rho hn v i t he, restartCuts_eq] at hq
+    rw [timedCutsAt_restart S epochOf rho hn v i t he, restartCuts_eq] at hq
     have hm := List.mem_of_getElem? hq
     simp only [Node.restart, Node.acCall, List.mem_map, List.mem_singleton] at hm
     obtain ⟨c, rfl, heq⟩ := hm
     have heq' := congrArg (fun z => match z.2 with | .ac l => l.call | _ => .restart) heq
     change ACInterface.Call.restart = l.call at heq'
-    exact ((nativeACTrace_vote_call S P rho hn hv hc).2.2.2 heq'.symm).elim
+    exact ((nativeACTrace_vote_call S epochOf rho hn hv hc).2.2.2 heq'.symm).elim
   | tick v t =>
     change v = rho.key y at hkey
     change t = _ at htime
@@ -170,14 +170,14 @@ theorem nativeACTrace_slot_vote_in_early_group (hv : rho.ExecutionValid)
     subst off
     simp only [Nat.add_zero] at hj
     dsimp only [Model.Event.node] at hq
-    rw [timedCutsAt_tick S P rho hn _ i _ he] at hq
+    rw [timedCutsAt_tick S epochOf rho hn _ i _ he] at hq
     obtain ⟨c, hm, heq⟩ := List.mem_map.mp (List.mem_of_getElem? hq)
     cases Prod.mk.inj heq |>.2
-    rcases nativeACTrace_slot_vote_call S P rho hn hv hc ht with ⟨B, hb⟩ | ⟨m, hm'⟩
-    · obtain ⟨hs, hsel⟩ := engineTickCuts_slot_block_selected S P rho hn hv he hm hb
+    rcases nativeACTrace_slot_vote_call S epochOf rho hn hv hc ht with ⟨B, hb⟩ | ⟨m, hm'⟩
+    · obtain ⟨hs, hsel⟩ := engineTickCuts_slot_block_selected S epochOf rho hn hv he hm hb
       exact ⟨B, i, hb, hs, by simpa only [Model.Run.ownKey,
         rho.key.symm_apply_apply] using hsel, he, hj⟩
-    · exact (engineTickCuts_no_message S P rho hn _ _ _ l hm m hm').elim
+    · exact (engineTickCuts_no_message S epochOf rho hn _ _ _ l hm m hm').elim
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

@@ -66,8 +66,8 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Any message cut in a recursive receipt supplies an indexed processing call
@@ -75,26 +75,26 @@ inside that delivery event, retaining the actual receipt clock. -/
 theorem received_message_cut_processAt {v : V} {i : Nat}
     {o : Wire (Fintype.card V) S.vote} {t : Time}
     (he : rho.events[i]? = some (.deliver v o t)) {m : AC.Vote (Fintype.card V)}
-    (hm : ∃ l, .ac l ∈ visitCuts (stateAt S P rho hn v i).envelope.voteIO
-      (Model.digests rho.hash o) (stateAt S P rho hn v i) o ∧ l.call = .message m) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (nativeACTrace S P rho hn).ProcessAt (rho.ownKey v) k m ∧
-      (nativeACTrace S P rho hn).time k = (stateAt S P rho hn v i).envelope.now := by
+    (hm : ∃ l, .ac l ∈ visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
+      (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o ∧ l.call = .message m) :
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (nativeACTrace S epochOf rho hn).ProcessAt (rho.ownKey v) k m ∧
+      (nativeACTrace S epochOf rho hn).time k = (stateAt S epochOf rho hn v i).envelope.now := by
   obtain ⟨l, hl, hcall⟩ := hm
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hl
-  have hc : (timedCutsAt S P rho hn v i)[j]? =
-      some ((stateAt S P rho hn v i).envelope.now, .ac l) := by
-    rw [timedCutsAt_deliver S P rho hn v i t o he]
+  have hc : (timedCutsAt S epochOf rho hn v i)[j]? =
+      some ((stateAt S epochOf rho hn v i).envelope.now, .ac l) := by
+    rw [timedCutsAt_deliver S epochOf rho hn v i t o he]
     simp only [List.getElem?_map]
     rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hj).1, hj]
     rfl
-  have ht := nativeTrace_at S P rho hn he hc
-  refine ⟨nativeCutMap S P rho hn i + j, Nat.le_add_right _ _, ?_, ?_, ?_⟩
-  · rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+  have ht := nativeTrace_at S epochOf rho hn he hc
+  refine ⟨nativeCutMap S epochOf rho hn i + j, Nat.le_add_right _ _, ?_, ?_, ?_⟩
+  · rw [nativeCutMap_succ, nativeEventAddresses_length S epochOf rho hn he]
     simp only [Model.Event.node]
     have := (List.getElem?_eq_some_iff.mp hc).1
     omega
-  · exact ⟨l, (nativeACTrace_callAt S P rho hn _ _ _).mpr ⟨ht.1, ht.2.2.2.2.1⟩,
+  · exact ⟨l, (nativeACTrace_callAt S epochOf rho hn _ _ _).mpr ⟨ht.1, ht.2.2.2.2.1⟩,
       Or.inl hcall⟩
   · rw [nativeACTrace_time_eq]
     exact ht.2.1
@@ -105,12 +105,12 @@ theorem received_message_processAt {v : V} {i : Nat}
     {o : Wire (Fintype.card V) S.vote} {t : Time}
     (he : rho.events[i]? = some (.deliver v o t)) {m : AC.Vote (Fintype.card V)}
     (hd : Goldilocks.NodeAsChainShape.canonEvent
-      (wireCodec (S.params (pubOf E) hn) S.vote (stateAt S P rho hn v i).envelope.voteIO)
+      (wireCodec (S.params (pubOf E) hn) S.vote (stateAt S epochOf rho hn v i).envelope.voteIO)
       (Model.digests rho.hash o) o = some (.message m)) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (nativeACTrace S P rho hn).ProcessAt (rho.ownKey v) k m ∧
-      (nativeACTrace S P rho hn).time k = (stateAt S P rho hn v i).envelope.now :=
-  received_message_cut_processAt S P rho hn he
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (nativeACTrace S epochOf rho hn).ProcessAt (rho.ownKey v) k m ∧
+      (nativeACTrace S epochOf rho hn).time k = (stateAt S epochOf rho hn v i).envelope.now :=
+  received_message_cut_processAt S epochOf rho hn he
     (visitCuts_message _ _ _ _ _ hd)
 
 /-- Canonical forwarded votes reach the native AC trace in the delivery that
@@ -119,12 +119,12 @@ theorem received_voteForward_processAt {v : V} {i : Nat}
     {x : Fin (Fintype.card V)} {u t : Time} {m : AC.Vote (Fintype.card V)} {z : Nat}
     (he : rho.events[i]? = some (.deliver v
       (.mk (.signed x .poll) (.data (.voteForward u (encodeVote m))) [voteObj m z]) t))
-    (hc : (stateAt S P rho hn v i).envelope.voteIO.check m.val
+    (hc : (stateAt S epochOf rho hn v i).envelope.voteIO.check m.val
       (S.vote.voteRole m.slot) (encodeVote m) z = true) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (nativeACTrace S P rho hn).ProcessAt (rho.ownKey v) k m ∧
-      (nativeACTrace S P rho hn).time k = (stateAt S P rho hn v i).envelope.now :=
-  received_message_cut_processAt S P rho hn he
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (nativeACTrace S epochOf rho hn).ProcessAt (rho.ownKey v) k m ∧
+      (nativeACTrace S epochOf rho hn).time k = (stateAt S epochOf rho hn v i).envelope.now :=
+  received_message_cut_processAt S epochOf rho hn he
     (visitCuts_voteForward_message (sp := S.params (pubOf E) hn) _ _ _ x u m z hc)
 
 end Consensus.Goldilocks.Dynasty.Simulation

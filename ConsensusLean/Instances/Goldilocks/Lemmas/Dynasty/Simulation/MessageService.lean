@@ -155,31 +155,31 @@ open Shape
 open Consensus.Model (pubOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Every carrier queued by a native delivery contains the same token that
 the installed verifier accepts, not an unrelated existential token. -/
 theorem delivery_voteForward_checked (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) :
-    ∀ q ∈ (AsChainShape.process (stateAt S P rho hn v i) o
+    ∀ q ∈ (AsChainShape.process (stateAt S epochOf rho hn v i) o
       (Model.digests rho.hash o)).envelope.voteForwards,
       ∃ z, q.2.2 = voteObj q.2.1 z ∧
         rho.verify (q.2.1.val, S.vote.voteRole q.2.1.slot, encodeVote q.2.1) z = true := by
-  have hown : Goldilocks.Simulation.OwnChecks S (stateAt S P rho hn v i).envelope := by
+  have hown : Goldilocks.Simulation.OwnChecks S (stateAt S epochOf rho hn v i).envelope := by
     rw [Goldilocks.Simulation.ownChecks_iff]
     intro m z hm hz
     rw [stateAt_voteIO] at hz ⊢
-    rw [hm, self_eq_ownKey S P rho hn v i]
+    rw [hm, self_eq_ownKey S epochOf rho hn v i]
     apply rho.voteIO_own_check hv.credentials.1 hz
     change (Goldilocks.AsChainShape.decodeVote _ (encodeVote m)).map _ = _
-    rw [Goldilocks.Simulation.decodeVote_encodeVote, ← self_eq_ownKey S P rho hn v i, ← hm]
+    rw [Goldilocks.Simulation.decodeVote_encodeVote, ← self_eq_ownKey S epochOf rho hn v i, ← hm]
     rfl
-  have h := queuedChecked_visit S (Model.digests rho.hash o) (stateAt S P rho hn v i) o
+  have h := queuedChecked_visit S (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o
     ((Goldilocks.Simulation.queuedChecked_iff S _).mpr (by
       intro q hq
-      rw [stateAt_voteForwards_empty S P rho hn hv v i] at hq
+      rw [stateAt_voteForwards_empty S epochOf rho hn hv v i] at hq
       cases hq)) hown
   intro q hq
   obtain ⟨z, hz, hc⟩ := (Goldilocks.Simulation.queuedChecked_iff S _).mp h q hq

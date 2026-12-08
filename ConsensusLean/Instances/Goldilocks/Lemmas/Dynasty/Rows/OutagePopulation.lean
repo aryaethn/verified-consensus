@@ -20,8 +20,8 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- **The native outage population**: at a window end `z ≤ horizon` and a window start `a` that
@@ -43,22 +43,23 @@ theorem native_outage_population (hv : rho.ExecutionValid)
       (rho.key ⁻¹' ↑((rho.point.retain z).awakeIn (max 0 (z - η)) z \
         (rho.point.retain z).readyAt c z)) ∧
     (∀ x ∈ rho.key ⁻¹' ↑((rho.point.retain z).readyAt c z), ∀ u, a ≤ u → u ≤ z →
-      (projectedTrace S P rho hn).awake x u) ∧
+      (projectedTrace S epochOf rho hn).awake x u) ∧
     (∀ x u, a ≤ u → u ≤ z → rho.key x ∉ rho.faultyAt z →
-      (projectedTrace S P rho hn).awake x u →
+      (projectedTrace S epochOf rho hn).awake x u →
       x ∈ rho.key ⁻¹' ↑((rho.point.retain z).readyAt c z) ∪
         rho.key ⁻¹' ↑((rho.point.retain z).awakeIn (max 0 (z - η)) z \
           (rho.point.retain z).readyAt c z)) ∧
     ∀ m : Nat, max 0 (z - η) ≤ (S.params (Model.pubOf E) hn).ts m →
       (S.params (Model.pubOf E) hn).ts m ≤ z →
-      ((voteK S P rho).committee m ∩ ({y | rho.key y ∉ rho.faultyAt z}ᶜ ∪
+      ((voteK S epochOf rho).committee m ∩ ({y | rho.key y ∉ rho.faultyAt z}ᶜ ∪
         rho.key ⁻¹' ↑((rho.point.retain z).awakeIn (max 0 (z - η)) z \
           (rho.point.retain z).readyAt c z))).ncard <
-        ((voteK S P rho).committee m ∩
+        ((voteK S epochOf rho).committee m ∩
           rho.key ⁻¹' ↑((rho.point.retain z).readyAt c z)).ncard := by
-  have hawake : ∀ x u, (projectedTrace S P rho hn).awake x u ↔
+  have hawake : ∀ x u, (projectedTrace S epochOf rho hn).awake x u ↔
       E.awake (rho.key x) u = true ∧ 0 ≤ u ∧ u ≤ rho.horizon := fun x u =>
-    (projectedTrace_awake S P rho hn x u).trans (Simulation.nativeTrace_awake_iff S P rho hn x u)
+    (projectedTrace_awake S epochOf rho hn x u).trans (Simulation.nativeTrace_awake_iff S epochOf
+        rho hn x u)
   refine ⟨keyed_holders_subset (sp := S.params (Model.pubOf E) hn) rho.point rho.key
       (H := fun t => {y | rho.key y ∉ rho.faultyAt t}) (z := z) fun _ h => h,
     keyed_opponents_subset (sp := S.params (Model.pubOf E) hn) rho.point rho.key
@@ -75,15 +76,15 @@ theorem native_outage_population (hv : rho.ExecutionValid)
     have hΔ := (S.params (Model.pubOf E) hn).toParams.hΔ
     have hslot : (S.params (Model.pubOf E) hn).slot ((S.params (Model.pubOf E) hn).ts m) = m :=
       AC.slot_of_mem _ m le_rfl (by rw [AC.ts_succ]; linarith)
-    have hKm : (voteK S P rho).committee m = rho.key ⁻¹'
+    have hKm : (voteK S epochOf rho).committee m = rho.key ⁻¹'
         ↑((rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot
           ((S.params (Model.pubOf E) hn).ts m)))).map rho.key.toEmbedding) := by
       ext y
-      have h := native_voteK_selection S P rho hn ((S.params (Model.pubOf E) hn).ts m) y
+      have h := native_voteK_selection S epochOf rho hn ((S.params (Model.pubOf E) hn).ts m) y
       rw [hslot] at h
       rw [Set.mem_preimage, Finset.mem_coe, hslot]
       exact h
-    obtain ⟨y, hy⟩ := native_voteK_nonempty S P rho hn hv m
+    obtain ⟨y, hy⟩ := native_voteK_nonempty S epochOf rho hn hv m
     have hne : ((rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot
         ((S.params (Model.pubOf E) hn).ts m)))).map rho.key.toEmbedding).Nonempty :=
       ⟨rho.key y, by rw [hKm] at hy; exact hy⟩

@@ -28,12 +28,12 @@ Ancestry of held reads is chain-prefix order (`native_chain_prefix_of`). -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest ready reader at a read point `t ≥` query − 1 made its own slot-`u` update
 before the read cut, for a slot `u` after GST whose update precedes the query by `2Δ`. -/
-private theorem healed_reader_update (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+private theorem healed_reader_update (Q : HealthyQueryAt S A V cfg cap) {u : Nat}
     (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
     (hq : Q.params.ts u + 8 * Q.params.Δ ≤ Q.query)
     {y : Fin (Fintype.card V)} {i : Nat} {t : Time}
@@ -41,7 +41,7 @@ private theorem healed_reader_update (Q : HealthyQueryAt S A V cfg M cap) {u : N
     (hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t) :
     ∃ j ell, AC.UpdateAt Q.trace.projAC y j u ell ∧ j < i ∧
       Q.params.ts u + 6 * Q.params.Δ ≤ t := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono
@@ -69,9 +69,9 @@ own proposal of a drained slot `u` after GST whose update precedes the query by 
 effective record. Both are native results (`healthy_seed_proposal`,
 `final_healed_read_eq_record`); they are arguments here only to keep this leaf apart
 from their branches. -/
-theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (seed : ∀ (M : Valset.Policy (Valset.Slot V)) (cap : Capability),
-      (cap = .available ∨ cap = .stable) → ∀ (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+theorem native_healed_safe_of (K : DynamicContract S A)
+    (seed : ∀ (cap : Capability),
+      (cap = .available ∨ cap = .stable) → ∀ (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       ∃ (u : Nat) (B : Blk Q.params) (z : Fin (Fintype.card V)) (q : Nat),
@@ -84,8 +84,8 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
         Healing.drainTime Q.params a ≤ Q.params.ts u ∧
         AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u ∧
         Q.params.ts u + 8 * Q.params.Δ ≤ Q.query)
-    (readEq : ∀ (M : Valset.Policy (Valset.Slot V)) (cap : Capability)
-      (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+    (readEq : ∀ (cap : Capability)
+      (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
         Q.gst a →
       (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -108,8 +108,8 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
       Regimes.readAfter Q.trace y i t =
         (AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
           (Q.trace.state y i).fg.F) :
-    HealedSafe S A V cfg C K := by
-  intro _ M _ sys cap g hcap hg idx gst r hv hA
+    HealedSafe S A V cfg K := by
+  intro _ sys cap g hcap hg idx gst r hv hA
   obtain ⟨E, rho⟩ := r
   by_cases hcol : rho.HashCollision
   · exact Or.inr hcol
@@ -121,7 +121,7 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
   rcases isEmpty_or_nonempty V with hV | ⟨⟨v₀⟩⟩
   · exact ⟨fun u => (IsEmpty.false u).elim, fun v => (IsEmpty.false v).elim⟩
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   set heal := sys.heal K.toCapabilityContract.base cap idx gst ⟨E, rho⟩ with hheal
   have hlaws := (Model.sysOf_laws _ _ V).trace run hv
@@ -149,7 +149,7 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
   -- the healthy query of a later read, with query and window end the heal point
   let mkQ (v : V) (i : Nat) (hi : (chainTrace rho).InCuts heal i)
       (hr : rho.point.Ready (sys.cDur K.toCapabilityContract.base ⟨E, rho⟩) v
-        (rho.cutTime i)) : HealthyQueryAt S A V cfg M cap :=
+        (rho.cutTime i)) : HealthyQueryAt S A V cfg cap :=
     { run := run, hn := hn, index := idx, gst := gst, query := heal, stop := heal,
       reader := v, cut := i, valid := hv, noCollision := hcol, observationBudget := hob,
       healthy := hH, progress := hprog, stop_bounded := hb, mature := le_rfl,
@@ -157,7 +157,7 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
   have store := heldStoreGeometry S policy rho hn rho.horizon hv hcol
   have hU := Simulation.projectedTrace_honest_blocks_coherent S policy rho hn hv hcol
   -- the healed facts of one query
-  have facts : ∀ (Q : HealthyQueryAt S A V cfg M cap),
+  have facts : ∀ (Q : HealthyQueryAt S A V cfg cap),
       ∃ a, Healing.Growing.IsReset Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
         (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -175,7 +175,7 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
           Q.params.ts u + 8 * Q.params.Δ ≤ Q.query := by
     intro Q
     obtain ⟨a, ha, -⟩ := final_reset_native Q
-    exact ⟨a, ha, final_deep_cover Q ha, seed M cap hcap Q ha⟩
+    exact ⟨a, ha, final_deep_cover Q ha, seed cap hcap Q ha⟩
   refine ⟨fun u v i j hi hj hu hv' => ?_, fun v i j hi hij hj hvi hvj => ?_⟩
   · obtain ⟨qu, -, hrpu, -, hu0, hub, -, hreadu⟩ :=
       native_engine_ready_read_point S policy rho hn hv hi.1 hc0 (hready hu)
@@ -228,12 +228,12 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
     have hcmp := (le_total (rho.cutTime i) (rho.cutTime j)).elim
       (fun h => agree v j hj hv' (hnu.2.trans h) hnv.2)
       (fun h => agree u i hi hu hnu.2 (hnv.2.trans h))
-    have hCu := native_read_mem_tree_of S (cfg.policies M) run hn store hu0 hrpu.1 hub hyu
-    have hCv := native_read_mem_tree_of S (cfg.policies M) run hn store hv0 hrpv.1 hvb hyv
+    have hCu := native_read_mem_tree_of S cfg.epochOf run hn store hu0 hrpu.1 hub hyu
+    have hCv := native_read_mem_tree_of S cfg.epochOf run hn store hv0 hrpv.1 hvb hyv
     rcases hcmp with h | h
-    · exact Or.inl (native_chain_prefix_of S (cfg.policies M) run hn store hU hu0 hrpu.1 hub
+    · exact Or.inl (native_chain_prefix_of S cfg.epochOf run hn store hU hu0 hrpu.1 hub
         hyu hv0 hrpv.1 hvb hyv hCu hCv h)
-    · exact Or.inr (native_chain_prefix_of S (cfg.policies M) run hn store hU hv0 hrpv.1 hvb
+    · exact Or.inr (native_chain_prefix_of S cfg.epochOf run hn store hU hv0 hrpv.1 hvb
         hyv hu0 hrpu.1 hub hyu hCv hCu h)
   · obtain ⟨qi, qj, hq, ⟨hrpi, -, hi0, hib, -, hreadi⟩, ⟨hrpj, -, hj0, hjb, -, hreadj⟩⟩ :=
       native_engine_ready_read_points_mono S policy rho hn hv hij hj.1 hc0 (hready hvi)
@@ -264,9 +264,9 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
     obtain ⟨-, -, -, -, hmj⟩ := healed_reader_update (mkQ v j hj hvj) hgu hqq hrpj
       (by change heal ≤ _; linarith) hnj.2 hrj'.1
     have hqm := Simulation.nativeCutMap_mono S policy rho hn hq
-    have hei := readEq M cap (mkQ v j hj hvj) ha hcover hR hgu hBs ho hta hdes hz hup hj₀ hrpi
+    have hei := readEq cap (mkQ v j hj hvj) ha hcover hR hgu hBs ho hta hdes hz hup hj₀ hrpi
       hmi (hni.2.trans hcut) hc8 hri'
-    have hej := readEq M cap (mkQ v j hj hvj) ha hcover hR hgu hBs ho hta hdes hz hup
+    have hej := readEq cap (mkQ v j hj hvj) ha hcover hR hgu hBs ho hta hdes hz hup
       (lt_of_lt_of_le hj₀ hqm) hrpj hmj hnj.2 hc8 hrj'
     have hmono := final_healed_effective_mono (mkQ v j hj hvj) ha hcover hR hgu hBs ho hta
       hdes hz hup hj₀ hqm hrpj.1 hnj.2 hrj'.1
@@ -280,10 +280,10 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
           (Simulation.stateAt S policy rho hn v j).envelope.now) := by
       rw [hei, hej]
       exact hmono
-    exact native_chain_prefix_of S (cfg.policies M) run hn store hU hi0 hrpi.1 hib hri'.1
+    exact native_chain_prefix_of S cfg.epochOf run hn store hU hi0 hrpi.1 hib hri'.1
       hj0 hrpj.1 hjb hrj'.1
-      (native_read_mem_tree_of S (cfg.policies M) run hn store hi0 hrpi.1 hib hri'.1)
-      (native_read_mem_tree_of S (cfg.policies M) run hn store hj0 hrpj.1 hjb hrj'.1) hanc
+      (native_read_mem_tree_of S cfg.epochOf run hn store hi0 hrpi.1 hib hri'.1)
+      (native_read_mem_tree_of S cfg.epochOf run hn store hj0 hrpj.1 hjb hrj'.1) hanc
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

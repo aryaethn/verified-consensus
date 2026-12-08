@@ -240,21 +240,22 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev Covered
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   WrappersCover (st.1 hn)
 
 omit [DecidableEq V] in
 private theorem act_covered
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : Covered S P hn st) :
-    Covered S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : Covered S epochOf hn st) :
+    Covered S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Covered, protoOf, compiled, compile, withMempool,
@@ -280,13 +281,13 @@ omit [DecidableEq V] in
 /-- Durable carrier coverage holds after any prefix of actual engine duties,
 including the action state immediately before an own proposal is recorded. -/
 theorem duties_wrappersCover (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : WrappersCover (nd.st.1 hn)) :
     WrappersCover ((rho.runDuties v nd ds).1.st.1 hn) := by
-  apply rho.runDuties_invariant (Covered S P hn) v ds nd
+  apply rho.runDuties_invariant (Covered S epochOf hn) v ds nd
   · intro st d _ hi
-    exact act_covered S P hn st d hi
+    exact act_covered S epochOf hn st d hi
   · intro st o hs _ hi
     change WrappersCover (AsChainShape.recordOwn (st.1 hn) _ hs)
     exact wrappersCover_recordOwn _ _ hs hi
@@ -295,13 +296,16 @@ theorem duties_wrappersCover (v : V)
 /-- Carrier coverage is preserved by every actual engine event, independently
 of validity, honesty, synchrony or collision assumptions. -/
 theorem step_wrappersCover
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v :
+            V)
     (h : WrappersCover ((w v).st.1 hn)) :
     WrappersCover ((rho.step w e v).st.1 hn) := by
-  have hr : ∀ st o hs, Covered S P hn st → Covered S P hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+  have hr : ∀ st o hs, Covered S epochOf hn st → Covered S epochOf hn
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+          hs) :=
           by
     intro st o hs h
     change WrappersCover (AsChainShape.recordOwn (st.1 hn) _ hs)
@@ -311,16 +315,16 @@ theorem step_wrappersCover
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (Covered S P hn) _ _ _
-        (fun st d _ h => act_covered S P hn st d h)
+      exact rho.tick_invariant (Covered S epochOf hn) _ _ _
+        (fun st d _ h => act_covered S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h) h
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using h
   | deliver u o t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (Covered S P hn) _ _ _ _
-        (fun st d _ h => act_covered S P hn st d h)
+      exact rho.deliver_invariant (Covered S epochOf hn) _ _ _ _
+        (fun st d _ h => act_covered S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h)
         (by
           change WrappersCover (AsChainShape.process ((w u).st.1 hn) _ _)
@@ -336,7 +340,7 @@ theorem step_wrappersCover
 /-- Every actual dynasty held non-genesis root has its own durable carrier at
 every engine cut. This does not assume a valid, honest or collision-free run. -/
 theorem stateAt_wrappersCover (v : V) (i : Nat) :
-    WrappersCover (stateAt S P rho hn v i) := by
+    WrappersCover (stateAt S epochOf rho hn v i) := by
   have init : ∀ v, WrappersCover ((rho.initWorld v).st.1 hn) := by
     intro v root hg hh
     change (if root = S.genesisRoot then some _ else none).isSome at hh
@@ -344,15 +348,16 @@ theorem stateAt_wrappersCover (v : V) (i : Nat) :
     simp only [hne, ↓reduceIte, Option.isSome_none] at hh
     contradiction
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)),
       (∀ v, WrappersCover ((w v).st.1 hn)) →
       ∀ v, WrappersCover (((es.foldl rho.step w) v).st.1 hn) := by
     intro es
     induction es with
     | nil => exact fun _ h => h
     | cons e es ih =>
-      exact fun w h => ih _ (fun v => step_wrappersCover S P rho hn w e v (h v))
+      exact fun w h => ih _ (fun v => step_wrappersCover S epochOf rho hn w e v (h v))
   exact fold (rho.events.take i) rho.initWorld init v
 
 end Consensus.Goldilocks.Dynasty.Simulation

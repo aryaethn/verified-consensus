@@ -15,13 +15,13 @@ is the vote committee, and its healthy fault bound holds from GST onward. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's run committees, read at each slot start, are its vote
 committees: the stock committee consumers' facts and their `βK = 1/2` fault
 bound from GST through the horizon hold for this time-indexed committee. -/
-theorem final_committee_faults (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_committee_faults (Q : HealthyQueryAt S A V cfg cap) :
     Compose.Growing.CommitteeFacts Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       (Generic.dictOfTime Q.params (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2)) ∧
     Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2)
@@ -29,13 +29,13 @@ theorem final_committee_faults (Q : HealthyQueryAt S A V cfg M cap) :
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst Q.run.2.horizon := by
   have hdict : Generic.dictOfTime Q.params
       (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2) =
-      voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 := by
+      voteK S cfg.epochOf Q.run.2 := by
     have eta : ∀ K : AC.CommitteeDict (Fintype.card V), K = ⟨K.committee⟩ := fun _ => rfl
     refine (eta _).trans ((congrArg AC.CommitteeDict.mk (funext fun r => ?_)).trans (eta _).symm)
     rw [final_voteK_eq_runCommittee Q r]
     simp only [Generic.dictOfTime]
     congr 2
-  refine ⟨hdict ▸ native_committeeFacts S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2
+  refine ⟨hdict ▸ native_committeeFacts S cfg.epochOf Q.run.2
     Q.hn Q.valid Q.noCollision, ?_⟩
   intro t d hg ht _ hd hne
   have h := final_runCommittee_fraction Q hg ht hd hne

@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Every healed source written by the deadline is extended by a later honest cast. -/
-theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -53,7 +53,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
   rcases hcover with hq | hc
   swap
   · exact hc.s2 B s hB
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -71,7 +71,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
       (hthi.trans Q.deadline_bounded) hd (hdhi.trans Q.deadline_bounded) hne)
     le_rfl (S.committeeSize_pos _ Q.hn) hawake
     hsync
-    ?_ (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    ?_ (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget Q.deadline) hz0 hzb hsnap ?_ ?_ reset hab hqa hfloor hB
   · intro x q D hx ha hqg y i ell hy hc htime hFD
     exact Simulation.projectedTrace_historical_ac_catch S policy Q.run.2 Q.hn
@@ -80,7 +80,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
       hx ha hqg hy hc htime hFD
   · intro x r m O ho hrb y i e hy hib hv hms
     obtain ⟨ell, hc⟩ := hv
-    exact native_high_origin_votes_before S (cfg.policies M) Q.run Q.hn Q.valid
+    exact native_high_origin_votes_before S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst Q.deadline
       Q.deadline_bounded _ _ _ _ _ _ hr.toLocalRun
       (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
@@ -93,7 +93,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
       (final_syncACAt Q (hi := Q.run.2.horizon) le_rfl) i hib x r m O ho hrb y ell e hy hc hms
   · intro y i ell e hy hib hc E D hE hET hEh hED hlt
     have hD := (Anc.mem hED (fun h => by subst D; omega)).2
-    exact native_left_entry_vote_origin S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    exact native_left_entry_vote_origin S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.gst hz0 (hzb.trans Q.deadline_bounded)
       _ _ _ _ _ _ hr.toLocalRun
       (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
@@ -104,7 +104,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Healed sources written by the deadline are compatible, also inside quarantine. -/
-theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -133,7 +133,7 @@ theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a
   rcases hcover with hq | hc
   swap
   · exact hc.s1 B s C u hB hC
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

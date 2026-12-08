@@ -20,12 +20,12 @@ update, renewal witness and signing frontier. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The final query has a reset inside its reset envelope**, with no premise beyond
 the final query. -/
-theorem final_reset_native_within (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_native_within (Q : HealthyQueryAt S A V cfg cap) :
     ∃ a, Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧ a ≤ Q.start +
         (16 * (healthyDrainLen S Q.index : Time) +
@@ -121,7 +121,7 @@ theorem final_reset_native_within (Q : HealthyQueryAt S A V cfg M cap) :
 
 /-- **The final query has a reset before its query time**, with no premise beyond the
 final query. -/
-theorem final_reset_native (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_native (Q : HealthyQueryAt S A V cfg cap) :
     ∃ a, Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧ a ≤ Q.query := by
   obtain ⟨a, ha, hat⟩ := final_reset_native_within Q
@@ -129,7 +129,7 @@ theorem final_reset_native (Q : HealthyQueryAt S A V cfg M cap) :
     simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q))⟩
 
 /-- A run has at most one reset. -/
-private theorem reset_unique {Q : HealthyQueryAt S A V cfg M cap} {a a' : Time}
+private theorem reset_unique {Q : HealthyQueryAt S A V cfg cap} {a a' : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (ha' : Healing.Growing.IsReset Q.trace
@@ -140,7 +140,7 @@ private theorem reset_unique {Q : HealthyQueryAt S A V cfg M cap} {a a' : Time}
 
 /-- The reset of a final query is inside the deep-source quarantine, from the
 reset alone. -/
-theorem final_isReset_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_isReset_in_quarantine (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := by
@@ -151,7 +151,7 @@ theorem final_isReset_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
 open Goldilocks.Obligations in
 /-- **The reset drains before the query**: maturity reserves the reset envelope
 and the drain after it, for the reset of the run (it is unique). -/
-theorem final_drain_before_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_drain_before_query (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.drainTime Q.params a ≤ Q.query := by
@@ -199,7 +199,7 @@ open Goldilocks.Obligations in
 deep-source quarantine open for `4X + 4 + G` delays after the reset's drain, where
 `X` is the outer index and `G` the signing gap, so a seed proposed anywhere in the
 first `X` slots after the drain is inside it together with its report window. -/
-theorem final_seed_window_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a t : Time}
+theorem final_seed_window_in_quarantine (Q : HealthyQueryAt S A V cfg cap) {a t : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (ht : t ≤ Healing.drainTime Q.params a +

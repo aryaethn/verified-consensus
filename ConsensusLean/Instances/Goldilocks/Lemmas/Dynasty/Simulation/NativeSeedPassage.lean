@@ -31,13 +31,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A high report inside its own quarantine is held below a later native
 proposal's actual parent. The later proposal uses the deadline cover, not a
 quarantine extension to its own time; no warm frame window is required. -/
-theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -58,10 +58,10 @@ theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {
     (htq : Q.trace.time (q + 1) = Q.params.ts x)
     (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -99,7 +99,7 @@ theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {
 set_option backward.isDefEq.respectTransparency false in
 /-- The native high-report passage discharges the strict parent-growth
 supplier at the actual acceptance pre-cut, without a warm frame window. -/
-theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -139,7 +139,7 @@ theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap)
   have hCPr' : (Q.trace.state p (q + 1)).fg.Anc C Pr := by
     rw [projectedTrace_state, Simulation.project_eq]
     exact hCPr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -181,7 +181,7 @@ theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap)
 set_option backward.isDefEq.respectTransparency false in
 /-- The fast-source arm of high-report passage needs no quarantine, even
 after the deep cutoff. It retains the actual report and its fast candidate. -/
-theorem final_fast_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_fast_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -204,10 +204,10 @@ theorem final_fast_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M c
     (htq : Q.trace.time (q + 1) = Q.params.ts x)
     (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -245,7 +245,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A post-drain native report is below a healed member already written before
 the report, or is its actual finalized fallback. The lock arm uses only the
 shared AC handlers and does not require report-time quarantine. -/
-theorem final_report_healed_member_or_finalized (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_healed_member_or_finalized (Q : HealthyQueryAt S A V cfg cap)
     {a : Time} {z : Fin (Fintype.card V)} {r : Nat}
     {ell : ACLabel (goldilocksNode Q.params)} {C : Blk Q.params}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
@@ -257,7 +257,7 @@ theorem final_report_healed_member_or_finalized (Q : HealthyQueryAt S A V cfg M 
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C D) ∨
     C = (Q.trace.state z r).fg.F ∧ C.root ≠ Q.params.genesisRoot := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -306,7 +306,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A high native finalized fallback is below a healed origin written before
 the reader cut. Its actual result or optimistic event is retained for later
 label-order transport; the reader itself need not be in quarantine. -/
-theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg cap)
     {a T : Time}
     (hpre : ∀ k, Q.trace.time k ≤ T →
       Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst (Q.trace.time k))
@@ -330,7 +330,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
           AC.OptimisticLockAt Q.trace.projAC v w l O OV)) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -346,7 +346,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
   have hle : ∀ j < r, Q.trace.time j ≤ Q.trace.time r := fun j hj => hr.time_mono hj.le
   obtain ⟨_, hz0, _, c, hsnap⟩ := final_cutZ_snapshot Q
   have hF := (G.cache z r _ ht hrh hle hz).1
-  obtain ⟨X, hX, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M)
+  obtain ⟨X, hX, att, ha, hav, haT⟩ := native_cache_honest_row S cfg.epochOf
     Q.run Q.hn Q.valid Q.observationBudget.1 z r (Q.trace.time r) ht
     (fun j hj => by simpa only [projectedTrace_time] using hle j hj) hz
     (Or.inr rfl) hng
@@ -361,7 +361,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
     exact hhigh
   obtain ⟨m, hmr, _, k, hkm, _, D, ⟨q, hqk, hD, hDT⟩,
       w, hwk, C, l, O, OV, hC, hO, hDC, _⟩ :=
-    native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    native_high_row_member S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.gst _ _ _ _ _ _ hr.toLocalRun pairing _ hac.localRun
       hac.vstart a T (Q.trace.time r) c ht hrh hzr hz0 hsnap hpre hdrain
       z r hle hz X hX att ha havr hah
@@ -375,7 +375,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Outside report-time quarantine, the deadline cover pays the actual deep
 cutoff needed by native finalized-cache provenance. No additional pre-drain
 quarantine premise is imposed on the final query. -/
-theorem final_high_finalized_origin_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_finalized_origin_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     {z : Fin (Fintype.card V)} {r : Nat}
@@ -414,7 +414,7 @@ theorem final_high_finalized_origin_of_cover (Q : HealthyQueryAt S A V cfg M cap
     hz hrb hzr hng hhigh
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem final_healed_member_before_of_time (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_healed_member_before_of_time (Q : HealthyQueryAt S A V cfg cap)
     {a t : Time} {i s : Nat} {C : Blk Q.params}
     (hti : t < Q.trace.time i) (hib : Q.trace.time i ≤ Q.deadline)
     (hC : Compose.Growing.HealedOrigin Q.trace
@@ -438,7 +438,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A high finalized fallback outside quarantine passes a later native proposal.
 The actual earlier healed write supplies its label bound through the native
 committee regime, not through an added timing premise. -/
-theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -464,7 +464,7 @@ theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M
     (hR : Healing.drainTime Q.params a ≤ Q.params.ts u) :
     Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F d.head := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -473,7 +473,7 @@ theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M
   have hwi : Q.trace.time w < Q.trace.time i := (hr.time_mono hwr.le).trans_lt hri
   have hwi' : w < i := lt_of_not_ge fun hiw => (hr.time_mono hiw).not_gt hwi
   obtain ⟨_, _, _, _, _, hfrac, _, _⟩ := final_native_regime Q (le_refl Q.deadline)
-  have hl := native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+  have hl := native_label_lt_at_proposal S cfg.epochOf Q.run Q.hn Q.valid
     (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
     (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac
     (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision)
@@ -488,7 +488,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every high native report passes a later post-drain proposal. The quarantine
 arm uses its high origin; after quarantine the actual report is below a prior
 healed lock or is the finalized fallback. No warm frame window is required. -/
-theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -512,7 +512,7 @@ theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : T
     (hg : AC.gbar Q.gst ≤ Q.params.ts x)
     (hR : Healing.drainTime Q.params a ≤ Q.params.ts x) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
   classical
@@ -555,7 +555,7 @@ theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : T
         (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time w))
         (hw : w < r) (he : Q.trace.time w = Q.params.ts s + 6 * Q.params.Δ ∨
           ∃ O OV, AC.OptimisticLockAt Q.trace.projAC v w s O OV) : s < x := by
-      apply native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+      apply native_label_lt_at_proposal S cfg.epochOf Q.run Q.hn Q.valid
         (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
         (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac
         (native_committeeFacts S _ Q.run.2 Q.hn Q.valid Q.noCollision)
@@ -584,7 +584,7 @@ theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : T
 set_option backward.isDefEq.respectTransparency false in
 /-- A higher report forces strict growth at the actual native parent, under
 the deadline cover rather than a warm frame window. -/
-theorem final_seed_parent_above_report_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_seed_parent_above_report_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -669,7 +669,7 @@ either by the cover time `d` or as the higher-report witness. Report
 acquisition, `cutZ ≤ d` and equal-height placed rows remain explicit: the
 acquisition supplier that fixes the cover time `d`, or the composer that
 chooses it, discharges `cutZ ≤ d`. -/
-theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -731,10 +731,10 @@ theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
     Healing.Growing.HZ Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
       ((Q.trace.state p (q + 1 + 1)).fg.σ X.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
   let E := FGExecution.dynasty { Q.params.toParams.fg with
-    registry := policyRegistry (policy _) }
+    registry := canonicalRegistry _ policy }
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts x) := by
@@ -756,7 +756,7 @@ theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
   have hbudget := final_step_live_budget Q ho (by simpa only [hpX.slot] using htq)
     (by simpa only [hpX.slot] using hp) hd Pr.root hpar
   have result := Generic.selected_seed_height_of_reporters G
-    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget) E hstep (hc.le.trans hxd) hbudget
     (htq ▸ hr.time_nonneg _) hxd hk hp hB hBP hhigh (congrArg FG.ChainState.h view)
     (fun z r => Q.run.2.key z ∉ Q.run.2.faultyAt
@@ -813,7 +813,7 @@ equal-height reporter's signed target row and its delivery to the proposer
 before the proposal. The signature and delivery inputs have the shapes of
 `final_anchor_rows_of_reports`; placement in the actual payload or the
 parent's progress is the native own-proposal completeness. -/
-theorem final_seed_rows_of_signatures (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_seed_rows_of_signatures (Q : HealthyQueryAt S A V cfg cap)
     {x : Nat} {c d : Time} {B Pr X : Blk Q.params}
     (hxd : Q.params.ts x ≤ Q.deadline)
     {p : Fin (Fintype.card V)} {kX q : Nat}
@@ -867,10 +867,10 @@ theorem final_seed_rows_of_signatures (Q : HealthyQueryAt S A V cfg M cap)
             a.h = ((Q.trace.state p (q + 1)).fg.σ Pr.root).h ∧
             a.T = ((Q.trace.state p (q + 1)).fg.σ Pr.root).Th := by
   intro T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
   let E := FGExecution.dynasty { Q.params.toParams.fg with
-    registry := policyRegistry (policy _) }
+    registry := canonicalRegistry _ policy }
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts x) := by
@@ -908,7 +908,7 @@ set_option backward.isDefEq.respectTransparency false in
 proposer before its own proposal call: native healthy service, with the
 proposal at least `ΔF` after `c` and `d` no earlier than the proposal. This
 is the delivery input of `final_seed_rows_of_signatures`. -/
-theorem final_seed_row_delivery (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_seed_row_delivery (Q : HealthyQueryAt S A V cfg cap)
     {x : Nat} {c d : Time} {X : Blk Q.params}
     (hxd : Q.params.ts x ≤ Q.deadline) (hgc : AC.gbar Q.gst ≤ c)
     (hcx : c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤ Q.params.ts x)
@@ -951,7 +951,7 @@ Its record lock at the entry height is free or names the entry: every report
 of the reporter that high is below the actual proposal parent
 (`final_report_parent_ancestry`), so the lock names the entry on that chain.
 This is the signature input of `final_seed_rows_of_signatures`. -/
-theorem final_seed_signatures (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_seed_signatures (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -994,7 +994,7 @@ theorem final_seed_signatures (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
           a.h = ((Q.trace.state p (q + 1)).fg.σ T.root).h ∧ a.T = T.root := by
   intro T hT _ hTB hTh hTe _ z hz r R hrep hrc hzr _ hTR hRh
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -1077,7 +1077,7 @@ are native (`final_seed_signatures`, `final_seed_row_delivery`); report
 acquisition, the high-source cover and the reset inputs remain explicit, with
 the delivery timing `gbar ≤ c`, `c + ΔF ≤ ts x` and the cover time `d` from
 the proposal on. -/
-theorem final_seed_height_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_seed_height_native (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace

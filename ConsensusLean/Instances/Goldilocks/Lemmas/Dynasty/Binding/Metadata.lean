@@ -36,19 +36,19 @@ theorem entryRoot_at (D : Valset.Decoder) (before after : List Nat) (root j gene
 /-- All three entry clocks select the owning block occurrence, not a
 transaction-value lookup that could confuse repeated requests. -/
 theorem entry_clocks {V : Type} [Fintype V] [DecidableEq V]
-    (S : Goldilocks.AsChainShape.Setup) (P : ∀ n, PolicyConfig n)
-    (r : (Shape.WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Goldilocks.AsChainShape.Setup) (epochOf : Nat → Nat)
+    (r : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (before after : List Nat) (root j : Nat)
-    (hj : j < ((AsChainShape.decoder S P r).entries root).length) :
-    let I := AsChainShape.interface S P
-    let E := AsChainShape.finalizedPrefix S (fun n => (P n).toFGPolicy) r root
-    let k := (before.flatMap (AsChainShape.decoder S P r).entries).length + j
-    I.entryTime r (before ++ root :: after) k = AsChainShape.blockTime S P r root ∧
+    (hj : j < ((AsChainShape.decoder S epochOf r).entries root).length) :
+    let I := AsChainShape.interface S epochOf
+    let E := AsChainShape.finalizedPrefix S epochOf r root
+    let k := (before.flatMap (AsChainShape.decoder S epochOf r).entries).length + j
+    I.entryTime r (before ++ root :: after) k = AsChainShape.blockTime S epochOf r root ∧
     I.entryFinalizedEpoch r (before ++ root :: after) k =
-      (AsChainShape.decoder S P r).epochOf
-        ((AsChainShape.decoder S P r).slot (E.getLastD S.genesisRoot)) ∧
+      (AsChainShape.decoder S epochOf r).epochOf
+        ((AsChainShape.decoder S epochOf r).slot (E.getLastD S.genesisRoot)) ∧
     I.entryFinalizedTime r (before ++ root :: after) k =
-      AsChainShape.blockTime S P r (E.getLastD S.genesisRoot) := by
+      AsChainShape.blockTime S epochOf r (E.getLastD S.genesisRoot) := by
   dsimp only [AsChainShape.interface]
   rw [entryRoot_at _ _ _ _ _ _ hj]
   exact ⟨rfl, rfl, rfl⟩
@@ -57,25 +57,24 @@ theorem entry_clocks {V : Type} [Fintype V] [DecidableEq V]
 an arbitrary slot-to-natural function need not have this property. -/
 theorem epoch_mono {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (A : Consensus.Goldilocks.ContractAssumptions S)
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) (H : DynamicPremises S A V cfg C K)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports) :
-    Monotone (cfg.policies M (Fintype.card V)).epochOf := by
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A)
+    (H : DynamicPremises S A V cfg K) :
+    Monotone cfg.epochOf := by
   intro a b hab
-  rw [H.epoch M hM a, H.epoch M hM b]
+  rw [H.epoch a, H.epoch b]
   exact Nat.div_le_div_right (Nat.mul_le_mul_left 4 hab)
 
 /-- Governing sources retain the adopted chain on every run. This identity
 does not identify their replay logs with the global decoder's committed log. -/
 theorem governing_chain {V : Type} [Fintype V] [DecidableEq V]
-    (S : Goldilocks.AsChainShape.Setup) (P : ∀ n, PolicyConfig n)
-    (r : (Shape.WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Goldilocks.AsChainShape.Setup) (epochOf : Nat → Nat)
+    (r : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (v : V) (i : Nat) (s : Valset.Source V)
-    (hs : s ∈ (AsChainShape.interface S P).governing r v i) :
-    s.chain = (AsChainShape.interface S P).adoptedChain r v i := by
+    (hs : s ∈ (AsChainShape.interface S epochOf).governing r v i) :
+    s.chain = (AsChainShape.interface S epochOf).adoptedChain r v i := by
   classical
-  change s ∈ AsChainShape.governing S _ r v i at hs
-  unfold AsChainShape.governing at hs
+  change s ∈ AsChainShape.governingAt S _ r.1 r.2.key (r.2.stateBefore i v).st at hs
+  unfold AsChainShape.governingAt at hs
   split at hs
   · obtain ⟨p, _, rfl⟩ := hs
     simp only [AsChainShape.reindexSource, AsChainShape.source]

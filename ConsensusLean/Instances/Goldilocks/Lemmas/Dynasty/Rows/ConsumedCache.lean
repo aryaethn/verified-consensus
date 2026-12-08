@@ -16,30 +16,30 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A cache naming row is already held when its certificate is consumed.
 The signer is charged at that receipt's look-ahead, not the later reader. -/
 theorem cache_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat) (ahead : Time)
     (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {st : Store (S.params (pubOf run.1) hn).toParams (AC.Payload (Fintype.card V))
-      (policyRegistry ((P (Fintype.card V)).toFGPolicy))}
+      ((canonicalRegistry (Fintype.card V) epochOf))}
     (hs : Store.Reachable AsChainShape.encodeAC
       (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload st)
     (held : st.toStore.tree ⊆
-      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree)
+      (stateAt S epochOf run.2 hn v i).fg.tree)
     {X : AsChainShape.Blk (S.params (pubOf run.1) hn)}
     (hX : X = st.F ∨ X = st.J) :
     X = (S.params (pubOf run.1) hn).toParams.genesisBlock
         (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload ∨
     ∃ k, k < i ∧ ∃ Z ∈
-      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v (k + 1)).fg.tree,
+      (stateAt S epochOf run.2 hn v (k + 1)).fg.tree,
       ∃ a ∈ Z.fgPayload,
         run.2.key a.val ∉ run.2.faultyAt
           (run.2.point.lookAhead ahead (run.2.cutTime (k + 1))) ∧ a.T = X.root ∧
         ∃ W ∈ st.toStore.tree, a ∈ W.fgPayload := by
   classical
-  let policy := fun n => (P n).toFGPolicy
+  let policy := epochOf
   by_cases hg : X = (S.params (pubOf run.1) hn).toParams.genesisBlock
       (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload
   · exact Or.inl hg
@@ -56,7 +56,7 @@ theorem cache_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
     · obtain ⟨Y, hY, he, _⟩ := hJo
       exact ⟨Y, hY, Or.inl he⟩
   let gp : FGParams := { (S.params (pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (policy (Fintype.card V)) }
+    registry := canonicalRegistry (Fintype.card V) policy }
   rcases ProtocolBlocks.dynasty_replay_cache_quorum gp
       (Store.chains_replay hs Y.root) hcache with hgen |
       ⟨pre, B, suf, s, t, Q, hchain, hp, _, hc, hj, _⟩
@@ -69,10 +69,10 @@ theorem cache_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
         exact ⟨Z, held (Store.chains_mem hs Y.root Z hZ), rfl⟩)
   have he := receipt_engine_event S policy run hn v k r hreceipt
   have hpair :
-      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r)).previous,
         (AsChainShape.reindexEvent run.2.key
-          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
-      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+          (AsChainShape.testEvent _ epochOf r)).current) ∈
+      (AsChainShape.interface S epochOf).tests run v (k + 1) := ⟨_, he, rfl⟩
   have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
     (honest_before S policy run hv v i hi hh (k + 1) (by omega)) _ _ hpair
   change Valset.Below _

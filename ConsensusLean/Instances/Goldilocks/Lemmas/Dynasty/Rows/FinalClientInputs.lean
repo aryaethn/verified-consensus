@@ -16,11 +16,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Native service covers any observation window after GST. Actual emitting
 calls remain inside the run horizon even if the requested window extends it. -/
-theorem final_syncACAt (Q : HealthyQueryAt S A V cfg M cap) {lo hi : Time}
+theorem final_syncACAt (Q : HealthyQueryAt S A V cfg cap) {lo hi : Time}
     (hlo : Q.gst ≤ lo) :
     SyncACAt (goldilocksNode Q.params)
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -46,15 +46,15 @@ theorem final_syncACAt (Q : HealthyQueryAt S A V cfg M cap) {lo hi : Time}
 
 /-- A counted certificate keeps its frozen budget at every earlier cut than
 the final-query deadline; reader honesty is charged only at its own call. -/
-theorem final_counted_budget_at (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_counted_budget_at (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
-    {pair : InstalledPair (Fintype.card V)}
+    {pair : Goldilocks.InstalledPair (Fintype.card V)}
     {q : Finset (Fin (Fintype.card V))} {root j : Nat} {t : Time}
-    (hc : (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (hc : (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).Counted y i pair q root j)
     (ht : t ≤ Q.deadline) :
-    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget pair t := by
   have hb := final_counted_budget Q hy hc
   rw [selectedQuorumFacts_liveBudget_iff] at hb ⊢
@@ -62,21 +62,21 @@ theorem final_counted_budget_at (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Actual native signing only emits a well-formed attestation, even before
 restricting to honest clients. -/
-theorem final_signed_wellFormed (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_signed_wellFormed (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     (ha : Q.trace.SignAt y k a) : a.WellFormed := by
   exact Simulation.projectedTrace_sign_wellFormed S _ Q.run.2 Q.hn ha
 
 /-- The signing source comes from an actual report; its retained replay entry
 has the source height, without assuming that arbitrary registry keys are held. -/
-theorem final_attest_entry_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_attest_entry_height (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k : Nat} {C : Blk Q.params}
     {signed : Option (FG.Att (Fintype.card V))}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
     (hc : Q.trace.CallAt y k (.fg (.attest C signed))) :
     ((Q.trace.state y k).fg.σ ((Q.trace.state y k).fg.σ C.root).Th).h =
       ((Q.trace.state y k).fg.σ C.root).h := by
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let P := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have G := heldStoreGeometry S P Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
   have src := Simulation.projectedTrace_sourceCalls S P Q.run.2 Q.hn H Q.run.2.horizon
@@ -98,7 +98,7 @@ theorem final_attest_entry_height (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Every actual native attestation reads an invariant-preserving replay entry.
 The observation prefix ends at the client's own cut, not a later honesty cut. -/
-theorem final_attest_input (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_attest_input (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k : Nat} {C : Blk Q.params}
     {a : FG.Att (Fintype.card V)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
@@ -107,16 +107,16 @@ theorem final_attest_input (Q : HealthyQueryAt S A V cfg M cap)
     1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h := by
   have hi := Generic.projected_inputs_of_replay
     (FGExecution.dynasty { Q.params.toParams.fg with
-      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy })
+      registry := canonicalRegistry (Fintype.card V) cfg.epochOf })
     (tr := Q.trace) (H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
     (d := Q.trace.time k)
     (fun v _ j r => projectedFG_upTo_replay S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid (Q.trace.time k) v j r)
+      cfg.epochOf Q.run.2 Q.hn Q.valid (Q.trace.time k) v j r)
     y hy k ((Q.trace.state y k).fg.σ C.root).Th
   rw [RunTrace.upTo_projFG] at hi
   rw [Trace.upTo_state Q.trace.projFG y
     (fun j hj => Simulation.projectedTrace_time_mono S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hj.le)] at hi
+      cfg.epochOf Q.run.2 Q.hn Q.valid hj.le)] at hi
   rw [projectedTrace_projFG, Simulation.nativeFGTrace_state] at hi
   rw [projectedTrace_state, Simulation.project_eq] at hi
   rw [projectedTrace_state, Simulation.project_eq]
@@ -125,7 +125,7 @@ theorem final_attest_input (Q : HealthyQueryAt S A V cfg M cap)
 set_option backward.isDefEq.respectTransparency false in
 /-- Native held replay supplies cross-reader signature safety. Local execution
 is an intermediate supplier, not an extra final-query assumption. -/
-theorem final_held_rows_safe (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_held_rows_safe (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H
@@ -141,9 +141,9 @@ theorem final_held_rows_safe (Q : HealthyQueryAt S A V cfg M cap) :
   apply Generic.held_atts_safe_at_with hrun
     (Generic.projected_inputs_of_replay
       (FGExecution.dynasty { Q.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy })
+        registry := canonicalRegistry (Fintype.card V) cfg.epochOf })
       (fun v _ j r => projectedFG_upTo_replay S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.deadline v j r))
+        cfg.epochOf Q.run.2 Q.hn Q.valid Q.deadline v j r))
     (hrun.time_nonneg i) (fun q hq => hrun.time_mono hq.le) hy
     (hrun.time_nonneg k) (fun q hq => hrun.time_mono hq.le) hz hib hkb a c ha hc hav
 

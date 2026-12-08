@@ -10,18 +10,18 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing
 
 variable {V : Type} [Fintype V] [DecidableEq V]
-  (S : Setup) (P : ∀ n, PolicyConfig n)
-  (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+  (S : Setup) (epochOf : Nat → Nat)
+  (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
   (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
   (hcol : ¬ run.2.HashCollision)
-  (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+  (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
 
 include hv hcol hobs
 
 /-- Native committee faults are strictly fewer than historical honest voters,
 by the shared count and native primitive execution facts. -/
 theorem faults_lt_voters_of_native :
-    let policy := fun n => (P n).toFGPolicy
+    let policy := epochOf
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let sp := S.params (Model.pubOf run.1) hn
@@ -30,14 +30,14 @@ theorem faults_lt_voters_of_native :
       d ≤ sp.ts s + 6 * sp.Δ →
       ((voteK S policy run.2).committee s ∩ (H d)ᶜ).ncard < (VotersAt tr H s d).ncard := by
   intro policy tr H sp σ₀ hBK s d hs h1 hdb h6
-  have facts := native_sleepy_facts S P run hn hv hcol hobs
+  have facts := native_sleepy_facts S epochOf run hn hv hcol hobs
   exact SleepyKernel.faults_lt_voters facts.run facts.calendar facts.acRun
     (native_committeeFacts S policy run.2 hn hv hcol) hBK hs h1 hdb h6
 
 /-- Native batch transfer retains the original historical block universe and
 the existing viable-vote, carry, earlier-vote and live-lock premises. -/
 theorem vote_extends_of_batch_of_native :
-    let policy := fun n => (P n).toFGPolicy
+    let policy := epochOf
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let sp := S.params (Model.pubOf run.1) hn
@@ -54,7 +54,7 @@ theorem vote_extends_of_batch_of_native :
         Compatible (tr.HonestBlocksAt H) L B) →
       AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
   intro policy tr H sp σ₀ hBK s hs₀ y i ℓ e hy hc hs hib B hviab hall hcarry hlocks
-  have facts := native_sleepy_facts S P run hn hv hcol hobs
+  have facts := native_sleepy_facts S epochOf run hn hv hcol hobs
   exact SleepyKernel.vote_extends_of_batch_at facts.run facts.calendar facts.acRun
     (native_committeeFacts S policy run.2 hn hv hcol) hBK hs₀ hy hc hs hib
     hviab hall hcarry hlocks

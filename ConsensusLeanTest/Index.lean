@@ -19,10 +19,9 @@ public import ConsensusLeanTest.Problem.Regimes
 public import ConsensusLeanTest.Shape.Basic
 public import ConsensusLeanTest.Fixtures.Support
 public import ConsensusLeanTest.Shape.Vacuity
+public import ConsensusLeanTest.Valset.Controls
 public import ConsensusLean
 public import Solution
-public import ConsensusLeanTest.Valset.Controls
-public import ConsensusLeanTest.Valset.FIFO
 
 /-! # Name index
 
@@ -49,7 +48,6 @@ example := ``Consensus.Valset.DynamicCorrect
 example := ``Consensus.Valset.DynamicCorrectOn
 example := ``Consensus.Valset.CorrectProtocol
 example := ``Consensus.Valset.CorrectProtocolOn
-example := ``Consensus.Valset.FIFO.two_request_inhabited
 
 example := ``Consensus.Review.ObligationsSufficient
 example := ``Consensus.Review.ObligationsSufficientOn

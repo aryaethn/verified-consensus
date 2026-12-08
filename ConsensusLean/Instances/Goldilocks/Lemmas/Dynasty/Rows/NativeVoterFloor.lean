@@ -23,34 +23,34 @@ open Shape Goldilocks.AsChainShape Compose.Growing
 set_option backward.isDefEq.respectTransparency false in
 /-- Every held descendant of all old origins meets the native voter's floor. -/
 theorem native_vote_viable_of_old {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {s : Nat} (hs0 : 0 < s) {y : Fin (Fintype.card V)} {i : Nat}
     (hy : run.2.key y ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i))
+      ((projectedTrace S epochOf run.2 hn).time i))
     {ℓ : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
     {e : AC.Em (S.params (Model.pubOf run.1) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y i ℓ e)
+    (hc : AC.CastAt (projectedTrace S epochOf run.2 hn).projAC y i ℓ e)
     (hes : e.msg.slot = s)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon)
     {B : Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.tree)
-    (hold : ∀ O, OldOrigin (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hB : B ∈ ((projectedTrace S epochOf run.2 hn).state y i).fg.tree)
+    (hold : ∀ O, OldOrigin (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) s O →
-      Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun t => {x | run.2.key x ∉ run.2.faultyAt t})) O B) :
-    ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.IsViable B := by
+    ((projectedTrace S epochOf run.2 hn).state y i).fg.IsViable B := by
   obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
+  let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {x | run.2.key x ∉ run.2.faultyAt t}
   have hi : ∀ k < i, tr.time k ≤ tr.time i := fun _ h => facts.run.time_mono h.le
   refine SleepyKernel.held_viable_of_rows facts (facts.run.time_nonneg i) hib hi hy
@@ -58,12 +58,12 @@ theorem native_vote_viable_of_old {V : Type} [Fintype V] [DecidableEq V]
     (facts.cache_rows (facts.run.time_nonneg i) hib hi hy) ?_ hB ?_
   · intro E hE W hW hEW hlt
     obtain ⟨Z, hZ, a, ha, hsigned, _, haT⟩ :=
-      native_left_signed_row S P run hn hv hcol ahead hahead hb y i (tr.time i)
+      native_left_signed_row S epochOf run hn hv hcol ahead hahead hb y i (tr.time i)
         (facts.run.time_nonneg i) hi hy hW hEW hlt
     exact ⟨Z, hZ, a, ha, hsigned, haT⟩
   · intro Z hZ a ha hsigned E hE hEr
     obtain ⟨D, hDU, hED, hg | ⟨C, m, hC, hm, hDC⟩⟩ :=
-      native_historical_vote_frame_sources S (fun n => (P n).toFGPolicy) run.2 hn hv
+      native_historical_vote_frame_sources S epochOf run.2 hn hv
         _ _ _ _ _ _ facts K hKB hBK.twoK hy hc hes hib Z hZ a ha hsigned E hE hEr
     · have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
         fun _ h => ⟨y, i, tr.time i, facts.run.time_nonneg i, hi, hy, h⟩
@@ -83,32 +83,32 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native voter's finalized block is genesis or below an old origin.
 The cache row's source label excludes an optimistic origin of the vote slot. -/
 theorem native_vote_fcRoot_old {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {s : Nat} (hs0 : 0 < s) {y : Fin (Fintype.card V)} {i : Nat}
     (hy : run.2.key y ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i))
+      ((projectedTrace S epochOf run.2 hn).time i))
     {ℓ : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
     {e : AC.Em (S.params (Model.pubOf run.1) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y i ℓ e)
+    (hc : AC.CastAt (projectedTrace S epochOf run.2 hn).projAC y i ℓ e)
     (hes : e.msg.slot = s)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon) :
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon) :
     ℓ.frame.F.root = (S.params (Model.pubOf run.1) hn).genesisRoot ∨
-      ∃ O, OldOrigin (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      ∃ O, OldOrigin (projectedTrace S epochOf run.2 hn)
         (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) s O ∧
-        Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
           (fun t => {x | run.2.key x ∉ run.2.faultyAt t})) ℓ.frame.F O := by
   obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
+  let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {x | run.2.key x ∉ run.2.faultyAt t}
   have hi : ∀ k < i, tr.time k ≤ tr.time i := fun _ h => facts.run.time_mono h.le
   have cache := facts.store.cache y i (tr.time i) (facts.run.time_nonneg i) hib hi hy
@@ -118,7 +118,7 @@ theorem native_vote_fcRoot_old {V : Type} [Fintype V] [DecidableEq V]
       (tr.state y i).fg.F (by exact Or.inr rfl) with hg | ⟨Z, hZ, a, ha, haT, hsigned⟩
   · exact Or.inl hg
   obtain ⟨D, hDU, hFD, hg | ⟨C, m, hC, hm, hDC⟩⟩ :=
-    native_historical_vote_frame_sources S (fun n => (P n).toFGPolicy) run.2 hn hv
+    native_historical_vote_frame_sources S epochOf run.2 hn hv
       _ _ _ _ _ _ facts K hKB hBK.twoK hy hc hes hib Z hZ a ha hsigned
       _ hF haT.symm
   · have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=

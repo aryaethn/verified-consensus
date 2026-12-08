@@ -22,7 +22,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 /-- A proper snoc prefix of a snoc list leaves a snoc segment ending at its last element. -/
 private theorem snoc_prefix_split {α : Type} {a b : List α} {x y : α}
@@ -45,7 +45,7 @@ at the engine cut after the last anchor's acceptance its honest proposer holds
 it, and the held chain of the last anchor decomposes into three consecutive
 height advances, the first after the first anchor and the last at or before
 the last anchor, the last two each justifying exactly the height before them. -/
-theorem final_window_store_replay (Q : FinalQueryAt S A V cfg M)
+theorem final_window_store_replay (Q : FinalQueryAt S A V cfg)
     {start : Nat} {B : Fin 4 → Blk Q.params} {q : Fin 4 → Nat}
     (hd : ∀ i, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
           Q.trace (B i).proposer (q i) (q i + 1) (B i) ∧
@@ -72,28 +72,28 @@ theorem final_window_store_replay (Q : FinalQueryAt S A V cfg M)
             (Store.blockView AsChainShape.encodeAC) =
           q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂ ++ [a₃] ++ m₃ ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy } q₁ =
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf } q₁ =
             some u₁ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy } u₁ a₁ =
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf } u₁ a₁ =
             some w₁ ∧ u₁.h < w₁.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf }
             (q₁ ++ [a₁] ++ m₁) = some u₂ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy } u₂ a₂ =
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf } u₂ a₂ =
             some w₂ ∧
           u₂.h = w₁.h ∧ u₂.h < w₂.h ∧ w₂.hj = u₂.h ∧
         replay { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf }
             (q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂) = some u₃ ∧
         stateTransition { Q.params.toParams.fg with
-          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy } u₃ a₃ =
+          registry := canonicalRegistry (Fintype.card V) cfg.epochOf } u₃ a₃ =
             some w₃ ∧
           u₃.h = w₂.h ∧ u₃.h < w₃.h ∧ w₃.hj = u₃.h ∧
         (B 0).slot < a₁.slot ∧ a₁.slot ≤ (B 1).slot ∧ (B 1).slot < a₂.slot ∧
         a₂.slot ≤ (B 2).slot ∧ a₃.slot ≤ (B 3).slot := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -268,9 +268,9 @@ set_option backward.isDefEq.respectTransparency false in
 and the post-drain seed before any fresh start `gapS`, the four designated
 anchors of the recurrence window at the query, with the first within the outer
 index of it, satisfy `FinalWindowFacts`. -/
-theorem final_window_facts (Q : FinalQueryAt S A V cfg M)
-    (gapA : ∀ {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
-      (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+theorem final_window_facts (Q : FinalQueryAt S A V cfg)
+    (gapA : ∀ {cap : Capability}
+      (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -312,7 +312,7 @@ theorem final_window_facts (Q : FinalQueryAt S A V cfg M)
         R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
         ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h)
-    (gapS : ∀ {M : Valset.Policy (Valset.Slot V)} (Q : FinalQueryAt S A V cfg M) {a : Time},
+    (gapS : ∀ (Q : FinalQueryAt S A V cfg) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       ∀ start : Nat, Q.query < Q.params.ts start →
@@ -358,7 +358,7 @@ theorem final_window_facts (Q : FinalQueryAt S A V cfg M)
     lt₁, r₂, t₂, eq₂, lt₂, hj₂, r₃, t₃, eq₃, lt₃, hj₃, b₁, -, -, -, b₅⟩ :=
     final_window_store_replay Q hd hpair hstep
   -- each anchor is held at its proposer's store and is two heights above the snapshot
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have held (b : Fin 4) : B b ∈ (Q.trace.state (B b).proposer (q b + 1 + 1)).fg.tree ∧
       Q.run.2.key (B b).proposer ∉ Q.run.2.faultyAt (Q.trace.time (q b + 1)) := by
     obtain ⟨ho, _, _, _, _, ht, _, hacc, hp⟩ := hd b

@@ -11,11 +11,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Assemble native service from the exact transport clauses. Signed-row delivery
 and delay bounds follow from the final query and the actual release gap. -/
-theorem final_service_of_transport (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_service_of_transport (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let hold : Time := (A.releaseGap : Time) * Q.run.1.ΔAC
     let ΔF := Q.run.1.ΔFG + hold
@@ -59,7 +59,7 @@ theorem final_service_of_transport (Q : HealthyQueryAt S A V cfg M cap) :
 
 /-- All transport fields come from native execution. In particular block
 delivery includes own-block sources without a reader-horizon premise. -/
-theorem final_service (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_service (Q : HealthyQueryAt S A V cfg cap) :
     Generic.Service Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
       (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) Q.run.2.horizon
       ((A.releaseGap : Time) * Q.run.1.ΔAC) := by

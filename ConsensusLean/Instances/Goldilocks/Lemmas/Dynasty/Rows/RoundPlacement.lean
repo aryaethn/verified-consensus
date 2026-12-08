@@ -61,29 +61,29 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private theorem own_proposal_post_store {p : Fin (Fintype.card V)} {q k : Nat}
     {X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) p q k X) :
-    ∃ next, (((nativeTrace S P rho hn).state p k).fg).onBlock
+      (projectedTrace S epochOf rho hn) p q k X) :
+    ∃ next, (((nativeTrace S epochOf rho hn).state p k).fg).onBlock
         AsChainShape.encodeAC X = some next ∧
-      ((nativeTrace S P rho hn).state p (k + 1)).fg = next := by
+      ((nativeTrace S epochOf rho hn).state p (k + 1)).fg = next := by
   have hc := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
-  have hc := (projectedTrace_callAt S P rho hn _ _ _).mp hc
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
-  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S P rho hn e.node i j _ X hg
-  have ha' : (((nativeTrace S P rho hn).state p k).fg).onBlock
+  have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2
+  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S epochOf rho hn e.node i j _ X hg
+  have ha' : (((nativeTrace S epochOf rho hn).state p k).fg).onBlock
       AsChainShape.encodeAC X = some next := by
-    rw [← hc.1, hnode, hk, nativeTrace_state_at S P rho hn he
+    rw [← hc.1, hnode, hk, nativeTrace_state_at S epochOf rho hn he
       (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1)]
     exact ha
   refine ⟨next, ha', ?_⟩
   rw [Trace.state, ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩,
-    nativeTrace_post_cut S P rho hn hc.2, hc.1, Node.cutPost_fg_store]
+    nativeTrace_post_cut S epochOf rho hn hc.2, hc.1, Node.cutPost_fg_store]
   simp only [ha', Option.getD_some]
 
 /-- The own acceptance stores the proposal's ancestry as its parent's ancestry
@@ -91,11 +91,11 @@ followed by the proposal. -/
 theorem own_proposal_post_chains {p : Fin (Fintype.card V)} {q k : Nat}
     {X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) p q k X) :
+      (projectedTrace S epochOf rho hn) p q k X) :
     ∃ pr, X.parent = some pr ∧
-      ((nativeTrace S P rho hn).state p (k + 1)).fg.chains X.root =
-        ((nativeTrace S P rho hn).state p k).fg.chains pr ++ [X] := by
-  obtain ⟨next, ha, hpost⟩ := own_proposal_post_store S P rho hn ho
+      ((nativeTrace S epochOf rho hn).state p (k + 1)).fg.chains X.root =
+        ((nativeTrace S epochOf rho hn).state p k).fg.chains pr ++ [X] := by
+  obtain ⟨next, ha, hpost⟩ := own_proposal_post_store S epochOf rho hn ho
   obtain ⟨pr, t, hp, _, _, _, _, hout⟩ := Store.onBlock_eq_some ha
   refine ⟨pr, hp, ?_⟩
   rw [hpost, hout]
@@ -105,16 +105,16 @@ theorem own_proposal_post_chains {p : Fin (Fintype.card V)} {q k : Nat}
 theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
     {X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) p q k X)
+      (projectedTrace S epochOf rho hn) p q k X)
     {pr : Nat} {t : ChainState (Fintype.card V)
-      (policyRegistry (P (Fintype.card V))).App}
+      (canonicalRegistry (Fintype.card V) epochOf).App}
     (hp : X.parent = some pr)
     (ht : stateTransition { (S.params (pubOf E) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) }
-      (((nativeTrace S P rho hn).state p k).fg.chainState pr)
+      registry := canonicalRegistry (Fintype.card V) epochOf }
+      (((nativeTrace S epochOf rho hn).state p k).fg.chainState pr)
       (Store.blockView AsChainShape.encodeAC X) = some t) :
-    t.toChainState = ((projectedTrace S P rho hn).state p (k + 1)).fg.σ X.root := by
-  obtain ⟨next, ha, hpost⟩ := own_proposal_post_store S P rho hn ho
+    t.toChainState = ((projectedTrace S epochOf rho hn).state p (k + 1)).fg.σ X.root := by
+  obtain ⟨next, ha, hpost⟩ := own_proposal_post_store S epochOf rho hn ho
   obtain ⟨pr', t', hp', _, _, _, ht', hout⟩ := Store.onBlock_eq_some ha
   have hepr := Option.some.inj (hp'.symm.trans hp)
   subst pr'
@@ -123,16 +123,16 @@ theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
   rw [projectedTrace_state, project_eq, hpost, hout]
   obtain ⟨atts, he⟩ := Goldilocks.Store.addAtts_eq
     (Goldilocks.Store.updateFinality
-      { ((nativeTrace S P rho hn).state p k).fg.toStore with
-        blocks := Function.update ((nativeTrace S P rho hn).state p k).fg.blocks
+      { ((nativeTrace S epochOf rho hn).state p k).fg.toStore with
+        blocks := Function.update ((nativeTrace S epochOf rho hn).state p k).fg.blocks
           X.root (some X)
-        σ := Function.update ((nativeTrace S P rho hn).state p k).fg.σ
+        σ := Function.update ((nativeTrace S epochOf rho hn).state p k).fg.σ
           X.root t.toChainState } t.toChainState) X.fgPayload
   rw [he]
   have hσ := (Goldilocks.Store.updateFinality_spec
-    { ((nativeTrace S P rho hn).state p k).fg.toStore with
-      blocks := Function.update ((nativeTrace S P rho hn).state p k).fg.blocks X.root (some X)
-      σ := Function.update ((nativeTrace S P rho hn).state p k).fg.σ X.root t.toChainState }
+    { ((nativeTrace S epochOf rho hn).state p k).fg.toStore with
+      blocks := Function.update ((nativeTrace S epochOf rho hn).state p k).fg.blocks X.root (some X)
+      σ := Function.update ((nativeTrace S epochOf rho hn).state p k).fg.σ X.root t.toChainState }
     t.toChainState).2.1
   exact (congrFun hσ X.root).trans (Function.update_self ..) |>.symm
 
@@ -142,39 +142,39 @@ Only an equal-height parent needs row completeness and an entry-age bound. -/
 theorem own_proposal_round {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat}
     {B X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) p q k X)
+      (projectedTrace S epochOf rho hn) p q k X)
     (hBs : B.slot = u) (hXs : X.slot = x)
     (hux : u + follow ≤ x)
     (honest : Set (Fin (Fintype.card V)))
-    (budget : InstalledPair (Fintype.card V) → Prop)
+    (budget : Goldilocks.InstalledPair (Fintype.card V) → Prop)
     (hfollow : u + follow ≤ x → ∀ pr, X.parent = some pr →
-      let st := ((nativeTrace S P rho hn).state p k).fg
+      let st := ((nativeTrace S epochOf rho hn).state p k).fg
       ∃ H ∈ st.toStore.tree, H.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B H)
     (hshared : ∀ Y,
-      Y ∈ ((nativeTrace S P rho hn).state z (kB + 1)).fg.toStore.tree →
-      Y ∈ ((nativeTrace S P rho hn).state p k).fg.toStore.tree →
-      ((nativeTrace S P rho hn).state p k).fg.σ Y.root =
-        ((nativeTrace S P rho hn).state z (kB + 1)).fg.σ Y.root)
-    (hBheld : B ∈ ((nativeTrace S P rho hn).state z (kB + 1)).fg.toStore.tree)
+      Y ∈ ((nativeTrace S epochOf rho hn).state z (kB + 1)).fg.toStore.tree →
+      Y ∈ ((nativeTrace S epochOf rho hn).state p k).fg.toStore.tree →
+      ((nativeTrace S epochOf rho hn).state p k).fg.σ Y.root =
+        ((nativeTrace S epochOf rho hn).state z (kB + 1)).fg.σ Y.root)
+    (hBheld : B ∈ ((nativeTrace S epochOf rho hn).state z (kB + 1)).fg.toStore.tree)
     (hrows : ∀ pr, X.parent = some pr →
-      let st := ((nativeTrace S P rho hn).state p k).fg
+      let st := ((nativeTrace S epochOf rho hn).state p k).fg
       (st.σ B.root).h = (st.σ pr).h → ∀ v ∈ honest,
         ∃ a, a.val = v ∧ a.h = (st.σ pr).h ∧ a.T = (st.σ pr).Th ∧
-          ∃ j < k, (projectedTrace S P rho hn).ProcessAttAt p j a)
+          ∃ j < k, (projectedTrace S epochOf rho hn).ProcessAttAt p j a)
     (hbudget : ∀ pr, X.parent = some pr →
-      let st := ((nativeTrace S P rho hn).state p k).fg
+      let st := ((nativeTrace S epochOf rho hn).state p k).fg
       budget ((st.chainState pr).cfg.previous, (st.chainState pr).cfg.current)) :
-    let st := ((nativeTrace S P rho hn).state p k).fg
+    let st := ((nativeTrace S epochOf rho hn).state p k).fg
     let gp : FGParams := { (S.params (pubOf E) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
     ∃ pr t, X.parent = some pr ∧
       (FGExecution.dynasty gp).step (st.chainState pr)
         (Store.blockView AsChainShape.encodeAC X) = some t ∧
-      t.toChainState = ((projectedTrace S P rho hn).state p (k + 1)).fg.σ X.root ∧
+      t.toChainState = ((projectedTrace S epochOf rho hn).state p (k + 1)).fg.σ X.root ∧
       budget ((FGExecution.dynasty gp).index (st.chainState pr)) ∧
-      (((projectedTrace S P rho hn).state z (kB + 1)).fg.σ B.root).h ≤
+      (((projectedTrace S epochOf rho hn).state z (kB + 1)).fg.σ B.root).h ≤
         (st.chainState pr).h ∧
-      ((((projectedTrace S P rho hn).state z (kB + 1)).fg.σ B.root).h =
+      ((((projectedTrace S epochOf rho hn).state z (kB + 1)).fg.σ B.root).h =
           (st.chainState pr).h →
         (∀ v ∈ honest, v ∈ (st.chainState pr).prog ∨
           ∃ a ∈ ((FGExecution.dynasty gp).block
@@ -182,29 +182,29 @@ theorem own_proposal_round {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat
             a.val = v ∧ a.h = (st.chainState pr).h ∧ a.T = (st.chainState pr).Th) ∧
         (st.chainState pr).ThSlot ≤ u ∧
         ((FGExecution.dynasty gp).block (Store.blockView AsChainShape.encodeAC X)).slot = x) := by
-  obtain ⟨pr, t, hp, hr, ht, hc⟩ := own_proposal_complete S P rho hn ho
+  obtain ⟨pr, t, hp, hr, ht, hc⟩ := own_proposal_complete S epochOf rho hn ho
   obtain ⟨H, hH, hHr, hB, hBH⟩ := hfollow hux pr hp
-  have hs := nativeTrace_store_reachable S P rho hn p k
+  have hs := nativeTrace_store_reachable S epochOf rho hn p k
   have hσ := hshared B hBheld hB
-  have hview : ((nativeTrace S P rho hn).state p k).fg.σ B.root =
-      ((projectedTrace S P rho hn).state z (kB + 1)).fg.σ B.root := by
+  have hview : ((nativeTrace S epochOf rho hn).state p k).fg.σ B.root =
+      ((projectedTrace S epochOf rho hn).state z (kB + 1)).fg.σ B.root := by
     rw [projectedTrace_state, project_eq]
     exact hσ
   have hheight := (ancestor_entry_slot hs hBH).1
   rw [hHr, hview] at hheight
-  refine ⟨pr, t, hp, ht, own_proposal_post_view S P rho hn ho hp ht,
+  refine ⟨pr, t, hp, ht, own_proposal_post_view S epochOf rho hn ho hp ht,
     hbudget pr hp, hheight, ?_⟩
   intro heq
-  have heq' : (((nativeTrace S P rho hn).state p k).fg.σ B.root).h =
-      (((nativeTrace S P rho hn).state p k).fg.chainState pr).h := by rwa [hview]
+  have heq' : (((nativeTrace S epochOf rho hn).state p k).fg.σ B.root).h =
+      (((nativeTrace S epochOf rho hn).state p k).fg.chainState pr).h := by rwa [hview]
   refine ⟨?_, ?_, hXs⟩
   · intro v hv
     obtain ⟨a, hav, hah, haT, ha⟩ := hrows pr hp heq' v hv
     rcases hc a ha hah haT with h | h
     · exact Or.inr ⟨a, h, hav, hah, haT⟩
     · exact Or.inl (hav ▸ h)
-  · have hh : (((nativeTrace S P rho hn).state p k).fg.σ B.root).h =
-        (((nativeTrace S P rho hn).state p k).fg.σ H.root).h := by rwa [hHr]
+  · have hh : (((nativeTrace S epochOf rho hn).state p k).fg.σ B.root).h =
+        (((nativeTrace S epochOf rho hn).state p k).fg.σ H.root).h := by rwa [hHr]
     have hage := ancestor_entry_age hs hB hBH hh
     rwa [hHr, hBs] at hage
 

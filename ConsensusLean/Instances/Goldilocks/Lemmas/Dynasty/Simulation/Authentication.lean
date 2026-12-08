@@ -10,8 +10,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Admission authenticates the tagged header hash from the actual received object's
@@ -257,25 +257,28 @@ section Engine
 variable [DecidableEq V]
 
 private abbrev Auth
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :=
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)) :=
   Authenticated rho.hash (nd.st.1 hn).fg
 
 omit [DecidableEq V] in
 private theorem release_auth (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs
-    (h : Auth S P rho hn nd)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs
+    (h : Auth S epochOf rho hn nd)
     (hc : ∀ o ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) o) :
-    Auth S P rho hn (Model.releaseAll _ rho.hash k nd cs).1 := by
-  apply Model.releaseAll_pres_node rho.hash k (Auth S P rho hn) nd cs _ h
+    Auth S epochOf rho hn (Model.releaseAll _ rho.hash k nd cs).1 := by
+  apply Model.releaseAll_pres_node rho.hash k (Auth S epochOf rho hn) nd cs _ h
   intro n c hc' hn'
   exact authenticated_recordOwn rho.hash (n.st.1 hn) c hn' (hc c hc')
 
 omit [DecidableEq V] in
 private theorem act_auth
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : Auth S P rho hn nd) : Auth S P rho hn
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
+          d).1,
           nd.seen⟩ := by
   cases d with
   | act s k => exact h
@@ -302,8 +305,9 @@ private theorem act_auth
 
 omit [DecidableEq V] in
 private theorem duties_auth (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) ds
-    (h : Auth S P rho hn nd) : Auth S P rho hn (rho.runDuties v nd ds).1 := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
+    (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn (rho.runDuties v nd ds).1 := by
   induction ds generalizing nd with
   | nil => exact h
   | cons d ds ih =>
@@ -311,16 +315,17 @@ private theorem duties_auth (v : V)
     apply ih
     unfold Model.Run.dutyStep
     split
-    · exact release_auth S P rho hn _ _ _ (act_auth S P rho hn nd d h)
-        (candidate_canonical S P rho hn v nd d)
+    · exact release_auth S epochOf rho hn _ _ _ (act_auth S epochOf rho hn nd d h)
+        (candidate_canonical S epochOf rho hn v nd d)
     · exact h
 
 omit [DecidableEq V] in
 private theorem gossip_auth (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) t
-    (h : Auth S P rho hn nd) : Auth S P rho hn
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
+    (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn
       (Model.releaseAll _ rho.hash (rho.ownKey v) nd (Model.gossipCandidates _ nd.st t)).1 := by
-  apply release_auth S P rho hn _ nd _ h
+  apply release_auth S epochOf rho hn _ nd _ h
   intro o ho
   obtain ⟨mc, _, rfl⟩ := Model.mem_gossipCandidates.mp ho
   rw (config := { transparency := .default }) [canonicalOwn_iff]
@@ -330,11 +335,11 @@ private theorem gossip_auth (v : V)
 /-- Every held non-genesis root authenticates its header using the actual engine hash.
 The proof follows receipt and own admissions, not publication membership. -/
 theorem held_root_auth (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       B.parent ≠ none := by
-  have inv : ∀ i, Auth S P rho hn (rho.stateBefore i v) := by
+  have inv : ∀ i, Auth S epochOf rho hn (rho.stateBefore i v) := by
     intro i
     induction i with
     | zero =>
@@ -356,15 +361,15 @@ theorem held_root_auth (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
           · subst u
             simp only [Model.Run.step, Function.update_self, Model.Run.tick]
             split
-            · exact gossip_auth S P rho hn v _ t (duties_auth S P rho hn v _ _ ih)
+            · exact gossip_auth S epochOf rho hn v _ t (duties_auth S epochOf rho hn v _ _ ih)
             · exact ih
           · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
         | deliver u o t =>
           by_cases huv : u = v
           · subst u
             simp only [Model.Run.step, Function.update_self, Model.Run.deliver]
-            apply gossip_auth S P rho hn v _ t
-            apply duties_auth S P rho hn v
+            apply gossip_auth S epochOf rho hn v _ t
+            apply duties_auth S epochOf rho hn v
             exact authenticated_process rho.hash _ o ih
           · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
         | restart u t =>
@@ -377,10 +382,10 @@ theorem held_root_auth (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
 
 /-- The native authentication invariant also supplies the stock digest vocabulary. -/
 theorem held_rootOk (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
     B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) := by
-  obtain ⟨hb, hp⟩ := held_root_auth S P rho hn v i hB hg
+  obtain ⟨hb, hp⟩ := held_root_auth S epochOf rho hn v i hB hg
   obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.mp hp
   change B.root = Goldilocks.Simulation.dgOf rho.hash S.genesisRoot
     B.parent B.slot B.input B.fgPayload B.acPayload
@@ -394,13 +399,13 @@ theorem held_header_eq (hcol : ¬ rho.HashCollision)
     (hv : rho.point.HonestAt v (rho.cutTime i))
     (hw : rho.point.HonestAt w (rho.cutTime j))
     {B C : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
-    (hC : C ∈ (stateAt S P rho hn w j).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
+    (hC : C ∈ (stateAt S epochOf rho hn w j).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) (hr : B.root = C.root) :
     headerOf (S.params (pubOf E) hn) B = headerOf (S.params (pubOf E) hn) C := by
   have hgC : C.root ≠ (S.params (pubOf E) hn).genesisRoot := hr ▸ hg
-  have hb := (held_root_auth S P rho hn v i hB hg).1
-  have hc := (held_root_auth S P rho hn w j hC hgC).1
+  have hb := (held_root_auth S epochOf rho hn v i hB hg).1
+  have hc := (held_root_auth S epochOf rho hn w j hC hgC).1
   have hh : rho.hash (headerOf (S.params (pubOf E) hn) B) =
       rho.hash (headerOf (S.params (pubOf E) hn) C) := by
     have ht := congrArg (rawRoot S.genesisRoot) (hb.symm.trans (hr.trans hc))
@@ -409,9 +414,9 @@ theorem held_header_eq (hcol : ¬ rho.HashCollision)
   apply hcol
   refine ⟨_, _, he, ?_, ?_, hh⟩
   · exact ⟨blockObj (S.params (pubOf E) hn) B,
-      ⟨v, i, hi, hv, held_in_view_at S P rho hn v i hB hg⟩, rfl⟩
+      ⟨v, i, hi, hv, held_in_view_at S epochOf rho hn v i hB hg⟩, rfl⟩
   · exact ⟨blockObj (S.params (pubOf E) hn) C,
-      ⟨w, j, hj, hw, held_in_view_at S P rho hn w j hC hgC⟩, rfl⟩
+      ⟨w, j, hj, hw, held_in_view_at S epochOf rho hn w j hC hgC⟩, rfl⟩
 
 end Engine
 

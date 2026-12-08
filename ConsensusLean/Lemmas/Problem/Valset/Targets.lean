@@ -25,7 +25,7 @@ private def rv (S : WSystem V) (V' E' : S.Run → Prop) : WSystem V :=
   { S with toSystem := { S.toSystem with Valid := V', Excuse := E' } }
 
 private def Interface.rv (I : Interface S) (V' E' : S.Run → Prop) : Interface (rv S V' E') :=
-  ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
+  ⟨I.governing, I.governingOf, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
     I.commitLog, I.finalLog, I.readChain,
     I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime,
     I.onReadPath, I.runKey⟩
@@ -58,10 +58,10 @@ private theorem holds_rv {V' E' : S.Run → Prop} (hV : ∀ s, V' s → S.Valid 
     (rv S V' E').Holds A P := fun s hs ha => (h s (hV s hs) ha).imp_right (hE s hs)
 
 omit [DecidableEq V] in
-private theorem ExecutionBinding.exists_rv {M : Policy (Slot V)} {I : Interface S}
-    (B : ExecutionBinding S M I) {V' E' : S.Run → Prop} (hV : ∀ s, V' s → S.Valid s)
+private theorem ExecutionBinding.exists_rv {I : Interface S}
+    (B : ExecutionBinding S I) {V' E' : S.Run → Prop} (hV : ∀ s, V' s → S.Valid s)
     (hE : ∀ s, V' s → S.Excuse s → E' s) :
-    ∃ B' : ExecutionBinding (rv S V' E') M (I.rv V' E'),
+    ∃ B' : ExecutionBinding (rv S V' E') (I.rv V' E'),
       B'.toExecutionData = B.toExecutionData.rv V' E' := by
   have clean : ∀ s, V' s ∧ ¬ E' s → S.Valid s ∧ ¬ S.Excuse s :=
     fun s hs => ⟨hV s hs.1, fun he => hs.2 (hE s hs.1 he)⟩
@@ -82,6 +82,7 @@ private theorem ExecutionBinding.exists_rv {M : Policy (Slot V)} {I : Interface 
     readTestCoverage := fun s g v i hs => B.readTestCoverage s g v i (clean s hs)
     governingExact := fun s v i =>
       ⟨fun hs => (B.governingExact s v i).1 (clean s hs), (B.governingExact s v i).2⟩
+    appliedMonotone := fun s a b hs => B.appliedMonotone s a b (clean s hs)
     rootExact := B.rootExact
     provenance := B.provenance }, rfl⟩
 
@@ -106,11 +107,11 @@ private theorem Rows.rv {accountable : S.Run → S.schema.Id → Prop}
   persists := fun g hg T b₀ b₁ => holds_rv hV hE (h.persists g hg T b₀ b₁)
 
 /-- The dynamic table transfers to stronger validity whose excuse contains the original one. -/
-private theorem DynamicBehaviour.rv {M : Policy (Slot V)} {Q : M.Serves} {I : Interface S}
-    {D : Service K.Idx} {E : ExecutionData S} (h : DynamicBehaviour S X K M Q I D E)
+private theorem DynamicBehaviour.rv {I : Interface S}
+    {D : Service K.Idx} {E : ExecutionData S} (h : DynamicBehaviour S X K I D E)
     {V' E' : S.Run → Prop} (hV : ∀ s, V' s → S.Valid s)
     (hE : ∀ s, V' s → S.Excuse s → E' s) :
-    DynamicBehaviour (rv S V' E') (X.rv V' E') K M Q (I.rv V' E') D (E.rv V' E') where
+    DynamicBehaviour (rv S V' E') (X.rv V' E') K (I.rv V' E') D (E.rv V' E') where
   final := h.final
   execution := by
     obtain ⟨B, rfl⟩ := h.execution
@@ -121,15 +122,14 @@ private theorem DynamicBehaviour.rv {M : Policy (Slot V)} {Q : M.Serves} {I : In
   stamps := fun gst => holds_rv hV hE (h.stamps gst)
   bind := holds_rv hV hE h.bind
   rows := h.rows.rv hV hE
-  handoffLive := fun g hg idx gst => holds_rv hV hE (h.handoffLive g hg idx gst)
-  adoption := fun g hg idx gst => holds_rv hV hE (h.adoption g hg idx gst)
+  changeLiveness := fun g hg idx gst => holds_rv hV hE (h.changeLiveness g hg idx gst)
 
 /-- The full dynamic table transfers to a valid run, with the original excuse only in `Holds`
 rows. -/
-theorem DynamicBehaviour.at_run {M : Policy (Slot V)} {Q : M.Serves} {I : Interface S}
-    {D : Service K.Idx} {E : ExecutionData S} (h : DynamicBehaviour S X K M Q I D E)
+theorem DynamicBehaviour.at_run {I : Interface S}
+    {D : Service K.Idx} {E : ExecutionData S} (h : DynamicBehaviour S X K I D E)
     {r : S.Run} (hv : S.Valid r) :
-    DynamicBehaviour (S.atRun r) (X.atRun r) K M Q (I.atRun r) D (E.atRun r) :=
+    DynamicBehaviour (S.atRun r) (X.atRun r) K (I.atRun r) D (E.atRun r) :=
   h.rv (V' := fun s => s = r) (E' := fun s => s = r ∧ S.Excuse r)
     (fun _ hs => hs ▸ hv) (fun _ hs he => ⟨hs, hs ▸ he⟩)
 
@@ -165,13 +165,13 @@ variable {O : OutputSchema} {Info : Type} [DecidableEq Info] [Countable Info]
 /-- Restricted chain claims give the parameterized rows of the restricted weighted system: the
 ledger trace is the chain trace mapped by `ledgerOf`, and the budgets ride along as extra regime
 conjuncts. -/
-private theorem rows_restrict {F : WChainShapeFamily O Info} {M : Policy (Slot V)}
+private theorem rows_restrict {F : WChainShapeFamily O Info}
     {I : Interface (WSys F V)} {K : Contract ProgressReq} {R : EnvPoint V → Prop}
-    (hc : DynamicChainClaims F M I K R) (ha : K.params.Admissible) (hs : O.Serves)
+    (hc : DynamicChainClaims F I K R) (ha : K.params.Admissible) (hs : O.Serves)
     (hg : GuardIdleAlways (unweighted F)) :
     Rows ((WSys F V).restrict fun r => R ((WSys F V).pt r))
       ((shapeProgress (unweighted F) V).restrict fun r => R ((WSys F V).pt r)) K
-      (fun r g => AccountablySafe (WSys F V) M I r K.params.α g)
+      (fun r g => AccountablySafe (WSys F V) I r K.params.α g)
       (fun gst r => (WSys F V).Healthy (shapeProgress (unweighted F) V).toExternal K gst r ∧
         FGObservationBudget _ I r)
       (fun r => (WSys F V).Sleepy (shapeProgress (unweighted F) V).toExternal K r ∧
@@ -223,12 +223,12 @@ end Shape
 
 /-- The model's three failed bindings are exactly the additional excuses of the dynamic table. -/
 theorem DynamicBehaviour.with_excuses {O : OutputSchema} {F : Model.WProtocolFamily O}
-    {X : Progress (Model.wsysOf O F V).toSystem Prog} {M : Policy (Slot V)} {Q : M.Serves}
+    {X : Progress (Model.wsysOf O F V).toSystem Prog}
     {I : Interface (Model.wsysOf O F V)} {D : Service K.Idx}
     {E : ExecutionData (Model.wsysOf O F V)}
-    (h : DynamicBehaviour (Model.wsysOf O F V) X K M Q I D E)
+    (h : DynamicBehaviour (Model.wsysOf O F V) X K I D E)
     (r : (Model.wsysOf O F V).Run) (hs : r.2.StructuralValid) :
-    DynamicBehaviour ((Model.wsysOf O F V).atRun r) (X.atRun r) K M Q (I.atRun r) D
+    DynamicBehaviour ((Model.wsysOf O F V).atRun r) (X.atRun r) K (I.atRun r) D
       (E.atRun r) ∨ r.2.BindingFailure := by
   classical
   by_cases hf : r.2.BindingFailure
@@ -243,49 +243,49 @@ namespace Consensus.Review
 
 variable {V : Type} [Fintype V] [DecidableEq V]
   {O : OutputSchema} {Info : Type} [DecidableEq Info] [Countable Info]
-  (C : Valset.Advertisement V) (F : Valset.DynamicShapeAdapter O Info V C)
+  (F : Valset.DynamicShapeAdapter O Info V)
   (K : Valset.CapabilityContract Blocks.ProgressReq)
 
 theorem dynamic_obligations_sufficient_on (R : EnvPoint V → Prop) :
-    DynamicObligationsSufficientOn C F K R := by
-  intro H M hM
-  let Q := fun r => R ((Shape.WSys (F.shape M) V).pt r)
-  have hV : ∀ s, (Shape.WSys (F.shape M) V).Valid s ∧ Q s →
-      (Shape.WSys (F.shape M) V).Valid s := fun _ hs => hs.1
-  have hE : ∀ s, (Shape.WSys (F.shape M) V).Valid s ∧ Q s →
-      (Shape.WSys (F.shape M) V).Excuse s → (Shape.WSys (F.shape M) V).Excuse s :=
+    DynamicObligationsSufficientOn F K R := by
+  intro H
+  let Q := fun r => R ((Shape.WSys F.shape V).pt r)
+  have hV : ∀ s, (Shape.WSys F.shape V).Valid s ∧ Q s →
+      (Shape.WSys F.shape V).Valid s := fun _ hs => hs.1
+  have hE : ∀ s, (Shape.WSys F.shape V).Valid s ∧ Q s →
+      (Shape.WSys F.shape V).Excuse s → (Shape.WSys F.shape V).Excuse s :=
     fun _ _ he => he
   refine ⟨{ final := H.final
             execution := ?_
-            integrity := Valset.holds_rv hV hE (H.integrity M hM)
-            reads := Valset.holds_rv hV hE (H.reads M hM)
-            paths := Valset.holds_rv hV hE (H.paths M hM)
-            stamps := fun gst => Valset.holds_rv hV hE (H.stamps M hM gst)
-            bind := Valset.holds_rv hV hE (H.binding M hM)
-            rows := Valset.rows_restrict (H.claims M hM) H.admissible H.serves (H.guardIdle M hM)
-            handoffLive := fun g hg idx gst => Valset.holds_rv hV hE (H.handoff M hM g hg idx gst)
-            adoption := fun g hg idx gst => Valset.holds_rv hV hE (H.adoption M hM g hg idx gst) },
-    H.adequate M hM, fun hn => ⟨(H.active hn M hM).rows.forget_activity, H.changes hn M hM⟩⟩
-  obtain ⟨B, hB⟩ := (H.fidelity M hM).2
+            integrity := Valset.holds_rv hV hE H.integrity
+            reads := Valset.holds_rv hV hE H.reads
+            paths := Valset.holds_rv hV hE H.paths
+            stamps := fun gst => Valset.holds_rv hV hE (H.stamps gst)
+            bind := Valset.holds_rv hV hE H.binding
+            rows := Valset.rows_restrict H.claims H.admissible H.serves H.guardIdle
+            changeLiveness := fun g hg idx gst =>
+              Valset.holds_rv hV hE (H.changeLiveness g hg idx gst) },
+    H.adequate, fun hn => ⟨(H.active hn).rows.forget_activity, H.nonVacuous hn⟩⟩
+  obtain ⟨B, hB⟩ := H.fidelity.2
   rw [← hB]
   exact B.exists_rv hV hE
 
-theorem dynamic_obligations_sufficient : DynamicObligationsSufficient C F K := by
-  intro H M hM
-  obtain ⟨hb, had, hr⟩ := dynamic_obligations_sufficient_on C F K (fun _ => True) H M hM
-  exact { toDynamicBehaviour := hb.rv (V' := (Shape.WSys (F.shape M) V).Valid)
-            (E' := (Shape.WSys (F.shape M) V).Excuse) (fun _ hs => ⟨hs, trivial⟩)
+theorem dynamic_obligations_sufficient : DynamicObligationsSufficient F K := by
+  intro H
+  obtain ⟨hb, had, hr⟩ := dynamic_obligations_sufficient_on F K (fun _ => True) H
+  exact { toDynamicBehaviour := hb.rv (V' := (Shape.WSys F.shape V).Valid)
+            (E' := (Shape.WSys F.shape V).Excuse) (fun _ hs => ⟨hs, trivial⟩)
             (fun _ _ he => he)
           adequate := had
           realizable := fun hn => (hr hn).1
-          changes := fun hn => (hr hn).2 }
+          nonVacuous := fun hn => (hr hn).2 }
 
-theorem dynamic_regimes_realizable (h : Valset.DynamicShapeObligations C F K) :
-    DynamicRegimesRealizable C F K.base := by
+theorem dynamic_regimes_realizable (h : Valset.DynamicShapeObligations F K) :
+    DynamicRegimesRealizable F K.base := by
   exact h.active
 
-theorem dynamic_extraction_faithful (h : Valset.DynamicShapeObligations C F K) :
-    DynamicExtractionFaithful C F := by
+theorem dynamic_extraction_faithful (h : Valset.DynamicShapeObligations F K) :
+    DynamicExtractionFaithful F := by
   exact h.fidelity
 
 end Consensus.Review

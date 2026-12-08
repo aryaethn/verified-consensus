@@ -10,8 +10,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Away from public ticks, native tags are either restart or admission.
@@ -19,10 +19,10 @@ A private flush is an admission even though its engine event is a tick. -/
 private theorem nativeEventQuery_private_phase
     {y : Fin (Fintype.card V)} {j i : Nat} {t : Time}
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
-    (hq : NativeEventQuery S P rho hn y j t tag i) :
+    (hq : NativeEventQuery S epochOf rho hn y j t tag i) :
     ∃ e, rho.events[i]? = some e ∧ e.time = t ∧
       (tag.phase = 0 ∧ e.phase = 0 ∨ tag.phase = 2 ∧ 0 < e.phase) := by
-  obtain ⟨e, he, _⟩ := nativeEventQuery_origin S P rho hn hq
+  obtain ⟨e, he, _⟩ := nativeEventQuery_origin S epochOf rho hn hq
   rw [nativeEventQuery_iff] at hq
   cases e with
   | restart v u =>
@@ -43,27 +43,28 @@ private theorem projectedTrace_private_group_phase (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
     (hp : ¬ (S.params (pubOf E) hn).toParams.IsPublic t)
-    (hg : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg) y j t tag) :
-    ∃ i a e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i + a ∧ e.time = t ∧
+    (hg : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+          y j t tag) :
+    ∃ i a e, rho.events[i]? = some e ∧ j = nativeCutMap S epochOf rho hn i + a ∧ e.time = t ∧
       (tag.phase = 0 ∧ e.phase = 0 ∨ tag.phase = 2 ∧ 0 < e.phase) ∧
-      a < (nativeEventAddresses S P rho hn i).length := by
+      a < (nativeEventAddresses S epochOf rho hn i).length := by
   have hnt : ∀ x due, tag ≠ .tick x due := by
     intro x due ht
     subst tag
-    exact hp (projectedTrace_tick_public S P rho hn hv proposer dg ⟨x, due, hg⟩)
+    exact hp (projectedTrace_tick_public S epochOf rho hn hv proposer dg ⟨x, due, hg⟩)
   have hl := hg.1
-  rw [nativeEventLabels_nonTick S P rho hn _ proposer dg _ _ _ _ hnt,
+  rw [nativeEventLabels_nonTick S epochOf rho hn _ proposer dg _ _ _ _ hnt,
     nativeNonTickLabels_eq] at hl
   split at hl
   · rename_i h
-    obtain ⟨e, he, ht, hphase⟩ := nativeEventQuery_private_phase S P rho hn h.choose_spec
-    obtain ⟨a, hj, ha, _⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp
+    obtain ⟨e, he, ht, hphase⟩ := nativeEventQuery_private_phase S epochOf rho hn h.choose_spec
+    obtain ⟨a, hj, ha, _⟩ := ((nativeEventQuery_iff S epochOf rho hn _ _ _ _ _).mp
       h.choose_spec).1
-    obtain ⟨f, hf, hnode⟩ := nativeEventQuery_origin S P rho hn h.choose_spec
+    obtain ⟨f, hf, hnode⟩ := nativeEventQuery_origin S epochOf rho hn h.choose_spec
     cases he.symm.trans hf
     refine ⟨_, a, e, he, hj, ht, hphase, ?_⟩
-    rw [nativeEventAddresses_length S P rho hn he, hnode]
+    rw [nativeEventAddresses_length S epochOf rho hn he, hnode]
     exact ha
   · exact (hl rfl).elim
 
@@ -74,23 +75,24 @@ theorem projectedTrace_phase_order (hv : rho.ExecutionValid)
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     {y y' : Fin (Fintype.card V)} {j j' : Nat} {t : Time}
     {tag tag' : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
-    (hg : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg) y j t tag)
-    (hg' : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg) y' j' t tag')
+    (hg : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg) y j t tag)
+    (hg' : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+          y' j' t tag')
     (hj : j < j') : tag.phase ≤ tag'.phase := by
   by_cases hp : (S.params (pubOf E) hn).toParams.IsPublic t
-  · exact nativeTrace_phase_order S P rho hn (projectedTrace S P rho hn)
-      (projectedTrace_node S P rho hn) (projectedTrace_time S P rho hn)
-      (projectedTrace_event S P rho hn) (projectedTrace_pos S P rho hn)
-      (projectedTrace_label S P rho hn) proposer dg hv hp hg hg' hj
+  · exact nativeTrace_phase_order S epochOf rho hn (projectedTrace S epochOf rho hn)
+      (projectedTrace_node S epochOf rho hn) (projectedTrace_time S epochOf rho hn)
+      (projectedTrace_event S epochOf rho hn) (projectedTrace_pos S epochOf rho hn)
+      (projectedTrace_label S epochOf rho hn) proposer dg hv hp hg hg' hj
   · obtain ⟨i, a, e, he, rfl, ht, hph, ha⟩ :=
-      projectedTrace_private_group_phase S P rho hn hv proposer dg hp hg
+      projectedTrace_private_group_phase S epochOf rho hn hv proposer dg hp hg
     obtain ⟨i', a', e', he', rfl, ht', hph', ha'⟩ :=
-      projectedTrace_private_group_phase S P rho hn hv proposer dg hp hg'
+      projectedTrace_private_group_phase S epochOf rho hn hv proposer dg hp hg'
     have hi : i ≤ i' := by
       by_contra! h
-      have := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+      have := nativeCutMap_mono S epochOf rho hn (Nat.succ_le_of_lt h)
       rw [nativeCutMap_succ] at this
       omega
     rcases hi.lt_or_eq with hi | rfl

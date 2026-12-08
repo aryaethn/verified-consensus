@@ -31,12 +31,12 @@ votes, the drained live locks, the healed high rows and the update's fast lock. 
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest write of a label at least `u − 1`, for a slot `u` at or after the
 reset's drain, is a healed origin through the deadline. -/
-theorem final_healed_write_member (Q : HealthyQueryAt S A V cfg M cap) {a : Time} {u : Nat}
+theorem final_healed_write_member (Q : HealthyQueryAt S A V cfg cap) {a : Time} {u : Nat}
     (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
     {y : Fin (Fintype.card V)} {k l : Nat} {C : Blk Q.params}
     {CV : Set (AC.Vote (Fintype.card V))}
@@ -97,7 +97,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **An honest finalized block after the cut is on the healed chain.** A low
 justification finalizes below the reset seed; a high one is named by an honest
 row whose healed writer lies above the justified block. -/
-theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_floor (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)
@@ -111,7 +111,7 @@ theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
         (Q.trace.state p c).fg.F C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -131,9 +131,9 @@ theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   · obtain ⟨x, r, m, O, ho, hra, -⟩ := final_seed_held Q ha le_rfl hab
     exact Or.inr ⟨O, m, .of_high (hra.trans hab) ho,
       Generic.selected_low_finalized_below_origin_geometry G src hrun.toLocalRun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) hd0 hdb hi hp hlow ho (hra.trans hab)⟩
-  have facts := native_sleepy_facts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+  have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
     Q.observationBudget
   rcases facts.cacheHonest p c d d hd0 hi hp le_rfl (hdb.trans hbh) _ (Or.inl rfl) with
     hg | ⟨v, hv, Z, hZ, att, hatt, hav, haT⟩
@@ -173,7 +173,7 @@ Above the reset seed the member is high and compatible with every bounded high o
 and member; below the seed it inherits the seed's viability. The seed is held at the
 call `c` and so at `i`, the finalized block being on the healed chain. No call at `i`
 is needed. -/
-theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -193,7 +193,7 @@ theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : 
     (hCt : C ∈ (Node.frame (Q.trace.state p i)).tree) :
     C ∈ (Node.frame (Q.trace.state p i)).viableTree (Node.frame (Q.trace.state p i)).tree ∨
       (Node.frame (Q.trace.state p i)).Anc C (Node.frame (Q.trace.state p i)).F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -294,7 +294,7 @@ theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A healed member held at an honest call after the reset's service is viable
 or below the call's finalized block**: `final_healed_member_viable_at` at the call. -/
-theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -312,7 +312,7 @@ theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
       (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline)
     (hCt : C ∈ ell.frame.tree) :
     C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hfr := (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
@@ -338,7 +338,7 @@ private theorem add_delta_le_drainTime (sp : AC.ACParams) {a : Time} (ha0 : 0 �
 set_option backward.isDefEq.respectTransparency false in
 /-- A write at a cut at or after `t_u` has a label at least `u − 1`: an update of
 label `l` runs at `t_l + 6Δ`, an optimistic lock at a time of its slot `l`. -/
-theorem write_label_ge (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem write_label_ge (Q : HealthyQueryAt S A V cfg cap) {u : Nat}
     {y : Fin (Fintype.card V)} {m l : Nat} {C : Blk Q.params}
     {CV : Set (AC.Vote (Fintype.card V))} (hm0 : 0 ≤ Q.trace.time m)
     (hu : Q.params.ts u ≤ Q.trace.time m)
@@ -362,7 +362,7 @@ set_option backward.isDefEq.respectTransparency false in
 for a drained slot `u`, every write of an honest reader is a healed member and every
 healed member it holds at a call is viable, so the record history over the reader's
 prefix through `t` extends from that cut on, whatever its base root. -/
-private theorem final_healed_record_extend (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_healed_record_extend (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -390,7 +390,7 @@ private theorem final_healed_record_extend (Q : HealthyQueryAt S A V cfg M cap) 
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C l Q.deadline) n := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -432,7 +432,7 @@ the reader's slot-`u` update, its record is written by a call from the first cut
 or after `t_u` on, by a result or optimistic lock of label at least `u − 1`: the
 record before `t_u` is genesis or the root of a block of slot below `u`, and the
 update moves the record onto the slot-`u` proposal `B` or keeps one above it. -/
-theorem final_healed_record_base (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_record_base (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -461,7 +461,7 @@ theorem final_healed_record_base (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C l Q.deadline) (j + 1) := by
   classical
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -548,7 +548,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Drained live locks are healed.** After the drain, a stored lock live at `t`
 has a label at least the lock floor, and its block lies below the block of the
 reader's own earlier lock write, a healed member. -/
-private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {y : Fin (Fintype.card V)} {i : Nat} {t : Time}
     (hdr : Healing.drainTime Q.params a ≤ t) (ht0 : 0 ≤ t)
     (hi : ∀ k < i, Q.trace.time k ≤ t) (htb : t ≤ Q.deadline)
@@ -561,7 +561,7 @@ private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a 
           (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) L C := by
   intro l hl hlive L hL hLr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -610,7 +610,7 @@ set_option backward.isDefEq.respectTransparency false in
 of a reader after its own honest slot-`u` update at cut `j`, every earlier cut at a time
 `≤ t ≤` deadline, the record is the root of a held block that is genesis or a member of
 the reset's healed family. -/
-theorem final_healed_record_held (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_record_held (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -634,7 +634,7 @@ theorem final_healed_record_held (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -677,7 +677,7 @@ viable healed member extended by every honest vote of the latest view. The famil
 the reset's healed family through the deadline; its six source callbacks come from the
 post-drain update, the healed compatibility and votes, the healed finalized floor and
 the drained live locks; viability at `i` holds by `final_healed_member_viable_at`. -/
-theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -711,7 +711,7 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) z q e → Q.trace.time q ≤ t →
           e.msg.slot = L → AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg R)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun
@@ -768,7 +768,7 @@ reader's own honest slot-`u` update at cut `j`, at every later cut `n` read thro
 `t` up to the deadline its effective record extends the slot-`u` proposal `B`: the
 update confirms `B` or keeps a record above it, every later write is a healed member
 compatible with `B`, and every later finalized block is on the healed chain. -/
-theorem final_healed_record_interval (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_record_interval (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -790,7 +790,7 @@ theorem final_healed_record_interval (Q : HealthyQueryAt S A V cfg M cap) {a : T
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B
       ((AC.lookup (Node.frame (Q.trace.state y n))
         (Q.trace.state y n).ac.latestConfirmed).getD (Q.trace.state y n).fg.F) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono

@@ -126,42 +126,42 @@ open Model (pubOf)
 /-- An archived counting candidate yields its passing receipt at an actual earlier
 reader transition, with no validity, honesty or collision premise needed for extraction. -/
 theorem countedAt_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
     {chain candidate : List (FGBlock (Fintype.card V))} {j : Nat}
-    {cfg : Cfg (Fintype.card V) (policyRegistry (P (Fintype.card V))).App}
+    {cfg : Cfg (Fintype.card V) (canonicalRegistry (Fintype.card V) epochOf).App}
     {votes : Finset (Fin (Fintype.card V))}
     (hc : CountedAt { (S.params (pubOf E) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) } chain j cfg votes candidate)
+      registry := canonicalRegistry (Fintype.card V) epochOf } chain j cfg votes candidate)
     (hl : ParentLinked (S.params (pubOf E) hn).genesisRoot chain)
-    (hm : ∀ b ∈ chain, ∃ B ∈ (stateAt S P rho hn v i).fg.toStore.tree,
+    (hm : ∀ b ∈ chain, ∃ B ∈ (stateAt S epochOf rho hn v i).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b) :
-    ∃ k, k < i ∧ ∃ r ∈ (stateAt S P rho hn v (k + 1)).consumed.drop
-      (stateAt S P rho hn v k).consumed.length,
+    ∃ k, k < i ∧ ∃ r ∈ (stateAt S epochOf rho hn v (k + 1)).consumed.drop
+      (stateAt S epochOf rho hn v k).consumed.length,
       r.candidate = candidate ∧ r.test.height = j ∧
       r.test.previous = cfg.previous ∧ r.test.current = cfg.current ∧
       r.test.signers = votes ∧ r.test.passed = true := by
   obtain ⟨B, hb, he⟩ := AsChainShape.countedAt_ancestry
-    (engine_reachable S P rho hn v i) hc hl hm
+    (engine_reachable S epochOf rho hn v i) hc hl hm
   obtain ⟨r, hr, hrc, hj, hp, hq, hv, hpass⟩ :=
-    AsChainShape.countedAt_receipt (stateAt S P rho hn v i)
-      (engine_heldReceipts S P rho hn v i) (engine_reachable S P rho hn v i) hc hb he
-  obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
+    AsChainShape.countedAt_receipt (stateAt S epochOf rho hn v i)
+      (engine_heldReceipts S epochOf rho hn v i) (engine_reachable S epochOf rho hn v i) hc hb he
+  obtain ⟨k, hk, hkr⟩ := consumed_at_transition S epochOf rho hn v i r hr
   exact ⟨k, hk, r, hkr, hrc, hj, hp, hq, hv, hpass⟩
 
 /-- Consumed receipt segments are exactly observations of the fixed engine reader. -/
 theorem receipt_engine_event {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (run : (Shape.WSys (AsChainShape.goldilocks S P) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (k : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf run.1) hn)
-      (policyRegistry (P (Fintype.card V))))
-    (hr : r ∈ (stateAt S P run.2 hn v (k + 1)).consumed.drop
-      (stateAt S P run.2 hn v k).consumed.length) :
-    AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r) ∈
-      (AsChainShape.engineReadouts S P V).consumed run v (k + 1) := by
-  obtain ⟨e, he, hv⟩ := consumed_transition_event S P run.2 hn v k r hr
+      (canonicalRegistry (Fintype.card V) epochOf))
+    (hr : r ∈ (stateAt S epochOf run.2 hn v (k + 1)).consumed.drop
+      (stateAt S epochOf run.2 hn v k).consumed.length) :
+    AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r) ∈
+      (AsChainShape.engineReadouts S epochOf V).consumed run v (k + 1) := by
+  obtain ⟨e, he, hv⟩ := consumed_transition_event S epochOf run.2 hn v k r hr
   simp only [Valset.EngineReadouts.consumed]
   split
   · rename_i h0

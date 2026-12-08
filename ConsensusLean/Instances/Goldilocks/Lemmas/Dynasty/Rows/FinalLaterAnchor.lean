@@ -19,14 +19,14 @@ window's anchors below the later captured anchor. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A later honest proposal extends a high post-drain designated block.** For the reset `a`
 of a final query, a designated block `B` proposed at a post-drain slot `u`, honest one delay
 later and high at an honest store, is an ancestor of every honest own proposal at a slot
 `x ≥ u + 2` within the query's deadline. -/
-theorem final_later_proposal_above (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_later_proposal_above (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)

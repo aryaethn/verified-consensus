@@ -162,22 +162,22 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 theorem reportLaws_actCuts
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     Node.ReportLaws AsChainShape.encodeAC (st.1 hn).envelope.self (st.1 hn).envelope.now
-      (st.1 hn).node (actCuts S P hn st d) := by
+      (st.1 hn).node (actCuts S epochOf hn st d) := by
   classical
   cases d with
   | act s k => rw [actCuts_act]; exact .nil _
   | propose s hs =>
     rw [actCuts_propose]
-    exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_proposalCuts _)
+    exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_proposalCuts (st.1 hn))
   | pollPropose t =>
     rw [actCuts_pollPropose]
     apply Node.reportLaws_of_noReport
@@ -185,36 +185,36 @@ theorem reportLaws_actCuts
     have hm := (calendarCalls_mem _ true).mpr ⟨l, hl, hc⟩
     rw [calendarCalls_tickCuts] at hm
     split at hm <;> simp at hm
-  | poll t => rw [actCuts_poll]; exact reportLaws_pollCuts _ _
+  | poll t => rw [actCuts_poll]; exact reportLaws_pollCuts _ (st.1 hn)
 
 omit [DecidableEq V] in
 theorem reportLaws_dutyCuts (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
-      (nd.st.1 hn).node (dutyCuts S P rho hn v nd d) := by
+      (nd.st.1 hn).node (dutyCuts S epochOf rho hn v nd d) := by
   classical
   rw [dutyCuts_eq]
   split
   · apply Node.reportLaws_append
-    · exact reportLaws_actCuts S P hn nd.st d
-    · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_releaseCuts S P rho hn _ _ _)
+    · exact reportLaws_actCuts S epochOf hn nd.st d
+    · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_releaseCuts S epochOf rho hn _ _ _)
   · exact .nil _
 
 omit [DecidableEq V] in
 theorem reportLaws_dutiesCuts (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
-      (nd.st.1 hn).node (dutiesCuts S P rho hn v nd ds) := by
+      (nd.st.1 hn).node (dutiesCuts S epochOf rho hn v nd ds) := by
   induction ds generalizing nd with
   | nil => rw [dutiesCuts_nil]; exact .nil _
   | cons d ds ih =>
     rw [dutiesCuts_cons]
     apply Node.reportLaws_append
-    · exact reportLaws_dutyCuts S P rho hn _ _ _
+    · exact reportLaws_dutyCuts S epochOf rho hn _ _ _
     · rw [foldl_dutyCuts]
-      have h := dutyStep_envelope_identity S P rho hn v nd d
+      have h := dutyStep_envelope_identity S epochOf rho hn v nd d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -222,95 +222,98 @@ theorem reportLaws_dutiesCuts (v : V)
 
 omit [DecidableEq V] in
 theorem reportLaws_dutiesGossipCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
-      (nd.st.1 hn).node (dutiesGossipCuts S P rho hn v t nd ds) := by
+      (nd.st.1 hn).node (dutiesGossipCuts S epochOf rho hn v t nd ds) := by
   rw [dutiesGossipCuts_eq]
   apply Node.reportLaws_append
-  · exact reportLaws_dutiesCuts S P rho hn _ _ _
-  · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_releaseCuts S P rho hn _ _ _)
+  · exact reportLaws_dutiesCuts S epochOf rho hn _ _ _
+  · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_releaseCuts S epochOf rho hn _ _ _)
 
 omit [DecidableEq V] in
 theorem reportLaws_engineTickCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self t
-      (nd.st.1 hn).node (engineTickCuts S P rho hn v t nd) := by
+      (nd.st.1 hn).node (engineTickCuts S epochOf rho hn v t nd) := by
   rw [engineTickCuts_eq]
   split
-  · exact reportLaws_dutiesGossipCuts S P rho hn v t
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock nd.st t
+  · exact reportLaws_dutiesGossipCuts S epochOf rho hn v t
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock nd.st t
         (Model.mempool rho.inbox v t), nd.seen⟩ _
   · exact .nil _
 
 omit [DecidableEq V] in
 theorem reportLaws_engineDeliveryCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
-      (nd.st.1 hn).node (engineDeliveryCuts S P rho hn v t nd o) := by
+      (nd.st.1 hn).node (engineDeliveryCuts S epochOf rho hn v t nd o) := by
   rw [engineDeliveryCuts_eq]
   apply Node.reportLaws_append
-  · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_visitCuts _ _ _ _)
+  · exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_visitCuts _ _ (nd.st.1 hn) _)
   · rw [foldl_processCuts (nd.st.1 hn) o (Model.digests rho.hash o)]
     have h := process_identity (nd.st.1 hn) o (Model.digests rho.hash o)
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
     have hr :
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process nd.st o
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
+            nd.st o
         (Model.digests rho.hash o)).1 hn) =
         AsChainShape.process (nd.st.1 hn) o (Model.digests rho.hash o) := by rfl
-    simpa only [hr, hk, ht] using reportLaws_dutiesGossipCuts S P rho hn v t
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process nd.st o
+    simpa only [hr, hk, ht] using reportLaws_dutiesGossipCuts S epochOf rho hn v t
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process nd.st o
         (Model.digests rho.hash o), nd.seen ++ [o]⟩ _
 
 theorem reportLaws_engineEventCuts (v : V)
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v) :
     Node.ReportLaws AsChainShape.encodeAC (rho.ownKey v)
-      (engineEventClock S P hn v w e) ((w v).st.1 hn).node
-      (engineEventCuts S P rho hn v w e) := by
+      (engineEventClock S epochOf hn v w e) ((w v).st.1 hn).node
+      (engineEventCuts S epochOf rho hn v w e) := by
   cases e with
   | tick u t =>
     by_cases he : u = v
     · subst u
       simp only [engineEventCuts_tick, engineEventClock_tick, ite_true]
       rw [← hkey]
-      exact reportLaws_engineTickCuts S P rho hn v t (w v)
+      exact reportLaws_engineTickCuts S epochOf rho hn v t (w v)
     · simp only [engineEventCuts_tick, he, ite_false]; exact .nil _
   | deliver u o t =>
     by_cases he : u = v
     · subst u
       simp only [engineEventCuts_deliver, engineEventClock_deliver, ite_true]
       rw [← hkey]
-      exact reportLaws_engineDeliveryCuts S P rho hn v t (w v) o
+      exact reportLaws_engineDeliveryCuts S epochOf rho hn v t (w v) o
     · simp only [engineEventCuts_deliver, he, ite_false]; exact .nil _
   | restart u t =>
     by_cases he : u = v
     · subst u
       simp only [engineEventCuts_restart, engineEventClock_restart, ite_true]
-      exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_restartCuts _ _ _)
+      exact reportLaws_of_noCalendar _ _ _ _ (calendarCalls_restartCuts ((w v).st.1 hn) _ _)
     · simp only [engineEventCuts_restart, he, ite_false]; exact .nil _
 
 theorem timedMicroState_report_next (v : V) (i k : Nat) (t : Time)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (B : Blk (S.params (pubOf E) hn))
-    (hc : (timedCutsAt S P rho hn v i)[k]? = some (t, .ac l))
+    (hc : (timedCutsAt S epochOf rho hn v i)[k]? = some (t, .ac l))
     (hl : l.call = .toFG)
     (hb : ((goldilocksNode (S.params (pubOf E) hn)).toFG
-      (timedMicroState S P rho hn v i k).ac l.frame t).2 = some B) :
-    ∃ signed, (timedCutsAt S P rho hn v i)[k + 1]? =
+      (timedMicroState S epochOf rho hn v i k).ac l.frame t).2 = some B) :
+    ∃ signed, (timedCutsAt S epochOf rho hn v i)[k + 1]? =
       some (t, .fg (.attest B signed)) ∧
-      (timedMicroState S P rho hn v i (k + 1)).fg =
-        (timedMicroState S P rho hn v i k).fg := by
+      (timedMicroState S epochOf rho hn v i (k + 1)).fg =
+        (timedMicroState S epochOf rho hn v i k).fg := by
   cases he : rho.events[i]? with
-  | none => rw [timedCutsAt_none S P rho hn v he] at hc; contradiction
+  | none => rw [timedCutsAt_none S epochOf rho hn v he] at hc; contradiction
   | some e =>
-    rw [timedCutsAt_eq S P rho hn v he, List.getElem?_map] at hc
-    cases hg : (engineEventCuts S P rho hn v (rho.stateBefore i) e)[k]? with
+    rw [timedCutsAt_eq S epochOf rho hn v he, List.getElem?_map] at hc
+    cases hg : (engineEventCuts S epochOf rho hn v (rho.stateBefore i) e)[k]? with
     | none => simp only [hg, Option.map_none] at hc; contradiction
     | some c =>
       simp only [hg, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hc
@@ -318,47 +321,47 @@ theorem timedMicroState_report_next (v : V) (i k : Nat) (t : Time)
       subst t
       obtain ⟨signed, hs, hf⟩ := Node.reportLaws_source_next
         AsChainShape.encodeAC (rho.ownKey v)
-        (engineEventClock S P hn v (rho.stateBefore i) e)
+        (engineEventClock S epochOf hn v (rho.stateBefore i) e)
         ((rho.stateBefore i v).st.1 hn).node _
-        (reportLaws_engineEventCuts S P rho hn v (rho.stateBefore i) e
-          (self_eq_ownKey S P rho hn v i)) k l B hg hl (by
-          simpa only [timedMicroState_eq, timedCutsAt_eq S P rho hn v he,
+        (reportLaws_engineEventCuts S epochOf rho hn v (rho.stateBefore i) e
+          (self_eq_ownKey S epochOf rho hn v i)) k l B hg hl (by
+          simpa only [timedMicroState_eq, timedCutsAt_eq S epochOf rho hn v he,
             ← List.map_take, List.foldl_map, timedNativeState_eq, stateAt] using hb)
       refine ⟨signed, ?_, ?_⟩
-      · simp only [timedCutsAt_eq S P rho hn v he, List.getElem?_map, hs, Option.map_some]
-      · simpa only [timedMicroState_eq, timedCutsAt_eq S P rho hn v he,
+      · simp only [timedCutsAt_eq S epochOf rho hn v he, List.getElem?_map, hs, Option.map_some]
+      · simpa only [timedMicroState_eq, timedCutsAt_eq S epochOf rho hn v he,
           ← List.map_take, List.foldl_map, timedNativeState_eq, stateAt] using hf
 
 theorem nativeTrace_report_next (y : Fin (Fintype.card V)) (k : Nat)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (B : Blk (S.params (pubOf E) hn))
-    (hc : (nativeTrace S P rho hn).CallAt y k (.ac l)) (hl : l.call = .toFG)
+    (hc : (nativeTrace S epochOf rho hn).CallAt y k (.ac l)) (hl : l.call = .toFG)
     (hb : ((goldilocksNode (S.params (pubOf E) hn)).toFG
-      ((nativeTrace S P rho hn).state y k).ac l.frame
-      ((nativeTrace S P rho hn).time k)).2 = some B) :
-    ∃ signed, (nativeTrace S P rho hn).CallAt y (k + 1) (.fg (.attest B signed)) ∧
-      (nativeTrace S P rho hn).time (k + 1) = (nativeTrace S P rho hn).time k ∧
-      ((nativeTrace S P rho hn).state y (k + 1)).fg =
-        ((nativeTrace S P rho hn).state y k).fg := by
-  obtain ⟨i, q, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
-  have ht := nativeTrace_at S P rho hn he hg
+      ((nativeTrace S epochOf rho hn).state y k).ac l.frame
+      ((nativeTrace S epochOf rho hn).time k)).2 = some B) :
+    ∃ signed, (nativeTrace S epochOf rho hn).CallAt y (k + 1) (.fg (.attest B signed)) ∧
+      (nativeTrace S epochOf rho hn).time (k + 1) = (nativeTrace S epochOf rho hn).time k ∧
+      ((nativeTrace S epochOf rho hn).state y (k + 1)).fg =
+        ((nativeTrace S epochOf rho hn).state y k).fg := by
+  obtain ⟨i, q, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2
+  have ht := nativeTrace_at S epochOf rho hn he hg
   have hy : y = rho.ownKey e.node := hc.1.symm.trans hnode
   have hq := (List.getElem?_eq_some_iff.mp hg).1
   have hb' : ((goldilocksNode (S.params (pubOf E) hn)).toFG
-      (timedMicroState S P rho hn e.node i q).ac l.frame
-      ((nativeTrace S P rho hn).time (nativeCutMap S P rho hn i + q))).2 = some B := by
-    rwa [hy, hk, nativeTrace_state_at S P rho hn he hq.le] at hb
-  obtain ⟨signed, hs, hf⟩ := timedMicroState_report_next S P rho hn e.node i q _ l B hg hl
+      (timedMicroState S epochOf rho hn e.node i q).ac l.frame
+      ((nativeTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i + q))).2 = some B := by
+    rwa [hy, hk, nativeTrace_state_at S epochOf rho hn he hq.le] at hb
+  obtain ⟨signed, hs, hf⟩ := timedMicroState_report_next S epochOf rho hn e.node i q _ l B hg hl
     (by rwa [ht.2.1] at hb')
-  have hp := nativeTrace_at S P rho hn he hs
-  have hnext : k + 1 = nativeCutMap S P rho hn i + (q + 1) := by omega
+  have hp := nativeTrace_at S epochOf rho hn he hs
+  have hnext : k + 1 = nativeCutMap S epochOf rho hn i + (q + 1) := by omega
   refine ⟨signed, ⟨?_, ?_⟩, ?_, ?_⟩
   · rw [hnext, hp.1]; exact hy.symm
   · rw [hnext]; exact hp.2.2.2.2.1
   · rw [hnext, hp.2.1, hk, ht.2.1]
   · rw [hy, hnext, hk,
-      nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hs).1.le,
-      nativeTrace_state_at S P rho hn he hq.le]
+      nativeTrace_state_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hs).1.le,
+      nativeTrace_state_at S epochOf rho hn he hq.le]
     exact hf
 
 end Consensus.Goldilocks.Dynasty.Simulation

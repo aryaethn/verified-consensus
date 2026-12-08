@@ -134,29 +134,30 @@ open Shape
 open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
   (Q : Store (S.params (pubOf E) hn).toParams
-    (AC.Payload (Fintype.card V)) (policyRegistry (P (Fintype.card V))) → Prop)
+    (AC.Payload (Fintype.card V)) (canonicalRegistry (Fintype.card V) epochOf) → Prop)
   (hb : ∀ (st st' : Store (S.params (pubOf E) hn).toParams
-      (AC.Payload (Fintype.card V)) (policyRegistry (P (Fintype.card V)))) B,
+      (AC.Payload (Fintype.card V)) (canonicalRegistry (Fintype.card V) epochOf)) B,
     Q st → Store.onBlock (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)) st B =
       some st' → Q st')
   (hat : ∀ st a, Q st → Q { st with toStore := st.toStore.onAttestation a })
 
 private abbrev AtStore
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   Q (st.1 hn).fg
 
 include hat in
 omit [DecidableEq V] in
 private theorem act_keeps
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : AtStore S P hn Q st) :
-    AtStore S P hn Q
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : AtStore S epochOf hn Q st) :
+    AtStore S epochOf hn Q
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [AtStore, protoOf, compiled, compile, withMempool,
@@ -181,13 +182,16 @@ private theorem act_keeps
 include hb hat in
 /-- A single engine event preserves any local invariant kept by the two store handlers. -/
 theorem step_keeps
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E).Object) (v : V)
     (h : Q ((w v).st.1 hn).fg) : Q ((rho.step w e v).st.1 hn).fg := by
-  have hrec : ∀ st o hs, AtStore S P hn Q st →
-      AtStore S P hn Q
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+  have hrec : ∀ st o hs, AtStore S epochOf hn Q st →
+      AtStore S epochOf hn Q
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn
+              st o
           hs) :=
     fun st o hs h => recordOwn_keeps Q (fun st B st' => hb st st' B) _ o hs h
   cases e with
@@ -195,16 +199,16 @@ theorem step_keeps
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (AtStore S P hn Q) _ _ _
-        (fun st d _ h => act_keeps S P hn Q hat st d h)
+      exact rho.tick_invariant (AtStore S epochOf hn Q) _ _ _
+        (fun st d _ h => act_keeps S epochOf hn Q hat st d h)
         (fun st o hs _ h => hrec st o hs h) h
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using h
   | deliver u o t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (AtStore S P hn Q) _ _ _ _
-        (fun st d _ h => act_keeps S P hn Q hat st d h)
+      exact rho.deliver_invariant (AtStore S epochOf hn Q) _ _ _ _
+        (fun st d _ h => act_keeps S epochOf hn Q hat st d h)
         (fun st o hs _ h => hrec st o hs h)
         (process_keeps Q (fun st B st' => hb st st' B) hat _ _ o h)
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using h
@@ -218,7 +222,7 @@ theorem step_keeps
 include hb hat in
 /-- A local handler invariant persists between any two ordered actual engine cuts. -/
 theorem cuts_keep (v : V) {i j : Nat} (hij : i ≤ j)
-    (h : Q (stateAt S P rho hn v i).fg) : Q (stateAt S P rho hn v j).fg := by
+    (h : Q (stateAt S epochOf rho hn v i).fg) : Q (stateAt S epochOf rho hn v j).fg := by
   induction j, hij using Nat.le_induction with
   | base => exact h
   | succ j hij ih =>
@@ -231,7 +235,7 @@ theorem cuts_keep (v : V) {i j : Nat} (hij : i ≤ j)
     | some e =>
       have hs := rho.stateBefore_succ he
       simpa only [stateAt, hs] using
-        step_keeps S P rho hn Q hb hat (rho.stateBefore j) e v ih
+        step_keeps S epochOf rho hn Q hb hat (rho.stateBefore j) e v ih
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

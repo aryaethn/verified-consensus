@@ -12,8 +12,12 @@ and are not part of the stock endpoint. The trusted-surface distinction follows
 `Registry` supplies its application type, seed, full-block-plus-post-FG update,
 pop, capture and activation with installed weights. Replay is deterministic,
 not an adversarial strategy callback. Registry inputs are committed in blocks;
-honest block construction uses the registry's input rule. Equal request ledgers
-alone need not produce equal captures when their committed handoffs differ.
+honest block construction uses the registry's input rule. The dynasty's one
+registry is `canonicalRegistry`: a block appends its decoded requests to the
+committed log, a handoff appends its marker and captures canonical membership of
+the whole log so far (all at once), and activation installs that frozen vector
+without changing state. Equal request ledgers alone need not produce equal
+captures when their committed handoffs differ.
 
 The dynasty table's weights are frozen and undiscounted. Inactivity scores are
 frozen at capture; current slashable principal and live discounts are not
@@ -31,10 +35,11 @@ pair; its post-state exposes the rotated pair.
 The AC last-cycle/rollover readiness gate is omitted by design: the dynasty
 rotates when the finalized height advances, without EIP-8453's extra wait
 before rollover. Safety is unaffected, but the timing bounds do not carry over
-to EIP-8453 as is. Rate-limited and EIP-style policies, including this gate,
-belong to a separate policy profile. This is a modelling choice rather than
-literal equivalence to the Goldilocks reference in `specs/goldilocks/tex/`. The general model choices are
-described in `docs/decisions.md`, §“Goldilocks model choices”.
+to EIP-8453 as is. Rate-limited and EIP-style mechanisms, including this gate,
+would be separate mechanisms with their own advertised change latency. This is
+a modelling choice rather than literal equivalence to the Goldilocks reference
+in `specs/goldilocks/tex/`. The general model choices are described in
+`docs/decisions.md`, §“Goldilocks model choices”.
 
 `dualQuorum` requires both previous and current weighted quorums. Finality,
 justification and timeout use the pre-step configuration. `Counted` and
@@ -103,9 +108,14 @@ outer blocks, including registry input and AC payload, with within-chain and
 cross-chain root injectivity and no non-genesis block using the genesis root.
 `Captured`
 reconstructs seed or handoff capture from replay. Snapshot agreement means
-full equality, including root and index. `capture_replay_identity` proves the
-deterministic identity once a common parent prefix and handoff block are
-available; it does not prove that those prefixes exist.
+full equality, including root and index. `captured_snapshot` reads every
+capture back as the chain's snapshot at its index, so two captures on one
+chain with the same index are equal (`captured_index_unique`).
+When two chains reach one entry state, its current and next snapshots are
+captures of both (`shared_snapshots`); this does not prove that such a shared
+entry exists. Under
+`canonicalRegistry`, `transition_capture` identifies a handoff's capture as
+canonical membership of the whole post-handoff log.
 
 The genesis-prepending adapter relates lists omitting genesis to explicit
 genesis chains. Certificate indices and history positions are related by
@@ -115,7 +125,7 @@ late cache adoption. For a use pair it requires a common witness among the
 relevant pair members or current read observations, or earlier evidence;
 an unrelated installed seed cannot discharge the pair clause.
 
-The policy-level accountability contract further ties the common source to
+The generic accountability contract further ties the common source to
 each exact read chain: it is installed before a counting candidate not shared
 with the other read. The counting pre-state may be shared. This candidate-level
 provenance is an additional proof obligation, not a consequence of rotation
@@ -132,35 +142,36 @@ Run-restricted correctness restricts behaviour only; laws, adequacy and clean
 witnesses remain global. The stock timing and regime rationale is in
 `docs/decisions.md`, §“Contract numbers” and §“Regimes”.
 
-The registry class supplies positivity for nonempty populations and
-`Registry.WitnessNoop` for zero-input contexts, including popped captures,
-intermediate phases and arbitrary installed weights. This stronger
-witness-friendly condition is not required for chain safety and is pending
-owner decision. Empty populations remain quantified; positivity is not
-demanded of an impossible nonempty FG instance. No NoWhale premise is added
-to behaviour, adequacy or the headline. `zeroPath_capture` gives fixed-seed
-weights on zero-input paths under the explicit no-op condition. A genuinely
-rotating witness must separately establish the registry laws and nonconstant
-installed weights through at least two handoffs.
+Membership is canonical and its genesis is all-one, so no registry class or
+zero-input admissibility condition is quantified. A captured table may be empty,
+since exits always apply; positivity enters only through the budgets, which
+require positive total weight. Empty populations remain quantified. No NoWhale
+premise is added to behaviour, adequacy or the headline.
 
-The concrete optional headline fixes the policy-built shape, progress,
-advertised class and public service before asserting correctness. The base
-numerical Goldilocks contract is fixed definitionally. `DynamicPremises`
-requires the advertised class, the handoff service bound, epoch conversion and
-request integrity. `handoffBound` is four final-latency intervals including
-their reserves; its sufficiency remains unproved. Universal statements
-quantify over all implementations satisfying the explicit premises, not an
-existentially chosen implementation. `DynamicPremisesRealizable` separately
-requires a supported request-caused captured-weight change at the useful bound
-without a churn-allowance clause. The instance supplies concrete
-inhabitants; declaring the proposition does not construct them.
+The concrete optional headline fixes the dynasty shape, progress, public
+service and canonical membership before asserting correctness, and includes the
+dynasty's previous/current pair schedule (`PairSchedule`). The base numerical
+Goldilocks contract is fixed definitionally. `DynamicPremises` requires the
+handoff interval to cover `handoffBound`, the epoch conversion, the advertised
+change latency to equal `dynastyLatency` (one epoch for the stamp, then three
+handoff intervals for capture, installation and retirement) and request
+integrity. `handoffBound` is four final-latency intervals including their
+reserves; its sufficiency remains unproved. `HandoffLive`, marker recurrence
+within the interval, is a dynasty mechanism lemma, not part of the generic
+claim. Universal statements quantify over all implementations satisfying the
+explicit premises, not an existentially chosen implementation.
+`DynamicPremisesRealizable` separately requires the premises to be satisfiable
+at the useful handoff bound for every nonempty population; non-vacuity of
+change itself is the `nonVacuous` clause of correctness (`DepositRealized`).
+The instance supplies concrete inhabitants; declaring the propositions does not
+construct them.
 
 ## Unit specialization and ePBS
 
 For every positive population the unit dual quorum equals the stock q-test.
 Rotation preserves unit vectors although snapshot metadata may change. The
 projected unit core transition agrees with the stock transition. The unit
-zero-input path, quorum and transition bridges are proved in
+quorum and transition bridges are proved in
 `Instances/Goldilocks/Lemmas/FGChain/DynastyUnit.lean`.
 
 `UnitWeights` requires all observed vectors to be all-one and one authentic

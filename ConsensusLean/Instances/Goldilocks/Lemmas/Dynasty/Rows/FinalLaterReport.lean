@@ -22,9 +22,9 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
-private theorem previous_slot_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
+private theorem previous_slot_after_renewal (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {t : Time}
     (ht : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ t) :
     Q.params.ts u ≤ Q.params.ts ((Q.params.slot t : Int) - 1) := by
@@ -37,7 +37,7 @@ private theorem previous_slot_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     (by linarith : Q.params.ts (u + 1 : Nat) ≤ t)
   exact (AC.ts_le_iff Q.params).mpr (by push_cast at hs; omega)
 
-theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i u : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
@@ -45,7 +45,7 @@ theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     (hhi : Q.trace.time i ≤ Q.deadline) :
     AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i) := by
   apply Simulation.projectedTrace_joined_of_awake S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision hy
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision hy
     (b := AC.gbar Q.gst)
   · exact hmargin.trans (previous_slot_after_renewal Q hlo)
   · intro t hgt hti
@@ -57,7 +57,7 @@ theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A strict-later signing acquires a report from this validator, retaining
 the source ancestry needed by per-validator row coverage. -/
-theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {u : Nat} {B : Blk Q.params} {t' : Time}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
       (max (Healing.cutZ Q.params.toParams Q.gst)
@@ -103,12 +103,12 @@ theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg M ca
     exact ⟨Q.healthy.2.1.2 _ t' hgt (htd.trans Q.deadline_bounded) hyt,
       (le_max_right Q.gst 0).trans hgt, htd.trans Q.deadline_bounded⟩
   obtain ⟨i, ell, hc, hcall, ht⟩ := Simulation.projectedTrace_toFG_of_signing_time S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hyt hpub haw hsign
+    cfg.epochOf Q.run.2 Q.hn Q.valid hyt hpub haw hsign
   have hyi : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) := ht ▸ hyt
   have hj := final_joined_after_renewal Q hyi hmargin
     (ht ▸ hstrict.le) (ht ▸ hdeadline.trans hbound)
   obtain ⟨R, hR, hBR⟩ := Simulation.projectedTrace_report_of_renewals_at S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hyi hc hcall hj (ht ▸ hstrict) (hrenew i ell hc hcall ht)
   refine ⟨i, R, ?_, ⟨ell, Compose.projAC_callAt.mp hc, hcall, ?_⟩, ht, hBR⟩
   · exact fun hf => hy (Q.run.2.faultyAt_mono
@@ -120,7 +120,7 @@ theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg M ca
 /-- A signing strictly after the warm update supplies the reset consumer's
 report. Healthy wakefulness discharges joining; renewal history and viability
 remain internal suppliers, and honesty is charged at the reset snapshot too. -/
-theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg cap)
     {z y : Fin (Fintype.card V)} {k u : Nat} {B : Blk Q.params} {t' : Time}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (k + 1)))
     (hB : B ∈ (Q.trace.state z (k + 1)).fg.tree)
@@ -158,19 +158,19 @@ theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨i, R, hi, hR, ht, hBR⟩ := final_report_of_later_renewals_source Q
     hy hpub hsign hstrict hdeadline hbound hmargin hrenew
   have hm := Simulation.projectedTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy)
+    cfg.epochOf Q.run.2 Q.hn Q.valid
+  have hac := projectedTrace_acRun S cfg.epochOf
     Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨ell, hc, hcall, hreport⟩ := hR
   have hyi : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) :=
     fun hf => hi (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
   have hf := Simulation.projectedTrace_call_frame S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn hc
+    cfg.epochOf Q.run.2 Q.hn hc
   have hmem := AC.toFG_mem_frame hreport
   have hRheld : R ∈ (Q.trace.state y i).fg.tree := by
     rw [hf, Node.frame_eq, Goldilocks.Store.toFrame_tree] at hmem
     exact hmem.1
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+  have G := heldStoreGeometry S cfg.epochOf
     Q.run.2 Q.hn (max (Q.trace.time (k + 1)) (Q.trace.time i)) Q.valid Q.noCollision
   have hanc := G.lift_anc y i _ (hac.localRun.time_nonneg i) (le_max_right _ _)
     (fun _ hq => hm hq.le) hyi B R hBR hRheld
@@ -185,12 +185,12 @@ theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
   rw [heq]
   rw [projectedTrace_state, Simulation.project_eq] at hanc ⊢
   exact store_ancestry_height (Simulation.nativeTrace_store_reachable S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn y i) hanc
+    cfg.epochOf Q.run.2 Q.hn y i) hanc
 
 /-- Acquire a report for each fixed signer by the inclusive signing deadline.
 The boundary signing uses an actual selected update; later signing uses
 renewal history at its actual source call, not the boundary update's frame. -/
-theorem final_source_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_source_by_sign_gap (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {u : Nat} {B : Blk Q.params}
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
@@ -271,7 +271,7 @@ theorem final_source_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap)
     exact ⟨i, R, hi, hR, ht ▸ hbt, ht ▸ htb, hBR⟩
 
 /-- The actual ready reader remains honest at every bounded reset observation. -/
-theorem final_reader_honest (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
+theorem final_reader_honest (Q : HealthyQueryAt S A V cfg cap) {t : Time}
     (ht : t ≤ Q.deadline) : Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt t := by
   intro hf
   have hh := Q.ready.1
@@ -282,7 +282,7 @@ theorem final_reader_honest (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
 
 /-- Source ancestry in an actual report gives the first honest proposal's
 height bound, using honesty at its proposal clock, not a later successor clock. -/
-theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {z y : Fin (Fintype.card V)} {k i : Nat} {B R : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
@@ -293,7 +293,7 @@ theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg M cap)
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) :
     ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤
       ((Q.trace.state y i).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have ht : Q.trace.time k = Q.params.ts u := by
     change Q.trace.time k = Q.params.toParams.slotTime u
@@ -328,7 +328,7 @@ theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Reset warmup supplies the report clock bounds and a fixed honest reader;
 selection and renewal evidence are still supplied separately. -/
-theorem reset_report_timing (Q : HealthyQueryAt S A V cfg M cap)
+theorem reset_report_timing (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {s₀ u : Nat}
     (haf : Q.start + 4 * Q.params.Δ ≤ af)
     (hs : af ≤ Q.params.toParams.slotTime s₀) (hwu : s₀ + 2 * S.k ≤ u)
@@ -363,7 +363,7 @@ theorem reset_report_timing (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- An actual source report from the ready reader supplies the reset report
 height. Native selection and renewal producers must supply this source. -/
-theorem reset_report_of_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem reset_report_of_source (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
@@ -389,7 +389,7 @@ theorem reset_report_of_source (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Selection is only confirmation plus fastSelect at the actual fixed reader.
 Geometry/no-veto, renewals and the report-to-parent bridge remain separate. -/
-theorem final_acquired_report_row (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_acquired_report_row (Q : HealthyQueryAt S A V cfg cap)
     {v p : Fin (Fintype.card V)} {u k : Nat} {B P : Blk Q.params}
     {af bf ΔF hold T : Time} {m hfront : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
@@ -497,7 +497,7 @@ theorem final_acquired_report_row (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A report above a held anchor is above the anchor's actual self-entry.
 Report acquisition remains separate from this entry transport. -/
-theorem final_report_entry_ancestry (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_entry_ancestry (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k : Nat} {t : Time} {B R : Blk Q.params}
     (ht : 0 ≤ t) (hb : t ≤ Q.deadline)
     (hle : ∀ q < k, Q.trace.time q ≤ t)
@@ -512,7 +512,7 @@ theorem final_report_entry_ancestry (Q : HealthyQueryAt S A V cfg M cap)
       ((Q.trace.state y k).fg.σ T.root).Th = T.root ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T R := by
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+  have G := heldStoreGeometry S cfg.epochOf
     Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   obtain ⟨⟨T, hT, hroot, hTB, hh, hTh⟩, _⟩ := G.entry y k t ht hb hle hy B hB
   have sub : (Q.trace.state y k).fg.tree ⊆ Q.trace.HonestBlocksAt

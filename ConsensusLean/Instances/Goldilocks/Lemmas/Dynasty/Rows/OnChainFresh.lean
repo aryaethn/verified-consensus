@@ -29,19 +29,18 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **On-chain fresh finality from anchor windows.** Given the anchor-window facts of every
 final query, final reads after the latency `2L + 8` start with a height-advancing block,
 at most the window width after the query, whose replay finalized block is after the query. -/
-theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (windows : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M, FinalWindowFacts Q) :
-    OnChainFreshFinal S A V cfg C K
+theorem on_chain_fresh_final_of_windows (K : DynamicContract S A)
+    (windows : DynamicPremises S A V cfg K → ∀ Q : FinalQueryAt S A V cfg, FinalWindowFacts Q) :
+    OnChainFreshFinal S A V cfg K
       (fun idx => 4 * ((idx.1 : Nat) + 3 * A.finalSlots))
       (fun idx => 2 * contract_latency S A .final idx.1 + 8) := by
   rw [onChainFreshFinal_iff]
-  intro H M hM gst idx r hv h
+  intro H gst idx r hv h
   by_cases hc : r.2.HashCollision
   · exact Or.inr hc
   left
   intro hn v i t hm hi hb hr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hΔ : (1 : Time) ≤ r.1.ΔAC := r.1.ΔAC_pos
   have hL : contract_latency S A .final idx.1 = 4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 :=
     rfl
@@ -59,7 +58,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
   have hhor : r.2.cutTime i ≤ r.2.horizon :=
     ((Model.sysOf_laws _ _ V).trace r hv).cutTime_le_horizon i hi
   -- the query at `t`
-  let Q₁ : FinalQueryAt S A V cfg M :=
+  let Q₁ : FinalQueryAt S A V cfg :=
     { run := r, hn := hn, index := idx, gst := gst,
       query := t, stop := r.2.horizon, reader := v, cut := i, valid := hv,
       noCollision := hc, observationBudget := h.2.1, healthy := h.1, progress := h.2.2,
@@ -71,7 +70,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
         nlinarith }
   obtain ⟨a, start, B, q, ha, hd, hR0, hg0, hhigh, -, hwidth, y, j, hj, hhy, hB3y,
     q₁, m₁, m₂, m₃, a₁, a₂, a₃, u₁, w₁, u₂, w₂, u₃, w₃, hdec, h₁, tr₁, adv₁, h₂, tr₂, e₂, adv₂,
-    j₂, h₃, tr₃, e₃, adv₃, j₃, hsl₁, hsl₃⟩ := (finalWindowFacts_iff Q₁).mp (windows H M hM Q₁)
+    j₂, h₃, tr₃, e₃, adv₃, j₃, hsl₁, hsl₃⟩ := (finalWindowFacts_iff Q₁).mp (windows H Q₁)
   have hts (x : Nat) : Q₁.params.toParams.slotTime x = Q₁.params.ts x := by
     rw [Q₁.params.slotTime_eq]; rfl
   have tsadd (m k : Nat) : Q₁.params.ts (m + k : Nat) =
@@ -105,14 +104,14 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
     have : (0 : Time) ≤ ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) *
         r.1.ΔAC := mul_nonneg (Nat.cast_nonneg _) (by linarith)
     linarith
-  let Q₂ : FinalQueryAt S A V cfg M :=
+  let Q₂ : FinalQueryAt S A V cfg :=
     { run := r, hn := hn, index := idx, gst := gst,
       query := t₂, stop := r.2.horizon, reader := v, cut := i, valid := hv,
       noCollision := hc, observationBudget := h.2.1, healthy := h.1, progress := h.2.2,
       stop_bounded := le_rfl, mature := hm.trans ht₂lo, query_stop := ht₂c.trans hhor,
       cut_bound := hi, query_deadline := ht₂c, ready := hr, stop_eq := rfl, reserve := ht₂hi }
   obtain ⟨a', start', B', q', -, hd', -, -, -, hcap', -, -⟩ :=
-    (finalWindowFacts_iff Q₂).mp (windows H M hM Q₂)
+    (finalWindowFacts_iff Q₂).mp (windows H Q₂)
   obtain ⟨hoX, -, hqX, hdX, htX, hpX⟩ := hd' 0
   -- `B 3` is below the later window's captured first anchor
   have hux : (B 3).slot + 2 ≤ (B' 0).slot := by
@@ -196,7 +195,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
       obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hx
       exact ⟨X, Store.chains_mem hry _ X hX, rfl⟩
     have hw₃ : replay { Q₁.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy }
+        registry := canonicalRegistry _ cfg.epochOf }
         (q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂ ++ [a₃]) = some w₃ := by
       rw [replay_append, h₃]; exact tr₃
     have hpre : ∀ x ∈ q₁ ++ [a₁] ++ m₁ ++ [a₂] ++ m₂ ++ [a₃],

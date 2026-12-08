@@ -159,7 +159,7 @@ private theorem optimistic_entries (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : T
 
 private theorem tryVote_preserves {P : ACState sp.n → Prop} (self : Fin sp.n)
     {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (h : P A)
-    (admit : ∀ B v, P B → P (admitVote sp B t v))
+    (hadmit : ∀ B v, P B → P (admitVote sp B t v))
     (congr : ∀ B C : ACState sp.n, C.entries = B.entries → P B → P C) :
     P (tryVote sp self A Φ t).1 := by
   unfold AC.tryVote
@@ -170,7 +170,7 @@ private theorem tryVote_preserves {P : ACState sp.n → Prop} (self : Fin sp.n)
   · exact h
   · exact h
   · simp only [A₃, h₃, ↓reduceIte]
-    exact congr _ _ (optimistic_entries ..) (admit _ _ (congr _ _ hp h))
+    exact congr _ _ (optimistic_entries ..) (hadmit _ _ (congr _ _ hp h))
   · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
     exact congr A _ hp h
 
@@ -193,14 +193,14 @@ theorem VoteClosed.acOnBlock {P : ACState sp.n → Prop} (hP : VoteClosed P) (se
 private theorem step_preserves {P : ACState sp.n → Prop}
     (self : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time)
     {c : (goldilocksAC sp FGP).Call} (hc : c ≠ .restart) (h : P A)
-    (admit : ∀ B v, P B → P (admitVote sp B t v))
+    (hadmit : ∀ B v, P B → P (admitVote sp B t v))
     (congr : ∀ B C : ACState sp.n, C.entries = B.entries → P B → P C) :
     P ((goldilocksAC sp FGP).step self A Φ t c).1 := by
-  have vote {B} (hB : P B) := tryVote_preserves self Φ t hB admit congr
+  have vote {B} (hB : P B) := tryVote_preserves self Φ t hB hadmit congr
   cases c with
   | block B => exact vote (congr _ _ (optimistic_entries ..) (congr A _ rfl h))
   | message m =>
-    exact vote (congr _ _ (optimistic_entries ..) (admit _ _ h))
+    exact vote (congr _ _ (optimistic_entries ..) (hadmit _ _ h))
   | restart => exact absurd rfl hc
   | proposal => simpa only [goldilocksAC, ACInterface.step, acProposal_state] using h
   | toFG => simpa only [goldilocksAC, ACInterface.step, acToFG_state] using h

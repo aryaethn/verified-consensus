@@ -26,7 +26,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A native anchor pair.** For a later honest anchor `X` whose proposal call
@@ -35,7 +35,7 @@ an origin (`hcover`), `B` is an honest ancestor of `X` and the step from `B` to
 `X` holds. The equal-height rows are `final_anchor_rows_native_of_cover`; the
 earlier anchor's height floor and report acquisition (`hrep`, by `c`, with the
 cover time the proposal's slot start) stay inputs. -/
-theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hdd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline)
@@ -91,7 +91,7 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B X ∧
       Obligations.Growing.AnchorStepAt Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) B X := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -167,11 +167,11 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
       Q.hn Q.valid Q.noCollision).1 (hsub1 hY') (hsub2 hZ') hYZ
   have hbudget : selectedBudget Q.run.2
       ((FGExecution.dynasty { Q.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+        registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+        (((Simulation.nativeTrace S cfg.epochOf
           Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState P.root)) (Q.params.ts x) := by
     rw [← hchain]
-    exact (selectedQuorumFacts_liveBudget_iff S (cfg.policies M) Q.run Q.hn Q.valid
+    exact (selectedQuorumFacts_liveBudget_iff S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget _ _).mp hbud
   rw [store_execution_stateAt]
   exact final_anchor_rows_native_of_cover Q.toHealthyQueryAt hsrc ha
@@ -184,7 +184,7 @@ set_option backward.isDefEq.respectTransparency false in
 store cut no later than the deadline and two heights above the snapshot at
 every honest store, with an anchor step to `X`, puts `X` two heights above the
 snapshot at every honest store. -/
-theorem final_floor_of_anchor_step (Q : FinalQueryAt S A V cfg M) {Ab X : Blk Q.params}
+theorem final_floor_of_anchor_step (Q : FinalQueryAt S A V cfg) {Ab X : Blk Q.params}
     (hs : Obligations.Growing.AnchorStepAt Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Ab X)
     {pA : Fin (Fintype.card V)} {k : Nat}
@@ -201,7 +201,7 @@ theorem final_floor_of_anchor_step (Q : FinalQueryAt S A V cfg M) {Ab X : Blk Q.
       Healing.Growing.HZ Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
         ((Q.trace.state y j).fg.σ X.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   intro y j t ht0 htd hjt hy hX
   obtain ⟨z, j1, j2, hz1, hz2, hA, hX2, hstep⟩ := Obligations.Growing.anchorStepAt_iff.mp hs
@@ -232,7 +232,7 @@ proposal-head passage `hpass`, four designated anchors with the facts of
 per pair whose earlier anchor is two heights above it a high origin above that
 anchor and a report cover with delivery slack, the anchors form the chain that
 `final_progress_of_anchor_chain` reads. -/
-theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hpass : ∀ {p : Fin (Fintype.card V)} {i u : Nat},
@@ -307,7 +307,7 @@ theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
       ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hts (x : Nat) : Q.params.toParams.slotTime x = Q.params.ts x := by
     rw [Q.params.slotTime_eq]; rfl
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -392,9 +392,9 @@ two heights above the snapshot, and each consecutive pair whose earlier anchor i
 two heights above it has a high origin above that anchor and a report cover by
 some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
 acquisition stays explicit. -/
-theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (inputs : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
+theorem final_progress_of_native_anchors (K : DynamicContract S A)
+    (inputs : DynamicPremises S A V cfg K →
+      ∀ Q : FinalQueryAt S A V cfg, ∃ a, Healing.Growing.IsReset Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
       (∀ {p : Fin (Fintype.card V)} {i u : Nat},
         Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) →
@@ -458,10 +458,10 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
               (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
             ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
               ((Q.trace.state z r).fg.σ R.root).h)) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  apply final_progress_of_anchor_chain (C := C) (K := K)
-  intro Hd M hM Q
-  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd M hM Q
+    Dynasty.FinalProgress S A V cfg K := by
+  apply final_progress_of_anchor_chain (K := K)
+  intro Hd Q
+  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd Q
   exact ⟨B, q 3 + 1, final_anchor_chain_of_anchors Q ha hpass hd h0 hsteps⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress

@@ -36,14 +36,14 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 open Compose.Growing
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Post-drain unanimity from its suppliers.** For the own proposal `B` of a drained slot `u`
 by its designated proposer honest through `t_u + Δ`, with `t_u + Δ ≤ b ≤ deadline`, inside the
 deep quarantine or under the high-source cover through the deadline, every honest slot-`u`
 vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
+theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -60,7 +60,7 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
     -- the inputs supplied by the other native lanes
     (ahead : Time) (hahead : 0 ≤ ahead)
-    (hbP : Valset.PairBudget _ (AsChainShape.interface S (cfg.policies M)) ahead Q.run)
+    (hbP : Valset.PairBudget _ (AsChainShape.interface S cfg.epochOf) ahead Q.run)
     (hsnapQ : 0 < Q.params.committeeSize ∧ 0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline ∧
       ∃ c, Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -127,7 +127,7 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
     ∀ x j e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.VoteAt Q.trace.projAC x j e → e.msg.slot = u → Q.trace.time j ≤ b →
       e.msg.head = B.root := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := hsnapQ
   obtain ⟨hbh, hnet, hboot, -, -, hfrac, -, -⟩ := final_native_regime Q le_rfl
@@ -233,7 +233,7 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
     rw [hes] at hsk hkd
     have htk : Q.params.ts u ≤ Q.trace.time j := (AC.ts_le_iff_le_slot Q.params hj0 _).2
         (by rw [hsk]; rfl)
-    refine native_reset_voter_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    refine native_reset_voter_floor S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a Q.deadline hz0 hzb _ _ _ _
           _ _
       hrun pairing events calendar _ _ hac hK (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2)
@@ -251,10 +251,10 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
       exact Healing.Growing.Outcome.time_lt_ts_of_label (hac.localRun.time_nonneg r) hw
         (hes ▸ hl) ((hac.localRun.time_mono hrk.le).trans hkd)
     · intro hcv C s hm hs
-      exact (passHealed hcv C s (native_healed_member_before_proposal S (cfg.policies M) Q.run
+      exact (passHealed hcv C s (native_healed_member_before_proposal S cfg.epochOf Q.run
         Q.hn _ _ hac hti hkd (hes ▸ hs) hm) (hes ▸ hs)).trans hdW
   -- the native reset pivot
-  obtain ⟨D, hsD, hDQ, hviab, hcast⟩ := native_reset_pivot S (cfg.policies M) Q.run Q.hn Q.valid
+  obtain ⟨D, hsD, hDQ, hviab, hcast⟩ := native_reset_pivot S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a Q.deadline hz0
         hzb
     _ _ _ _ _ _ hrun pairing events calendar _ _ hac hK
@@ -284,7 +284,7 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
     exact ⟨hBt.1, hBt.2, (floorAt B edge y j ell e hy hcy hes hjb).2 hBt.1⟩
   -- the duty head is viable at the proposer and at the deadline voter
   have hQp : d.head ∈ ellp.frame.viableHeads := by
-    have hfl := native_reset_proposal_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    have hfl := native_reset_proposal_floor S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.observationBudget Q.gst a Q.deadline hz0 hzb _ _ _ _ _ _ hrun pairing
           _ _ hac
       hK (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2) c hsnap hreset hcover hbh hzi
@@ -330,7 +330,7 @@ set_option backward.isDefEq.respectTransparency false in
 `u` (after the drain of the reset time `a`) by its designated proposer honest through `t_u + Δ`,
 with `t_u + Δ ≤ b ≤ deadline`, inside the deep quarantine or under the high-source cover through
 the deadline, every honest slot-`u` vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
+theorem final_post_drain_unanimous (Q : HealthyQueryAt S A V cfg cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

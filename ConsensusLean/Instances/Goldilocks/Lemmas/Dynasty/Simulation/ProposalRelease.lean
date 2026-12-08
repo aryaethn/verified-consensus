@@ -52,18 +52,18 @@ theorem proposal_guards (st : AsChainShape.State sp R binding) sign release s
 end Local
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- The selected dynasty proposal duty has exactly its canonical signed candidate. -/
 theorem proposal_candidates (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Slot) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
     rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
             (.propose s hs)).2 =
       ((NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
           (nd.st.1 hn).envelope.voteIO)
@@ -95,7 +95,7 @@ theorem proposal_candidates (v : V)
 omit [DecidableEq V] in
 /-- A successful selected proposal passes through the actual engine release guards. -/
 theorem proposal_duty_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Slot) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
     (hp : (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
@@ -105,19 +105,21 @@ theorem proposal_duty_released (v : V)
     (hr : Model.releasable nd.seen
       (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
         (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs) = true)
-    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+    (hd :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).dependencies.ready
       (Model.closure nd.seen)
       (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
         (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs) = true) :
     (rho.dutyStep v nd (.propose s hs)).2 =
       [Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
         (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs] := by
-  have hc := proposal_candidates S P rho hn v nd s hs hsel
+  have hc := proposal_candidates S epochOf rho hn v nd s hs hsel
   rw [hp] at hc
   simp only [Option.map_some, Option.toList_some] at hc
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   have hk : rho.ownKey v ∈
-      rho.sel ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role
+      rho.sel ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
         (.propose s hs)) := hsel
   rw (config := { transparency := .default }) [ite_eq_left hk, hc]
   simp only [Model.releaseAll, hr, hd, Bool.and_self, ite_true]
@@ -127,13 +129,15 @@ theorem proposal_duty_released (v : V)
 transactions as its header input. -/
 theorem proposal_released_of_guards_txs (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (s : Slot) (hs : 0 < s)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+    (pre post : List
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (hschedule :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       pre ++ .propose s hs :: post)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
     (hp : let nd := (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1
       (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
@@ -141,25 +145,27 @@ theorem proposal_released_of_guards_txs (hv : rho.ExecutionValid) {v : V} {i : N
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
         (nd.st.1 hn) s).2 = some (par, info, cs))
     (hguards : let nd := (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1
       let o := Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
         (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs
       Model.releasable nd.seen o = true ∧
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E).dependencies.ready
           (Model.closure nd.seen) o = true) :
     rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
       (.item ⟨par, s, encodeTxs (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1.st.2, info⟩) cs) t := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
   let nd := (rho.runDuties v clk pre).1
-  have hduty := proposal_duty_released S P rho hn v nd s hs hsel par info cs hp
+  have hduty := proposal_duty_released S epochOf rho hn v nd s hs hsel par info cs hp
     hguards.1 hguards.2
   refine ⟨i, Or.inl he, ?_⟩
   simp only [Model.Run.releasesAt, he]
@@ -178,13 +184,15 @@ theorem proposal_released_of_guards_txs (hv : rho.ExecutionValid) {v : V} {i : N
 a canonical object in a local store. The two guard premises are inventory obligations. -/
 theorem proposal_released_of_guards (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (s : Slot) (hs : 0 < s)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+    (pre post : List
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (hschedule :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       pre ++ .propose s hs :: post)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
     (hp : let nd := (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1
       (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
@@ -192,17 +200,18 @@ theorem proposal_released_of_guards (hv : rho.ExecutionValid) {v : V} {i : Nat} 
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
         (nd.st.1 hn) s).2 = some (par, info, cs))
     (hguards : let nd := (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1
       let o := Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
         (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs
       Model.releasable nd.seen o = true ∧
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E).dependencies.ready
           (Model.closure nd.seen) o = true) :
     ∃ x, rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
       (.item ⟨par, s, x, info⟩) cs) t := by
-  exact ⟨_, proposal_released_of_guards_txs S P rho hn hv he s hs pre post hschedule hsel
+  exact ⟨_, proposal_released_of_guards_txs S epochOf rho hn hv he s hs pre post hschedule hsel
     par info cs hp hguards⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation

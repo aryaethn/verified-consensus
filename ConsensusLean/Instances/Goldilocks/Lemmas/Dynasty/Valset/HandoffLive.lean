@@ -51,45 +51,45 @@ blocks have slot time at least `τ` and at least the slot time of `Z₁`. Then t
 log has a handoff entry with entry time in `[τ, slotTime Z₂]`, finalized-entry time at least
 `τ`, and its finalized epoch. -/
 theorem read_handoff_of_fresh_final (S : Setup) {V : Type} [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (M : Valset.Policy (Valset.Slot V))
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+    (cfg : AsChainShape.AdapterConfig V)
+    (r : (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i)) {τ : Time}
     {pre₁ suf₁ pre₂ suf₂ : List (FGBlock (Fintype.card V))} {Z₁ Z₂ : FGBlock (Fintype.card V)}
-    {u₁ w₁ u₂ w₂ : ChainState (Fintype.card V) (PolicyApp (cfg.policies M _).toFGPolicy)}
+    {u₁ w₁ u₂ w₂ : ChainState (Fintype.card V) CanonApp}
     (hr₁ : (pre₁ ++ [Z₁] ++ suf₁).map (·.root) =
-      (AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i)
+      (AsChainShape.interface S cfg.epochOf).readChain r .finalized v i)
     (hm₁ : ∀ x ∈ pre₁ ++ [Z₁] ++ suf₁, ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = x)
     (hu₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } pre₁ = some u₁)
+        registry := canonicalRegistry _ cfg.epochOf } pre₁ = some u₁)
     (ht₁ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } u₁ Z₁ = some w₁)
+        registry := canonicalRegistry _ cfg.epochOf } u₁ Z₁ = some w₁)
     (hτ : τ ≤ (S.params (Model.pubOf r.1) hn).toParams.slotTime (w₁.slots w₁.F))
     (hr₂ : (pre₂ ++ [Z₂] ++ suf₂).map (·.root) =
-      (AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i)
+      (AsChainShape.interface S cfg.epochOf).readChain r .finalized v i)
     (hm₂ : ∀ x ∈ pre₂ ++ [Z₂] ++ suf₂, ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = x)
     (hu₂ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } pre₂ = some u₂)
+        registry := canonicalRegistry _ cfg.epochOf } pre₂ = some u₂)
     (ht₂ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } u₂ Z₂ = some w₂)
+        registry := canonicalRegistry _ cfg.epochOf } u₂ Z₂ = some w₂)
     (hadv : u₂.h < w₂.h)
     (hZ : (S.params (Model.pubOf r.1) hn).toParams.slotTime Z₁.slot ≤
       (S.params (Model.pubOf r.1) hn).toParams.slotTime (w₂.slots w₂.F)) :
-    ∃ lpre h f lpost, (AsChainShape.interface S (cfg.policies M)).finalLog r .finalized v i =
+    ∃ lpre h f lpost, (AsChainShape.interface S cfg.epochOf).finalLog r .finalized v i =
         lpre ++ Valset.Entry.handoff h f :: lpost ∧
-      τ ≤ (AsChainShape.interface S (cfg.policies M)).entryTime r
-        ((AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i) lpre.length ∧
-      (AsChainShape.interface S (cfg.policies M)).entryTime r
-          ((AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i) lpre.length ≤
+      τ ≤ (AsChainShape.interface S cfg.epochOf).entryTime r
+        ((AsChainShape.interface S cfg.epochOf).readChain r .finalized v i) lpre.length ∧
+      (AsChainShape.interface S cfg.epochOf).entryTime r
+          ((AsChainShape.interface S cfg.epochOf).readChain r .finalized v i) lpre.length ≤
         (S.params (Model.pubOf r.1) hn).toParams.slotTime Z₂.slot ∧
-      f = (AsChainShape.interface S (cfg.policies M)).entryFinalizedEpoch r
-        ((AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i) lpre.length ∧
-      τ ≤ (AsChainShape.interface S (cfg.policies M)).entryFinalizedTime r
-        ((AsChainShape.interface S (cfg.policies M)).readChain r .finalized v i) lpre.length := by
-  have hs := Simulation.engine_reachable S (fun n => (cfg.policies M n).toFGPolicy) r.2 hn v i
+      f = (AsChainShape.interface S cfg.epochOf).entryFinalizedEpoch r
+        ((AsChainShape.interface S cfg.epochOf).readChain r .finalized v i) lpre.length ∧
+      τ ≤ (AsChainShape.interface S cfg.epochOf).entryFinalizedTime r
+        ((AsChainShape.interface S cfg.epochOf).readChain r .finalized v i) lpre.length := by
+  have hs := Simulation.engine_reachable S cfg.epochOf r.2 hn v i
   obtain ⟨c, hc, -, hl, hg, hmc⟩ := Binding.readChain_held S _ r hn .finalized v i
   have hc₁ : pre₁ ++ [Z₁] ++ suf₁ = c :=
     stored_eq_of_roots (st := ((r.2.stateBefore i v).st.1 hn).fg)
@@ -98,10 +98,10 @@ theorem read_handoff_of_fresh_final (S : Setup) {V : Type} [Fintype V] [Decidabl
     stored_eq_of_roots (st := ((r.2.stateBefore i v).st.1 hn).fg)
     (hr₂.trans hc) hm₂ hmc
   have hw₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } (pre₁ ++ [Z₁]) = some w₁ := by
+        registry := canonicalRegistry _ cfg.epochOf } (pre₁ ++ [Z₁]) = some w₁ := by
     rw [replay_append, hu₁]; exact ht₁
   have hw₂ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (cfg.policies M _).toFGPolicy } (pre₂ ++ [Z₂]) = some w₂ := by
+        registry := canonicalRegistry _ cfg.epochOf } (pre₂ ++ [Z₂]) = some w₂ := by
     rw [replay_append, hu₂]; exact ht₂
   have hp₂ : pre₂ ++ [Z₂] <+: c := ⟨suf₂, hc₂⟩
   have hf₂ := Binding.held_freshRoots S _ r hn hv hcol v i hi hh hw₂
@@ -129,7 +129,7 @@ theorem read_handoff_of_fresh_final (S : Setup) {V : Type} [Fintype V] [Decidabl
       rw [(stateTransition_latest _ ht₁).2] at hZ₂
       omega
   subst hmid
-  exact Binding.read_handoff_window_entry S cfg M r hn hv hcol .finalized v i hi hh hw₁ hu₂ ht₂
+  exact Binding.read_handoff_window_entry S cfg r hn hv hcol .finalized v i hi hh hw₁ hu₂ ht₂
     hadv hfin hr₂ hm₂ hτ
 
 set_option backward.isDefEq.respectTransparency false in
@@ -140,28 +140,27 @@ in `[t, t + 2D·ΔAC]`: queries at `t` and `t + D·ΔAC` give the two fresh bloc
 `read_handoff_of_fresh_final`. -/
 theorem handoff_window_of_fresh_final {S : Setup} {A : ContractAssumptions S} {V : Type}
     [Fintype V] [DecidableEq V] {cfg : AsChainShape.AdapterConfig V}
-    {C : Valset.Advertisement V} {K : DynamicContract S A}
-    (D R : {X : ℕ+ // DeepAdmits S A X} → Nat) (hF : OnChainFreshFinal S A V cfg C K D R)
-    (H : DynamicPremises S A V cfg C K) (M : Valset.Policy (Valset.Slot V))
-    (hM : M ∈ C.supports) :
-    Valset.HandoffWindow (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V)
-      ((AsChainShape.dynamicAdapter S cfg C).interface M)
-      (shapeProgress (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) V)
+    {K : DynamicContract S A}
+    (D R : {X : ℕ+ // DeepAdmits S A X} → Nat) (hF : OnChainFreshFinal S A V cfg K D R)
+    (H : DynamicPremises S A V cfg K) :
+    Valset.HandoffWindow (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V)
+      ((AsChainShape.dynamicAdapter S cfg).interface)
+      (shapeProgress (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)) V)
       K.toCapabilityContract.base (fun idx => 2 * D idx) (fun idx => D idx + R idx) := by
   rw [Valset.handoffWindow_iff]
   intro g hg idx gst r hvalid hA
-  by_cases hex : (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).Excuse r
+  by_cases hex : (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).Excuse r
   · exact Or.inr hex
   left
-  have hq := ((onChainFreshFinal_iff S A V cfg C K D R).mp hF H M hM gst idx r hvalid
+  have hq := ((onChainFreshFinal_iff S A V cfg K D R).mp hF H gst idx r hvalid
     hA).resolve_right hex
   beta_reduce at hq ⊢
   change some Out.finalized = some g at hg
   obtain rfl := Option.some.inj hg
   intro t v i hi hheal hwin hready
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  have hΔ := ((WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).pt r).env.ΔAC_pos
-  generalize ((WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).pt r).env.ΔAC = Δ
+  have hΔ := ((WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).pt r).env.ΔAC_pos
+  generalize ((WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).pt r).env.ΔAC = Δ
     at hq hwin hΔ ⊢
   push_cast at hwin
   have hD : (0 : Time) ≤ (D idx : Time) * Δ := by positivity
@@ -171,7 +170,7 @@ theorem handoff_window_of_fresh_final {S : Setup} {A : ContractAssumptions S} {V
   obtain ⟨pre₂, suf₂, Z₂, u₂, w₂, hr₂, hm₂, hu₂, ht₂, hadv, hτ₂, hZ₂⟩ :=
     hq hn v i (t + (D idx : Time) * Δ) (by linarith) hi (by linarith) hready
   obtain ⟨lpre, h, f, lpost, he, ht, hub, hf, hft⟩ :=
-    read_handoff_of_fresh_final S cfg M r hn hvalid hex v i hi hready.1 hr₁ hm₁ hu₁ ht₁ hτ₁
+    read_handoff_of_fresh_final S cfg r hn hvalid hex v i hi hready.1 hr₁ hm₁ hu₁ ht₁ hτ₁
       hr₂ hm₂ hu₂ ht₂ hadv (hZ₁.trans hτ₂)
   exact ⟨lpre, h, f, lpost, he, ht, hub.trans (by push_cast; linarith), hf, hft⟩
 
@@ -179,22 +178,21 @@ theorem handoff_window_of_fresh_final {S : Setup} {A : ContractAssumptions S} {V
 `HandoffLive` is the window of `handoff_window_of_fresh_final` at the window's start cut. -/
 theorem handoff_live_of_fresh_final {S : Setup} {A : ContractAssumptions S} {V : Type}
     [Fintype V] [DecidableEq V] {cfg : AsChainShape.AdapterConfig V}
-    {C : Valset.Advertisement V} {K : DynamicContract S A}
-    (D R : {X : ℕ+ // DeepAdmits S A X} → Nat) (hF : OnChainFreshFinal S A V cfg C K D R)
-    (hb : ∀ idx, D idx + R idx ≤ handoffBound S A idx) (H : DynamicPremises S A V cfg C K)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports) :
-    Valset.HandoffLive (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V)
-      ((AsChainShape.dynamicAdapter S cfg C).interface M)
-      (shapeProgress (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) V)
-      K.toCapabilityContract.base K.service := by
+    {K : DynamicContract S A}
+    (D R : {X : ℕ+ // DeepAdmits S A X} → Nat) (hF : OnChainFreshFinal S A V cfg K D R)
+    (hb : ∀ idx, D idx + R idx ≤ handoffBound S A idx) (H : DynamicPremises S A V cfg K) :
+    HandoffLive (WSys ((AsChainShape.dynamicAdapter S cfg).shape) V)
+      ((AsChainShape.dynamicAdapter S cfg).interface)
+      (shapeProgress (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape)) V)
+      K.toCapabilityContract.base K.handoffInterval := by
   intro g hg idx gst r hvalid hA
-  refine ((Valset.handoffWindow_iff _ _ _ _ _ _).mp (handoff_window_of_fresh_final D R hF H M hM)
+  refine ((Valset.handoffWindow_iff _ _ _ _ _ _).mp (handoff_window_of_fresh_final D R hF H)
     g hg idx gst r hvalid hA).imp (fun hq => ?_) id
   intro k v i _ hi hheal hwin hready
-  have hint : ((D idx + R idx : Nat) : Time) ≤ (K.service.handoffInterval idx : Time) := by
+  have hint : ((D idx + R idx : Nat) : Time) ≤ (K.handoffInterval idx : Time) := by
     exact_mod_cast (hb idx).trans (H.handoff idx)
   have hmul := mul_le_mul_of_nonneg_right hint
-    ((WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).pt r).env.ΔAC_pos.le
+    ((WSys ((AsChainShape.dynamicAdapter S cfg).shape) V).pt r).env.ΔAC_pos.le
   obtain ⟨lpre, h, f, lpost, he, ht, -, hf, hft⟩ :=
     hq _ v i hi hheal (by linarith) hready
   exact ⟨lpre, h, f, lpost, he, ht, hf, hft⟩

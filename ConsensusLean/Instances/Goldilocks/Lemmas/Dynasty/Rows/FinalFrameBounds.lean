@@ -14,9 +14,9 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
-private theorem final_frame_timing (Q : HealthyQueryAt S A V cfg M cap) :
+private theorem final_frame_timing (Q : HealthyQueryAt S A V cfg cap) :
     0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
     Healing.cutZ Q.params.toParams Q.gst + Q.params.Δ + 1 ≤
       Q.start + 4 * Q.params.Δ ∧
@@ -37,7 +37,7 @@ private theorem final_frame_timing (Q : HealthyQueryAt S A V cfg M cap) :
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies snapshot timing and native catch-up; local execution
 and relay service remain independent suppliers. -/
-theorem final_native_bounds (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_native_bounds (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H
@@ -56,9 +56,9 @@ theorem final_native_bounds (Q : HealthyQueryAt S A V cfg M cap) :
     apply (Model.sysOf_delivers_iff Q.run.2 _ _ _).mp
     exact Q.healthy.1
   have catchup := Simulation.projectedTrace_catchRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hnet (fun v u hu hub _ hv => Q.healthy.2.1.2 v u hu hub hv)
-  exact native_HZ_le_hmax_of_awake S (cfg.policies M) Q.run Q.hn Q.valid
+  exact native_HZ_le_hmax_of_awake S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget law labels proposer dg ini ownOrigin hrun
     Q.gst ΔF Q.deadline (2 * Q.params.Δ) hold svc catchup
     (final_native_regime Q le_rfl).2.2.2.1 htim.1 y i hy (htim.2.1.trans hlo) hib
@@ -67,7 +67,7 @@ theorem final_native_bounds (Q : HealthyQueryAt S A V cfg M cap) :
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query pays the exact two-delay frame comparison without an
 additional wakefulness, catch-up or coherence hypothesis. -/
-theorem final_native_frame_lag (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_native_frame_lag (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H
@@ -87,11 +87,11 @@ theorem final_native_frame_lag (Q : HealthyQueryAt S A V cfg M cap) :
     apply (Model.sysOf_delivers_iff Q.run.2 _ _ _).mp
     exact Q.healthy.1
   have catchup := Simulation.projectedTrace_catchRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hnet (fun v u hu hub _ hv => Q.healthy.2.1.2 v u hu hub hv)
   have hc := Simulation.projectedTrace_honest_blocks_coherent S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
-  apply native_frameKey_lag_of_awake S (cfg.policies M) Q.run Q.hn Q.valid
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
+  apply native_frameKey_lag_of_awake S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget law labels proposer dg ini ownOrigin hrun
     Q.gst ΔF Q.deadline (2 * Q.params.Δ) hold (Q.start + 4 * Q.params.Δ)
     svc catchup hc

@@ -307,8 +307,8 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Public clocks and restarts stay whole; deliveries and private clocks split at admissions. -/
@@ -317,7 +317,7 @@ noncomputable def nativeSegmentStart (i q : Nat) : Nat := by
   exact match rho.events[i]? with
   | none => 0
   | some e =>
-    let cs := (timedCutsAt S P rho hn e.node i).map Prod.snd
+    let cs := (timedCutsAt S epochOf rho hn e.node i).map Prod.snd
     match e with
     | .deliver _ _ _ => receiptStart cs q
     | .tick _ t => if (S.params (pubOf E) hn).toParams.IsPublic t then 0
@@ -325,18 +325,18 @@ noncomputable def nativeSegmentStart (i q : Nat) : Nat := by
     | .restart _ _ => 0
 
 open Classical in
-theorem nativeSegmentStart_eq (i q : Nat) : nativeSegmentStart S P rho hn i q =
+theorem nativeSegmentStart_eq (i q : Nat) : nativeSegmentStart S epochOf rho hn i q =
     match rho.events[i]? with
     | none => 0
     | some e =>
-      let cs := (timedCutsAt S P rho hn e.node i).map Prod.snd
+      let cs := (timedCutsAt S epochOf rho hn e.node i).map Prod.snd
       match e with
       | .deliver _ _ _ => receiptStart cs q
       | .tick _ t => if (S.params (pubOf E) hn).toParams.IsPublic t then 0
           else receiptStart cs q
       | .restart _ _ => 0 := by rfl
 
-theorem nativeSegmentStart_le (i q : Nat) : nativeSegmentStart S P rho hn i q ≤ q := by
+theorem nativeSegmentStart_le (i q : Nat) : nativeSegmentStart S epochOf rho hn i q ≤ q := by
   classical
   unfold nativeSegmentStart
   split
@@ -350,8 +350,8 @@ theorem nativeSegmentStart_le (i q : Nat) : nativeSegmentStart S P rho hn i q �
     · omega
 
 theorem nativeSegmentStart_idem (i q : Nat) :
-    nativeSegmentStart S P rho hn i (nativeSegmentStart S P rho hn i q) =
-      nativeSegmentStart S P rho hn i q := by
+    nativeSegmentStart S epochOf rho hn i (nativeSegmentStart S epochOf rho hn i q) =
+      nativeSegmentStart S epochOf rho hn i q := by
   classical
   cases he : rho.events[i]? with
   | none => simp only [nativeSegmentStart, he]
@@ -369,7 +369,7 @@ noncomputable def nativeSegmentLength (i a : Nat) : Nat := by
   exact match rho.events[i]? with
   | none => 0
   | some e =>
-    let cs := (timedCutsAt S P rho hn e.node i).map Prod.snd
+    let cs := (timedCutsAt S epochOf rho hn e.node i).map Prod.snd
     match e with
     | .deliver _ _ _ => receiptLength cs a
     | .tick _ t => if (S.params (pubOf E) hn).toParams.IsPublic t then cs.length
@@ -377,18 +377,18 @@ noncomputable def nativeSegmentLength (i a : Nat) : Nat := by
     | .restart _ _ => cs.length
 
 open Classical in
-theorem nativeSegmentLength_eq (i a : Nat) : nativeSegmentLength S P rho hn i a =
+theorem nativeSegmentLength_eq (i a : Nat) : nativeSegmentLength S epochOf rho hn i a =
     match rho.events[i]? with
     | none => 0
     | some e =>
-      let cs := (timedCutsAt S P rho hn e.node i).map Prod.snd
+      let cs := (timedCutsAt S epochOf rho hn e.node i).map Prod.snd
       match e with
       | .deliver _ _ _ => receiptLength cs a
       | .tick _ t => if (S.params (pubOf E) hn).toParams.IsPublic t then cs.length
           else receiptLength cs a
       | .restart _ _ => cs.length := by rfl
 
-theorem nativeSegmentStart_zero (i : Nat) : nativeSegmentStart S P rho hn i 0 = 0 := by
+theorem nativeSegmentStart_zero (i : Nat) : nativeSegmentStart S epochOf rho hn i 0 = 0 := by
   classical
   unfold nativeSegmentStart
   split
@@ -405,14 +405,14 @@ noncomputable def nativeSegmentLabels (i a : Nat) :
     List (Cut (goldilocksNode (S.params (pubOf E) hn))) :=
   match rho.events[i]? with
   | none => []
-  | some e => ((timedCutsAt S P rho hn e.node i).map Prod.snd).drop a
-      |>.take (nativeSegmentLength S P rho hn i a)
+  | some e => ((timedCutsAt S epochOf rho hn e.node i).map Prod.snd).drop a
+      |>.take (nativeSegmentLength S epochOf rho hn i a)
 
-theorem nativeSegmentLabels_eq (i a : Nat) : nativeSegmentLabels S P rho hn i a =
+theorem nativeSegmentLabels_eq (i a : Nat) : nativeSegmentLabels S epochOf rho hn i a =
     match rho.events[i]? with
     | none => []
-    | some e => ((timedCutsAt S P rho hn e.node i).map Prod.snd).drop a
-        |>.take (nativeSegmentLength S P rho hn i a) := by rfl
+    | some e => ((timedCutsAt S epochOf rho hn e.node i).map Prod.snd).drop a
+        |>.take (nativeSegmentLength S epochOf rho hn i a) := by rfl
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

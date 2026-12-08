@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Actual bounded casts extend the start of a drained native proposal. -/
-theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (reset : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)
@@ -56,7 +56,7 @@ theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a :
       (AC.getHead Q.params e.readPoint elly.frame (Q.trace.time j)
         (elly.frame.viableTree (AC.voteDomain Q.params e.readPoint elly.frame u))
         (AC.mergedVoteView Q.params e.readPoint elly.frame u) ((u : Int) - 1)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -108,7 +108,7 @@ theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a :
   apply Healing.Growing.proposal_start_supported_of_sources hac hac.localRun.coherent
     hp hR hd hti hPhi subp hy hcy hes hPsi suby
   · rw [hfp]
-    refine (native_reset_proposal_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    refine (native_reset_proposal_floor S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.observationBudget Q.gst a Q.deadline hz0
       (hzb.trans Q.deadline_bounded) _ _ _ _ _ _ hr.toLocalRun
       (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
@@ -116,7 +116,7 @@ theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a :
       ?_ ?_).1
     · intro x r l O ho hrt
       have hri : r < i := lt_of_not_ge fun h => (hm h).not_gt (hrt.trans_eq hti.symm)
-      have hl := native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+      have hl := native_label_lt_at_proposal S cfg.epochOf Q.run Q.hn Q.valid
         _ (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac hK hfrac
         hci hcall hti hgu hib
         (hr.antitone (le_max_right _ _) ho.1) hri (by

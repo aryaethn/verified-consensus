@@ -10,8 +10,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- A public signing opportunity executes an actual native source-report call,
@@ -20,28 +20,28 @@ theorem projectedTrace_toFG_of_signing_time (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {t : Time}
     (hh : rho.key y ∉ rho.faultyAt t)
     (hp : (S.params (pubOf E) hn).toParams.IsPublic t)
-    (hw : (projectedTrace S P rho hn).awake y t)
+    (hw : (projectedTrace S epochOf rho hn).awake y t)
     (hs : S.sign (pubOf E) y t = true) :
-    ∃ k l, (projectedTrace S P rho hn).projAC.CallAt y k l ∧
-      l.call = .toFG ∧ (projectedTrace S P rho hn).time k = t := by
-  obtain ⟨haw, ht, hhor⟩ := (nativeTrace_awake_iff S P rho hn y t).mp
-    ((projectedTrace_awake S P rho hn y t).mp hw)
+    ∃ k l, (projectedTrace S epochOf rho hn).projAC.CallAt y k l ∧
+      l.call = .toFG ∧ (projectedTrace S epochOf rho hn).time k = t := by
+  obtain ⟨haw, ht, hhor⟩ := (nativeTrace_awake_iff S epochOf rho hn y t).mp
+    ((projectedTrace_awake S epochOf rho hn y t).mp hw)
   obtain ⟨i, he⟩ := List.mem_iff_getElem?.mp (hv.tick_total (rho.key y) t ht hhor hh haw)
-  have hq : NativeTickQuery S P rho hn y (nativeCutMap S P rho hn i) t true i := by
+  have hq : NativeTickQuery S epochOf rho hn y (nativeCutMap S epochOf rho hn i) t true i := by
     rw [nativeTickQuery_iff]
     exact ⟨he, rfl, hp, hs.symm⟩
-  have hc := nativeTickQuery_calendar S P rho hn hv hq
+  have hc := nativeTickQuery_calendar S epochOf rho hn hv hq
   have hm : true ∈ Compose.calendarCalls
-      ((timedCutsAt S P rho hn (rho.key y) i).map Prod.snd) := by
+      ((timedCutsAt S epochOf rho hn (rho.key y) i).map Prod.snd) := by
     rw [hc]; simp
   obtain ⟨l, hl, hcall⟩ := (Compose.calendarCalls_mem _ true).mp hm
   obtain ⟨tc, htc, htc'⟩ := List.mem_map.mp hl
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp htc
-  have hclock := timedCutsAt_clock S P rho hn hv he rfl htc
-  have ha := nativeTrace_at S P rho hn he hj
-  refine ⟨nativeCutMap S P rho hn i + j, l, ?_, ?_, ?_⟩
-  · apply (projectedTrace_projAC_callAt S P rho hn _ _ _).mpr
-    apply (nativeACTrace_callAt S P rho hn _ _ _).mpr
+  have hclock := timedCutsAt_clock S epochOf rho hn hv he rfl htc
+  have ha := nativeTrace_at S epochOf rho hn he hj
+  refine ⟨nativeCutMap S epochOf rho hn i + j, l, ?_, ?_, ?_⟩
+  · apply (projectedTrace_projAC_callAt S epochOf rho hn _ _ _).mpr
+    apply (nativeACTrace_callAt S epochOf rho hn _ _ _).mpr
     refine ⟨?_, ?_⟩
     · simpa only [Model.Event.node, Model.Run.ownKey, rho.key.symm_apply_apply] using ha.1
     · rw [ha.2.2.2.2.1, htc']
@@ -57,12 +57,12 @@ theorem projectedTrace_toFG_by_sign_gap (hv : rho.ExecutionValid) {G : Nat} {b :
     (hp : (S.params (pubOf E) hn).toParams.IsPublic b)
     (hh : rho.key y ∉ rho.faultyAt (b + (G : Time) * E.ΔAC))
     (hw : ∀ t, b ≤ t → t ≤ b + (G : Time) * E.ΔAC →
-      (projectedTrace S P rho hn).awake y t) :
-    ∃ k l, (projectedTrace S P rho hn).projAC.CallAt y k l ∧
-      l.call = .toFG ∧ b ≤ (projectedTrace S P rho hn).time k ∧
-      (projectedTrace S P rho hn).time k ≤ b + (G : Time) * E.ΔAC := by
+      (projectedTrace S epochOf rho hn).awake y t) :
+    ∃ k l, (projectedTrace S epochOf rho hn).projAC.CallAt y k l ∧
+      l.call = .toFG ∧ b ≤ (projectedTrace S epochOf rho hn).time k ∧
+      (projectedTrace S epochOf rho hn).time k ≤ b + (G : Time) * E.ΔAC := by
   obtain ⟨t, hbt, htb, hpub, hsign⟩ := hgap.of_public (y := y) le_rfl hp
-  obtain ⟨k, l, hc, hcall, ht⟩ := projectedTrace_toFG_of_signing_time S P rho hn hv
+  obtain ⟨k, l, hc, hcall, ht⟩ := projectedTrace_toFG_of_signing_time S epochOf rho hn hv
     (fun hf => hh (rho.faultyAt_mono htb hf)) hpub (hw t hbt htb) hsign
   exact ⟨k, l, hc, hcall, ht ▸ hbt, ht ▸ htb⟩
 
