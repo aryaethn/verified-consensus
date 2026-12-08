@@ -1653,6 +1653,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Authentication
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Certificates
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.CleanWindow
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.FinalEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
