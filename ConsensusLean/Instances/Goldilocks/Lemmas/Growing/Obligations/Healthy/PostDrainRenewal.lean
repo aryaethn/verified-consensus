@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.ReportCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNext
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RenewalEscape
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.FoundationSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionMembers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
@@ -98,27 +99,6 @@ private theorem member_supporter_before_at {cm : Time → Finset (Fin sp.n)} {β
     obtain ⟨O, OV, ho, hDO⟩ := Compose.Growing.lock_below_origin_at hp.run hp.noColl hx
       (Or.inl ⟨CV, hf⟩)
     exact source hrk hx hrb ho (hCD.trans hDO)
-
-/-- **The higher-report escape by `T`**: a node honest at its report and at `c_z` reports, by
-`T`, a descendant of `P` at a strictly greater height than `P` (in its store at the report). -/
-def HigherReportBy (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n)) (g : Time)
-    (P : AC.Blk sp.n (List (FG.Att sp.n))) (T : Time) : Prop :=
-  ∃ x q e C, x ∈ H (max (cutZ sp.toParams g) (tr.time q)) ∧ AC.ToFGAt tr.projAC x q e C ∧
-    tr.time q ≤ T ∧ Anc (tr.HonestBlocksAt H) P C ∧
-    ((tr.state x q).fg.σ P.root).h < ((tr.state x q).fg.σ C.root).h
-
-/-- `HigherReportBy` unfolded. -/
-theorem higherReportBy_iff {P : AC.Blk sp.n (List (FG.Att sp.n))} {T : Time} :
-    HigherReportBy tr H g P T ↔ ∃ x q e C, x ∈ H (max (cutZ sp.toParams g) (tr.time q)) ∧
-      AC.ToFGAt tr.projAC x q e C ∧ tr.time q ≤ T ∧ Anc (tr.HonestBlocksAt H) P C ∧
-      ((tr.state x q).fg.σ P.root).h < ((tr.state x q).fg.σ C.root).h :=
-  Iff.rfl
-
-/-- The escape persists to later horizons. -/
-theorem HigherReportBy.mono {P : AC.Blk sp.n (List (FG.Att sp.n))} {T T' : Time}
-    (h : HigherReportBy tr H g P T) (hT : T ≤ T') : HigherReportBy tr H g P T' :=
-  let ⟨x, q, e, C, hx, hto, hq, hPC, hh⟩ := h
-  ⟨x, q, e, C, hx, hto, hq.trans hT, hPC, hh⟩
 
 /-! ### Under the reset premises -/
 
@@ -280,7 +260,7 @@ theorem finalized_below_post_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   rcases hp.finality_below_or_higher_report_at hy hkb hFc with
     h | ⟨z, r, l, C, hz, hrk, hto, hPC, hlt⟩
   · exact Or.inr h
-  · exact Or.inl ⟨z, r, l, C, hz, hto, hp.run.time_mono hrk.le, hPC, hlt⟩
+  · exact Or.inl (higherReportBy_iff.2 ⟨z, r, l, C, hz, hto, hp.run.time_mono hrk.le, hPC, hlt⟩)
 
 /-- **A slot-`(m+1)` cast after a run of slots extending `P` has `P` above its finality and
 viable**, or a higher report extends `P` by the cast. Compare finality using the pre-slot
@@ -354,7 +334,7 @@ theorem cast_viable_or_escape_post_at {cm : Time → Finset (Fin sp.n)} {βK : �
   rcases hp.finality_below_or_higher_report_at hy hjb hFc with
     hFP | ⟨x, r, ell', C, hx, hrj, hto, hPC, hlt⟩
   swap
-  · exact Or.inl ⟨x, r, ell', C, hx, hto, hm hrj.le, hPC, hlt⟩
+  · exact Or.inl (higherReportBy_iff.2 ⟨x, r, ell', C, hx, hto, hm hrj.le, hPC, hlt⟩)
   have hFP' : Anc (tr.HonestBlocksAt H) ell.frame.F P := hFeq ▸ hFP
   have hyz : y ∈ H (max (cutZ sp.toParams g) (tr.time j)) := by
     have hcz := hp.cutZ_lt_reset_at.le.trans ((reset_le_ts_of_drain hp hR).trans
@@ -385,7 +365,7 @@ theorem cast_viable_or_escape_post_at {cm : Time → Finset (Fin sp.n)} {βK : �
             (not_le.mpr (by have := @hstep (m + 1); linarith))
           omega)).symm⟩) with ⟨_, hroot, hhead⟩ | ⟨x, r, ell', C, hx, hrj, hto, hPC, hlt⟩
   · exact Or.inr ⟨hFP', Or.inl ⟨hPv, hfr.symm ▸ hroot, P, hPv, hfr.symm ▸ hhead, .refl⟩⟩
-  · exact Or.inl ⟨x, r, ell', C, hx, hto, hm hrj.le, hPC, hlt⟩
+  · exact Or.inl (higherReportBy_iff.2 ⟨x, r, ell', C, hx, hto, hm hrj.le, hPC, hlt⟩)
 
 /-- The reset service through `b` holds through any earlier horizon. -/
 private theorem resetService_mono {T hold : Time} (hs : ResetService tr H g ΔF b hold)
@@ -409,35 +389,20 @@ theorem post_drain_votes_extend_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     HigherReportBy tr H g P T ∨ ∀ r, u + 1 ≤ r → r ≤ N →
       ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ T →
         e.msg.slot = r → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P := by
-  classical
-  by_cases hesc : HigherReportBy tr H g P T
-  · exact Or.inl hesc
-  right
   have hΔ := sp.toParams.hΔ
   have hts := @Compose.ts_le_ts sp
   have hstep := AC.ts_succ (sp := sp)
-  -- the induction carries every slot from `u + 1` through `r`
-  suffices hall : ∀ r, u + 1 ≤ r → r ≤ N → ∀ s, u + 1 ≤ s → s ≤ r → ∀ y j e,
-      y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ T → e.msg.slot = s →
-        AC.VoteExtends (tr.HonestBlocksAt H) e.msg P from
-    fun r hr hrN => hall r hr hrN r hr le_rfl
-  intro r hr
-  induction r, hr using Nat.le_induction with
-  | base =>
-    intro hrN s hs1 hs2 y j e hy hv hjT hs
-    have hub : sp.ts u + sp.Δ ≤ b := by
-      have := hts (show u + 1 ≤ N by omega); have := @hstep u; linarith
-    obtain rfl : s = u + 1 := by omega
+  refine extend_slots_or_escape (fun hN y j e hy hv hjT hs => ?_)
+    fun hesc m hum hmN hprev => ?_
+  · have hub : sp.ts u + sp.Δ ≤ b := by
+      have := hts hN; have := @hstep u; linarith
     exact reset_unanimous_next_votes_extend_at hp hP hslot hu hun hgu hR hub y j e hy hv
       (hjT.trans hTb) hs
-  | succ m hum ih =>
-    intro hmN
-    have hprev := ih (by omega)
-    have hm1 := hts (show m + 1 ≤ N by omega)
+  · have hm1 := hts (show m + 1 ≤ N by omega)
     have hmb : sp.ts m + sp.Δ ≤ b := by have := @hstep m; linarith
     have hgm : AC.gbar g + 4 * sp.Δ ≤ sp.ts m := (hgu.trans (hts (by omega)))
     have hRm : drainTime sp a ≤ sp.ts (m + 1 : Nat) := hR.trans (hts (by omega))
-    have hnext := extend_next_votes_core_at hp.run hp.noColl (resetService_mono hp.sync hTb)
+    exact extend_next_votes_core_at hp.run hp.noColl (resetService_mono hp.sync hTb)
       hp.catchUp (hprev m hum le_rfl) (by linarith [AC.le_gbar g]) hp.committeeFacts.hP
       (hp.committeeFacts.committeeTAt hp.run hp.noColl) hp.committeeFacts.hsize
       (committee_voted_in_slot_at hp hgm hRm hmb)
@@ -450,11 +415,6 @@ theorem post_drain_votes_extend_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
             (hjT.trans hTb) hearlier with h | h
         · exact absurd (h.mono hjT) hesc
         · exact h)
-    intro s hs1 hs2
-    rcases Nat.lt_or_ge s (m + 1) with hlt | hge
-    · exact hprev s hs1 (by omega)
-    · obtain rfl : s = m + 1 := by omega
-      exact hnext
 
 /-! ### Fresh fast locks and report candidates -/
 
@@ -588,7 +548,7 @@ theorem viable_head_post_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
             hext s hs z q e hz hv ((hm hq.le).trans hkT) hes) hC hsm).symm⟩) with
     h | ⟨x, r, ell', C, hx, hrk, hto, hPC, hlt⟩
   · exact Or.inr h
-  · exact Or.inl ⟨x, r, ell', C, hx, hto, (hm hrk.le).trans hkT, hPC, hlt⟩
+  · exact Or.inl (higherReportBy_iff.2 ⟨x, r, ell', C, hx, hto, (hm hrk.le).trans hkT, hPC, hlt⟩)
 
 /-- **Every `ac_to_fg` call after `t_{u+1} + 2Δ` has a candidate extending `P`**, for a node
 honest at it, through slot `N + 2`, unless a node honest at its report and at `c_z` reports a
