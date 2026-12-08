@@ -58,6 +58,33 @@ def processAttW (σ : ChainState n) (a : Att n) : ChainState n :=
               target := if a.timeout then σ₁.target else insert a.val σ₁.target }
   else σ₁
 
+/-- A timeout at the chain's height is counted as today's rule counts the same timeout naming the
+chain's entry. -/
+theorem processAttW_of_timeout {σ : ChainState n} {a : Att n} (ht : a.timeout = true)
+    (hh : a.h = σ.h) : σ.processAttW a = σ.processAtt { a with T := σ.Th } := by
+  unfold processAttW processAtt
+  have h1 : a.h = σ.h ∧ (a.timeout = true ∨ a.T = σ.Th) := ⟨hh, Or.inl ht⟩
+  have h2 : a.h = σ.h ∧ σ.Th = σ.Th := ⟨hh, rfl⟩
+  rw [ite_eq_left h1, ite_eq_left h2]
+  cases a.fin <;> rfl
+
+/-- Any other attestation is counted as today's rule counts it. -/
+theorem processAttW_of_not {σ : ChainState n} {a : Att n} (h : ¬ (a.timeout = true ∧ a.h = σ.h)) :
+    σ.processAttW a = σ.processAtt a := by
+  unfold processAttW processAtt
+  have hiff : (a.h = σ.h ∧ (a.timeout = true ∨ a.T = σ.Th)) ↔ (a.h = σ.h ∧ a.T = σ.Th) := by
+    constructor
+    · rintro ⟨h1, h2 | h2⟩
+      · exact absurd ⟨h2, h1⟩ h
+      · exact ⟨h1, h2⟩
+    · rintro ⟨h1, h2⟩
+      exact ⟨h1, Or.inr h2⟩
+  by_cases hc : a.h = σ.h ∧ a.T = σ.Th
+  · rw [ite_eq_left (hiff.2 hc), ite_eq_left hc]
+    cases a.fin <;> rfl
+  · rw [ite_eq_right (mt hiff.1 hc), ite_eq_right hc]
+    cases a.fin <;> rfl
+
 end ChainState
 
 /-- The roots that the gate requires for a block read against its parent's state `σ`: the block
@@ -101,6 +128,18 @@ theorem stateTransitionW_isSome_iff {σ : ChainState gp.n} {B : FGBlock gp.n} :
   split_ifs with h
   · exact ⟨fun _ => h, fun _ => rfl⟩
   · exact ⟨fun e => (by cases e), fun h' => absurd h' h⟩
+
+/-- `stateTransitionW` returns the height events of the witnessed counting when its assertions
+hold. -/
+theorem stateTransitionW_eq_some {σ σ' : ChainState gp.n} {B : FGBlock gp.n} :
+    gp.stateTransitionW σ B = some σ' ↔
+      (σ.s < B.slot ∧ ∀ a ∈ B.atts, a.WellFormed ∧ σ.validAttW a) ∧
+      gp.heightEvents
+        { B.atts.foldl ChainState.processAttW { σ with s := B.slot } with L := B.root } = σ' := by
+  unfold stateTransitionW
+  split_ifs with h
+  · exact ⟨fun e => ⟨h, Option.some.inj e⟩, fun ⟨_, e⟩ => congrArg some e⟩
+  · exact ⟨fun e => (nomatch e), fun ⟨h', _⟩ => absurd h' h⟩
 
 /-- The chain state after a chain (oldest first) under a transition `δ` from `σ₀`, or `none` if
 a block is refused. -/
@@ -337,6 +376,22 @@ theorem acceptT_spec {st : KStore P ACP} {B : NodeBlock P ACP} (hnew : st.blocks
   · refine Or.inr ⟨hA, ?_⟩
     unfold acceptT
     simp only [hA, ↓reduceIte]
+
+/-- `acceptT` of a block extending `Σ.F`: today's tree write, `update_finality` with the block's
+recorded state, and the pool. -/
+theorem acceptT_of_anc {st : KStore P ACP} {B : NodeBlock P ACP}
+    (hA : Goldilocks.Anc (insert B st.tree) st.F B) :
+    (acceptT st B).toStore = (Store.updateFinality
+      { st.toStore with blocks := Function.update st.blocks B.root (some B) }
+        (st.σ B.root)).addAtts B.fgPayload := by
+  unfold acceptT
+  simp only [hA, ↓reduceIte]
+
+/-- `acceptT` of a block not extending `Σ.F` changes nothing. -/
+theorem acceptT_of_not_anc {st : KStore P ACP} {B : NodeBlock P ACP}
+    (hA : ¬ Goldilocks.Anc (insert B st.tree) st.F B) : acceptT st B = st := by
+  unfold acceptT
+  simp only [hA, ↓reduceIte]
 
 theorem onBlock_eq_some_iff {st st' : KStore P ACP} {B : NodeBlock P ACP} :
     onBlock δ gate st B = some st' ↔ ∃ st₁, keep δ gate st B = some st₁ ∧ st' = acceptT st₁ B := by

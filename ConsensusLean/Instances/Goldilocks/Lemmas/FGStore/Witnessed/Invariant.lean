@@ -48,7 +48,7 @@ theorem sameRootσ_iff {a b : KStore P ACP} :
 
 /-- A chain extended by one block is linked when the chain is and the block names the chain's
 last root (genesis for the empty chain) as its parent. -/
-private theorem linked_append {c : List (NodeBlock P ACP)} {B : NodeBlock P ACP} :
+theorem linked_append {c : List (NodeBlock P ACP)} {B : NodeBlock P ACP} :
     Store.LinkedFromGenesis P ACP (c ++ [B]) ↔
       Store.LinkedFromGenesis P ACP c ∧
         B.parent = (P.genesisRoot :: c.map Block.root).getLast? := by
@@ -71,7 +71,7 @@ private theorem linked_append {c : List (NodeBlock P ACP)} {B : NodeBlock P ACP}
     rw [h1, h2]
 
 /-- The last root of a chain ending at `A` (genesis for the empty chain). -/
-private theorem lastRoot_of_ends {c : List (NodeBlock P ACP)} {A : NodeBlock P ACP}
+theorem lastRoot_of_ends {c : List (NodeBlock P ACP)} {A : NodeBlock P ACP}
     (h : (c = [] ∧ A = P.genesisBlock acp₀) ∨ c.getLast? = some A) :
     (P.genesisRoot :: c.map Block.root).getLast? = some A.root := by
   rcases h with ⟨rfl, rfl⟩ | h
@@ -369,6 +369,11 @@ theorem kept_keyed {st : KStore P ACP} (h : Reachable δ gate acp₀ st) {r : Na
 theorem genesis_mem_keptSet {st : KStore P ACP} (h : Reachable δ gate acp₀ st) :
     P.genesisBlock acp₀ ∈ st.keptSet :=
   mem_keptSet.2 (inv_of_reachable δ gate acp₀ h).1.genesis
+
+/-- The state of genesis is the initial state. -/
+theorem kept_σ_genesis {st : KStore P ACP} (h : Reachable δ gate acp₀ st) :
+    st.σ P.genesisRoot = FG.ChainState.init P.fg :=
+  (inv_of_reachable δ gate acp₀ h).1.σ_genesis
 
 /-- **`K` is closed under parents.** Every kept block other than genesis has its parent kept. -/
 theorem kept_parent_closed {st : KStore P ACP} (h : Reachable δ gate acp₀ st)
