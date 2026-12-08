@@ -386,6 +386,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRowRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.CallSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ExtraOld
@@ -413,6 +414,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Pending
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PendingRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PoolTrace
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover
@@ -426,10 +428,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLogFG
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ServedCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SignedRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyService
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TallySlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
