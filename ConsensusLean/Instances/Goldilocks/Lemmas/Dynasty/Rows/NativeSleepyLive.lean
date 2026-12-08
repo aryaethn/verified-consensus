@@ -23,6 +23,49 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing Blocks
 
 set_option backward.isDefEq.respectTransparency false in
+/-- A held tip of an honest reader's state at a read point after `t` carries, in its header
+walk, every positive-slot block below it. -/
+private theorem native_header_mem_of_tip {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    {y : Fin (Fintype.card V)} {j : Nat} {T : Time} (hT : 0 ≤ T) (hTh : T ≤ run.2.horizon)
+    (hcut : Regimes.CutAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) j T)
+    (hy : run.2.key y ∉ run.2.faultyAt T)
+    {B C : Blk (S.params (Model.pubOf run.1) hn)} (hpos : 0 < B.slot)
+    (hCt : C ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y j).fg.tree)
+    (hBC : Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun u => {x | run.2.key x ∉ run.2.faultyAt u})) B C) :
+    headerOf (S.params (Model.pubOf run.1) hn) B ∈
+      chainTo ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y j).fg.blocks
+        (C.slot + 1) C := by
+  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
+  let policy := fun n => (P n).toFGPolicy
+  let tr := projectedTrace S policy run.2 hn
+  let sp := S.params (Model.pubOf run.1) hn
+  have hanc := facts.store.lift_anc y j T hT hTh hcut.1 hy B _ hBC hCt
+  have gen := facts.store.genesis y j T hT hTh hcut.1 hy
+  have hsub : (tr.state y j).fg.tree ⊆
+      tr.HonestBlocksAt (fun u => {x | run.2.key x ∉ run.2.faultyAt u}) :=
+    fun X hX => ⟨y, j, T, hT, hcut.1, hy, hX⟩
+  have hcoh : Coherent (tr.state y j).fg.tree :=
+    ⟨facts.coherent.1.mono hsub, fun X hX Z hZ => facts.coherent.2 X (hsub hX) Z (hsub hZ)⟩
+  have hBt : B ∈ (tr.state y j).fg.tree := by
+    by_cases he : B = C
+    · exact he ▸ hCt
+    · exact (Goldilocks.Anc.mem hanc he).1
+  have hgen : B.root ≠ sp.genesisRoot := by
+    intro h
+    have hBg := hcoh.1 hBt gen.1 h
+    rw [hBg] at hpos
+    exact (Nat.lt_irrefl 0) hpos
+  have hmem : headerOf sp B ∈ chainTo (tr.state y j).fg.blocks (B.slot + 1) B := by
+    rw [chainTo_succ_eq, ite_eq_right_of_eq_false _ _ (eq_false hgen)]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  exact (Simulation.chainTo_prefix hcoh gen.1 gen.2.2.2.2 hanc).subset hmem
+
 /-- A block below the native confirmed read of a ready end-of-time reader has its
 header in that reader's confirmed engine read. -/
 theorem native_ready_read_header_mem {V : Type} [Fintype V] [DecidableEq V]
@@ -43,42 +86,45 @@ theorem native_ready_read_header_mem {V : Type} [Fintype V] [DecidableEq V]
   let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
   let policy := fun n => (P n).toFGPolicy
   let tr := projectedTrace S policy run.2 hn
-  let sp := S.params (Model.pubOf run.1) hn
   obtain ⟨hcut, -, -, hread⟩ := native_ready_endCut_read_point S policy run.2 hn hv hc hT hTh hr
-  set j := Simulation.nativeCutMap S policy run.2 hn ((chainTrace run.2).endCut T)
-  set y := run.2.ownKey v
-  have hy : run.2.key y ∉ run.2.faultyAt T := by
-    have hk : run.2.key y = v := run.2.key.apply_symm_apply v
+  have hy : run.2.key (run.2.ownKey v) ∉ run.2.faultyAt T := by
+    have hk : run.2.key (run.2.ownKey v) = v := run.2.key.apply_symm_apply v
     rw [hk]
     exact hr.1
-  have hBC := hBR j hcut
-  change headerOf sp B ∈ (chainTrace run.2).read .confirmed v ((chainTrace run.2).endCut T)
+  change _ ∈ (chainTrace run.2).read .confirmed v ((chainTrace run.2).endCut T)
   rw [hread .confirmed]
-  change headerOf sp B ∈ chainTo (tr.state y j).fg.blocks
-    ((Regimes.readAfter tr y j T).slot + 1) (Regimes.readAfter tr y j T)
-  have hΦ := facts.store.frameOK y j T hT hTh hcut.1 hy
-  have hCt : Regimes.readAfter tr y j T ∈ (tr.state y j).fg.tree :=
-    (Regimes.ac_tips (A := (tr.state y j).ac) hΦ T).1.1
-  have hanc := facts.store.lift_anc y j T hT hTh hcut.1 hy B _ hBC hCt
-  have gen := facts.store.genesis y j T hT hTh hcut.1 hy
-  have hsub : (tr.state y j).fg.tree ⊆
-      tr.HonestBlocksAt (fun u => {x | run.2.key x ∉ run.2.faultyAt u}) :=
-    fun X hX => ⟨y, j, T, hT, hcut.1, hy, hX⟩
-  have hcoh : Coherent (tr.state y j).fg.tree :=
-    ⟨facts.coherent.1.mono hsub, fun X hX Z hZ => facts.coherent.2 X (hsub hX) Z (hsub hZ)⟩
-  have hBt : B ∈ (tr.state y j).fg.tree := by
-    by_cases he : B = Regimes.readAfter tr y j T
-    · exact he ▸ hCt
-    · exact (Goldilocks.Anc.mem hanc he).1
-  have hgen : B.root ≠ sp.genesisRoot := by
-    intro h
-    have hBg := hcoh.1 hBt gen.1 h
-    rw [hBg] at hpos
-    exact (Nat.lt_irrefl 0) hpos
-  have hmem : headerOf sp B ∈ chainTo (tr.state y j).fg.blocks (B.slot + 1) B := by
-    rw [chainTo_succ_eq, ite_eq_right_of_eq_false _ _ (eq_false hgen)]
-    exact List.mem_append_right _ (List.mem_singleton_self _)
-  exact (Simulation.chainTo_prefix hcoh gen.1 gen.2.2.2.2 hanc).subset hmem
+  have hΦ := facts.store.frameOK _ _ T hT hTh hcut.1 hy
+  exact native_header_mem_of_tip S P run hn hv hcol ahead hahead hb hT hTh hcut hy hpos
+    (Regimes.ac_tips (A := (tr.state _ _).ac) hΦ T).1.1 (hBR _ hcut)
+
+/-- A block below the finalized block of a ready end-of-time reader has its header in that
+reader's finalized engine read. -/
+theorem native_ready_finalized_header_mem {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    {v : V} {c T : Time} (hc : 0 ≤ c) (hT : 0 ≤ T) (hTh : T ≤ run.2.horizon)
+    (hr : run.2.point.Ready c v T) {B : Blk (S.params (Model.pubOf run.1) hn)}
+    (hpos : 0 < B.slot)
+    (hBF : ∀ j, Regimes.CutAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) j T →
+      Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun u => {x | run.2.key x ∉ run.2.faultyAt u})) B
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state
+          (run.2.ownKey v) j).fg.F) :
+    headerOf (S.params (Model.pubOf run.1) hn) B ∈ (chainTrace run.2).readAt .finalized v T := by
+  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
+  obtain ⟨hcut, -, -, hread⟩ := native_ready_endCut_read_point S _ run.2 hn hv hc hT hTh hr
+  have hy : run.2.key (run.2.ownKey v) ∉ run.2.faultyAt T := by
+    have hk : run.2.key (run.2.ownKey v) = v := run.2.key.apply_symm_apply v
+    rw [hk]
+    exact hr.1
+  change _ ∈ (chainTrace run.2).read .finalized v ((chainTrace run.2).endCut T)
+  rw [hread .finalized]
+  have hΦ := facts.store.frameOK _ _ T hT hTh hcut.1 hy
+  exact native_header_mem_of_tip S P run hn hv hcol ahead hahead hb hT hTh hcut hy hpos
+    (by have h := hΦ.rooted.1; rw [Goldilocks.Node.frame_eq] at h; exact h.1) (hBF _ hcut)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The original sleepy regime of the Goldilocks contract, in the native shapes:
