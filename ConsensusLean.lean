@@ -332,6 +332,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.LightBudgets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
@@ -1599,6 +1600,7 @@ public import ConsensusLean.Proofs.Faithful.Main
 public import ConsensusLean.Proofs.RegimesRealizable.Basic
 public import ConsensusLean.Proofs.RegimesRealizable.Growth
 public import ConsensusLean.Proofs.RegimesRealizable.Main
+public import ConsensusLean.Proofs.RegimesRealizable.Placement
 public import ConsensusLean.Proofs.RegimesRealizable.Selection
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.BatchMajority
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Counting
