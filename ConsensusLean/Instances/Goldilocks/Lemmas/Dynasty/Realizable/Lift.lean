@@ -9,12 +9,12 @@ public section
 
 /-! # The witness rows from a witness fit
 
-`WitnessFit S M`: at every public parameter set some transaction `x` and slot `z` keep `z` light
-in every table captured on an `x`-only log (`LightWitnessTx`), and a fixed participation committee
-avoids `z` or has at least three keys. Under it every row of `DynamicActive` has a witness
-(`dynamicActive_of_fit`, `witness_rows_of_fit`): the stock witness kernels at transaction `x`,
-with the fault at index `z` of the run PKI, the placed selection (`placeSel`) and its committee,
-and the budgets of `light_budgets`. -/
+`WitnessFit K M`: at every public parameter set some transaction `x` and slot `z` keep `z` light
+in every table captured on an `x`-only log (`LightWitnessTx`), and `z` lies outside any fixed
+participation committee for which one fault does not stay below its tolerance `βK`. Under it
+every row of `DynamicActive` has a witness (`dynamicActive_of_fit`, `witness_rows_of_fit`): the
+stock witness kernels at transaction `x`, with the fault at index `z` of the run PKI, the placed
+selection (`placeSel`) and its committee, and the budgets of `light_budgets`. -/
 
 namespace Consensus.Goldilocks.Dynasty.Realizable
 open Consensus Shape Goldilocks.AsChainShape
@@ -98,7 +98,7 @@ variable (S : Setup) (A : ContractAssumptions S) (cfg : AsChainShape.AdapterConf
 
 /-- The light transaction, the fault index `z` and an honest proposer index `q` of the placed
 committee at an environment. -/
-private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit S M) (E : Env V) :
+private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit K M) (E : Env V) :
     ∃ (x : Tx) (z q : Fin (Fintype.card V)), LightWitnessTx M x z ∧ q ≠ z ∧
       q ∈ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
         E z ∧
@@ -106,7 +106,7 @@ private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit S M) (E
           E z ∨
         3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
           E z).card) := by
-  obtain ⟨x, z, hz, hT⟩ := (witnessFit_iff S M).mp hfit (pubOf E) rfl
+  obtain ⟨x, z, hz, hT⟩ := (witnessFit_iff K M).mp hfit (pubOf E) rfl
   have hpos := fun k => S.vote.committeeSize_pos (pubOf E) k
     (by change 0 < Fintype.card V; omega)
   obtain ⟨hne, hgood⟩ := placedCommittee_fit
@@ -114,7 +114,10 @@ private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit S M) (E
     (fun k T hpk (hk : S.vote.kindSel (pubOf E) k = .fixed T) => by
       have h := hpos k
       rw [hk] at h
-      exact ⟨h, by simpa only [Fin.cast_eq_self] using hT k T hpk hk⟩)
+      refine ⟨h, (hT k T hpk hk).imp (by simpa only [Fin.cast_eq_self] using id) fun hb => ?_⟩
+      have hb' : (1 : ℚ) < 1 / 2 * T.card := hb
+      have : (2 : ℚ) < T.card := by linarith only [hb']
+      exact_mod_cast this)
     (fun k m _ (hk : S.vote.kindSel (pubOf E) k = .sized m) => by
       have h := hpos k
       rw [hk] at h
@@ -308,7 +311,7 @@ private theorem budgets (hP : DynamicPremises S A V cfg C K) (hM : M ∈ C.suppo
 /-- **Every row of `DynamicActive` has a witness under a witness fit.** -/
 theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     (hroom : K.toCapabilityContract.base.params.Room (Fintype.card V))
-    (hM : M ∈ C.supports) (hfit : WitnessFit S M) :
+    (hM : M ∈ C.supports) (hfit : WitnessFit K M) :
     Valset.DynamicActive schema ((AsChainShape.dynamicAdapter S cfg C).shape M)
       ((AsChainShape.dynamicAdapter S cfg C).interface M) K.toCapabilityContract.base := by
   have hn5 := five_le S A K hroom
@@ -325,7 +328,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
   · -- sleepy
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S cfg C M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
+    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S A cfg C K M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     let H := a + (K'.params.latency cap i : Time) * a +
@@ -347,7 +350,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
   · -- healthy
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
-    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S cfg C M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
+    obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ := placement S A cfg C K M hn hfit ⟨a, hΔ, b, hΔF, allAwake⟩
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -395,7 +398,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq, hsD⟩ : ∃ s, s ≠ z ∧ s ≠ q ∧
         (z ∈ placedCommittee F' (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V) z →
           s ∈ placedCommittee F' (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V) z) := by
@@ -449,7 +452,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, w, hsz, hsq, hwD⟩ := outage_indices hn5 hqD hD
     obtain ⟨key, hk0, hk1, hk2⟩ := exists_key key' hn hqz hsz hsq
     have hl : (0 : Time) ≤ (K'.params.lag : Time) * a := mul_nonneg (by positivity) hΔ.le
@@ -492,7 +495,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -521,7 +524,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     let start := max g 0 + (K'.params.heal cap i : Time) * a
@@ -565,7 +568,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, w, hsz, hsq, hwD⟩ := outage_indices hn5 hqD hD
     obtain ⟨key, hk0, hk1, hk2⟩ := exists_key key' hn hqz hsz hsq
     let sl := asleepAlways (kv key hn 2 (by decide))
@@ -600,7 +603,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
     have hΔ : 0 < a := zero_lt_one.trans ha1
     have hΔF : 0 < b := zero_lt_one.trans hb1
     obtain ⟨x, z, q, hz, hqz, hqD, hD⟩ :=
-      placement S cfg C M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
+      placement S A cfg C K M hn hfit (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
     obtain ⟨s, hsz, hsq⟩ := exists_other hn z q
     obtain ⟨key, hk0, hk1, -⟩ := exists_key key' hn hqz hsz hsq
     have hL := progLen_nonneg F' K' cap i (⟨a, hΔ, b, hΔF, allAwake⟩ : Env V)
@@ -646,7 +649,7 @@ theorem witness_rows_of_fit
     (h : ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
       (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A),
       DynamicPremises S A V cfg C K → K.toCapabilityContract.base.params.Room (Fintype.card V) →
-      ∀ M ∈ C.supports, WitnessFit S M) :
+      ∀ M ∈ C.supports, WitnessFit K M) :
     Dynasty.WitnessRowsAll := by
   intro S A V _ _ cfg C K hP hroom M hM
   exact dynamicActive_of_fit S A cfg C K M hP hroom hM (h S A V cfg C K hP hroom M hM)

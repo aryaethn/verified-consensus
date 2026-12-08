@@ -13,8 +13,8 @@ and slot `z` keep `z` below a third of every table captured from a log whose req
 are only the validator of `z`, every governing, read-path and test table of an honest node is such
 a table (`authentic_request_submitted`), so the run meets the FG observation budget and the pair
 budget at every look-ahead (`light_budgets`). A *witness fit* (`WitnessFit`) asks for such a
-transaction and slot at every public parameter set, with the slot outside a small fixed
-participation committee. -/
+transaction and slot at every public parameter set, with the slot outside any fixed participation
+committee that one fault would bring to its tolerance. -/
 
 namespace Consensus.Goldilocks.Dynasty.Realizable
 open Consensus Shape Goldilocks.AsChainShape
@@ -33,20 +33,27 @@ theorem lightWitnessTx_iff (M : Valset.Policy (Valset.Slot V)) (x : Tx) (z : Val
       (∀ y t, Valset.Entry.request y t ∈ L → y = x) →
         3 * (M.snapshot L).2 z < total (M.snapshot L).2 := Iff.rfl
 
-/-- At every public parameter set, some transaction `x` and slot `z` keep `z` light in every
-table captured on an `x`-only log, and a fixed participation committee avoids `z` or has at
-least three keys. -/
-def WitnessFit (S : Setup) (M : Valset.Policy (Valset.Slot V)) : Prop :=
+/-- **Witness fit.** For each public parameter set at this population, choose a transaction `x`
+and a slot `z`. In every log whose request entries all carry `x`, `z` has strictly less than
+one-third of the captured stake; `z` must also lie outside any fixed participation committee for
+which one fault does not stay below its tolerance (`1 < βK·|T|`). The logs include marker-only
+and non-execution logs, and `x` need not be inert. AC committees are fixed by the setup, while FG
+stake comes from the policy, so their fit is a joint property. An idle-stable policy with an inert
+transaction and a positive seed vector fits (`witnessFit_of_idle`). -/
+def WitnessFit {S : Setup} {A : ContractAssumptions S} (K : DynamicContract S A)
+    (M : Valset.Policy (Valset.Slot V)) : Prop :=
   ∀ (pub : Model.Public) (h : pub.n = Fintype.card V), ∃ (x : Tx) (z : Valset.Slot V),
     LightWitnessTx M x z ∧ ∀ k T, S.vote.participationKind = some k →
-      S.vote.kindSel pub k = .fixed T → Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card
+      S.vote.kindSel pub k = .fixed T →
+        Fin.cast h.symm z ∉ T ∨ 1 < K.toCapabilityContract.base.params.βK * T.card
 
 omit [DecidableEq V] in
-theorem witnessFit_iff (S : Setup) (M : Valset.Policy (Valset.Slot V)) :
-    WitnessFit S M ↔ ∀ (pub : Model.Public) (h : pub.n = Fintype.card V),
+theorem witnessFit_iff {S : Setup} {A : ContractAssumptions S} (K : DynamicContract S A)
+    (M : Valset.Policy (Valset.Slot V)) :
+    WitnessFit K M ↔ ∀ (pub : Model.Public) (h : pub.n = Fintype.card V),
       ∃ (x : Tx) (z : Valset.Slot V), LightWitnessTx M x z ∧ ∀ k T,
         S.vote.participationKind = some k → S.vote.kindSel pub k = .fixed T →
-          Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card := Iff.rfl
+          Fin.cast h.symm z ∉ T ∨ 1 < K.toCapabilityContract.base.params.βK * T.card := Iff.rfl
 
 /-- A bound authentic table on such a run is light at `z`. -/
 private theorem bound_below (S : Setup) (cfg : AsChainShape.AdapterConfig V)
