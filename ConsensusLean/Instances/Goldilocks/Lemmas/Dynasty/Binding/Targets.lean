@@ -20,7 +20,7 @@ theorem Binding.execution_binding (S : Setup) (A : ContractAssumptions S)
     ∃ B : Valset.ExecutionBinding
       (WSys (AsChainShape.goldilocks S cfg.epochOf) V)
       M (AsChainShape.interface S cfg.epochOf),
-      B.toExecutionData = AsChainShape.execution S cfg M := by
+      B.toExecutionData = AsChainShape.execution S cfg := by
   classical
   obtain ⟨binding⟩ := K.serviceBinding V C H.advertisement M hM
   have heq := cfg.policy_eq M
@@ -32,7 +32,7 @@ theorem Binding.execution_binding (S : Setup) (A : ContractAssumptions S)
       subst N
       exact binding
     exact transport _ heq
-  refine ⟨{ AsChainShape.execution S cfg M with
+  refine ⟨{ AsChainShape.execution S cfg with
     extraction := fun _ _ => ⟨rfl, rfl⟩
     requestProjection := fun r L => Binding.request_projection _ L
     readBlocks := fun r g v i hv hi =>

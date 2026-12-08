@@ -87,7 +87,8 @@ theorem transition_capture (gp : FG.FGParams) (epochOf : Nat → Nat)
     (ht : stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ s B = some t)
     (hd : s.cfg.dynasty < t.cfg.dynasty) :
     t.cfg.app.applied = Finset.range t.cfg.app.log.length ∧
-      t.cfg.next.weights = Valset.membersOn t.cfg.app.log t.cfg.app.applied := by
+      t.cfg.next.weights = Valset.membersOn t.cfg.app.log t.cfg.app.applied ∧
+      t.cfg.next.index = t.cfg.dynasty + 1 := by
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   dsimp only at hd ⊢
   unfold rotate at hd ⊢
@@ -148,7 +149,47 @@ theorem captured_source_members (gp : FG.FGParams) (epochOf : Nat → Nat)
       rw [hc]; rfl
     dsimp only
     rw [hlog, happ]
-    exact transition_capture gp epochOf ht hd
+    exact ⟨(transition_capture gp epochOf ht hd).1, (transition_capture gp epochOf ht hd).2.1⟩
+
+/-- A captured snapshot's index is the genesis index zero with an empty log and ledger, or
+its source log's marker count plus one. -/
+theorem captured_source_index (gp : FG.FGParams) (epochOf : Nat → Nat)
+    {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
+    (hp : Captured ⟨gp, canonicalRegistry _ epochOf⟩ chain p)
+    (hg : ∀ B ∈ chain, B.root ≠ gp.genesis) (hu : (chain.map (·.root)).Nodup) :
+    let src := AsChainShape.source gp epochOf chain p
+    (p.index = 0 ∧ src.log = [] ∧ src.ledger = []) ∨
+      p.index = Dynasty.markers src.log + 1 := by
+  rcases hp with (rfl | rfl) | ⟨pre, B, suf, r, t, rfl, hs, ht, hd, rfl⟩
+  · left
+    simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      replay, initial, canonicalRegistry]
+  · right
+    simp [AsChainShape.source, AsChainShape.prefixThrough, AsChainShape.committedLog,
+      replay, initial, canonicalRegistry, Dynasty.markers]
+  · have hB := hg B (by simp)
+    have hpre : ∀ X ∈ pre, X.root ≠ B.root := by
+      have hdis := (List.nodup_append.mp (by simpa using hu)).2.2
+      intro X hX he
+      exact hdis X.root (List.mem_map.mpr ⟨X, hX, rfl⟩) B.root (by simp) he
+    have hc : replay ⟨gp, canonicalRegistry _ epochOf⟩ (pre ++ [B]) = some t := by
+      rw [replay_append, hs]; exact ht
+    have hroot : t.cfg.next.captureRoot = B.root := by
+      obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
+      dsimp only at hd ⊢
+      unfold rotate at hd ⊢
+      split_ifs at hd ⊢
+      · rfl
+      · exact (Nat.lt_irrefl _ hd).elim
+    have hprefix := prefixThrough_capture gp.genesis pre B suf hB hpre
+    have hlog : (AsChainShape.source gp epochOf (pre ++ B :: suf) t.cfg.next).log =
+        t.cfg.app.log := by
+      simp only [AsChainShape.source, hroot, hprefix, AsChainShape.committedLog]
+      rw [hc]; rfl
+    right
+    dsimp only
+    rw [hlog, ← replay_markers gp epochOf hc]
+    exact (transition_capture gp epochOf ht hd).2.2
 
 /-- Capture-root identity and prefix membership are properties of the concrete
 source's ledger, including both genesis seeds. -/

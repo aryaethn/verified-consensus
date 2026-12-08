@@ -137,13 +137,12 @@ theorem rootLinked_map {n : Nat} (parent : Nat → Nat) (genesis : Nat)
 set_option backward.isDefEq.respectTransparency false in
 theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
     (candidate : List Nat) (hlast : candidate.getLast? = some root)
-    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg M).actualBlock r b)
+    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg).actualBlock r b)
     (hp : ∀ p ∈ candidate.zip candidate.tail,
       (AsChainShape.decoder S cfg.epochOf r).parent p.2 = p.1)
     (hg : candidate.head?.map (AsChainShape.decoder S cfg.epochOf r).parent =
@@ -211,7 +210,7 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
     · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
       exact held_chain_non_genesis hs root b hb
   · intro x hx
-    apply parent_slot_clean S cfg M r hv hcol x
+    apply parent_slot_clean S cfg r hv hcol x
     rcases List.mem_append.mp hx with hx | hx
     · exact ha x hx
     · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
@@ -231,19 +230,18 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 theorem finalized_prefix_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
     (candidate : List Nat) (hlast : candidate.getLast? = some root)
-    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg M).actualBlock r b)
+    (ha : ∀ b ∈ candidate, (AsChainShape.execution S cfg).actualBlock r b)
     (hp : ∀ p ∈ candidate.zip candidate.tail,
       (AsChainShape.decoder S cfg.epochOf r).parent p.2 = p.1)
     (hg : candidate.head?.map (AsChainShape.decoder S cfg.epochOf r).parent =
       some S.genesisRoot) :
-    (AsChainShape.execution S cfg M).finalizedPrefix r root <+: candidate := by
-  obtain ⟨hn, ik, hik, rfl⟩ := actual_chain_exact S cfg M r hv hcol root hb
+    (AsChainShape.execution S cfg).finalizedPrefix r root <+: candidate := by
+  obtain ⟨hn, ik, hik, rfl⟩ := actual_chain_exact S cfg r hv hcol root hb
     candidate hlast ha hp hg
   let epochOf := cfg.epochOf
   change AsChainShape.finalizedPrefix S epochOf r root <+: _
@@ -294,16 +292,15 @@ private theorem prefixThrough_last {n : Nat} (genesis root : Nat)
 set_option backward.isDefEq.respectTransparency false in
 theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (Shape.WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (root : Nat)
-    (hb : (AsChainShape.execution S cfg M).actualBlock r root)
+    (hb : (AsChainShape.execution S cfg).actualBlock r root)
     (h f : Nat) (marker : (AsChainShape.decoder S cfg.epochOf r).marker root = some (h, f)) :
-    h = (cfg.epochOf (Fintype.card V)).epochOf
+    h = cfg.epochOf
         ((AsChainShape.decoder S cfg.epochOf r).slot root) ∧
-      f = (cfg.epochOf (Fintype.card V)).epochOf
-        ((AsChainShape.execution S cfg M).finalizedSlot r root) := by
+      f = cfg.epochOf
+        ((AsChainShape.execution S cfg).finalizedSlot r root) := by
   classical
   obtain ⟨hn, held, ng⟩ := hb
   let epochOf := cfg.epochOf
@@ -394,7 +391,8 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
           have slot : (AsChainShape.decoder S epochOf r).slot (st.chainState root).F =
               (st.chainState root).cfg.app.slots (st.chainState root).F := by
             rcases List.mem_cons.mp roots with hz | hm
-            · have gen := decoder_fields S epochOf r hn hv hcol _ _ hi hh (Store.tree_coherent hs).2.2
+            · have gen := decoder_fields S epochOf r hn hv hcol _ _ hi hh
+                (Store.tree_coherent hs).2.2
               rw [hz]
               have zero : (st.chainState root).cfg.app.slots S.genesisRoot = 0 := clocks.1
               change (AsChainShape.decoder S epochOf r).slot S.genesisRoot = _

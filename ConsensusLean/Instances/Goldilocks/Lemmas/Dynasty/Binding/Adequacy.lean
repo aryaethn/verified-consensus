@@ -26,7 +26,7 @@ theorem cut_observations_truncate (S : Setup) (epochOf : Nat → Nat)
       ((r.2.truncate b).stateBefore i v).st).reindex (r.2.truncate b).key.symm = _
     rw [state, prev, key]
     rfl
-  · simp only [AsChainShape.interface, AsChainShape.governing]
+  · simp only [AsChainShape.interface, AsChainShape.governingAt]
     rw [state, key]
   · change (fun e => (e.previous, e.current)) ''
       (AsChainShape.interface S epochOf).events ⟨r.1, r.2.truncate b⟩ v i = _
@@ -42,7 +42,7 @@ theorem governing_authentic (S : Setup) (epochOf : Nat → Nat)
     (AsChainShape.interface S epochOf).authentic r s := by
   classical
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  simp only [AsChainShape.interface, AsChainShape.governing, dite_eq_left hn] at hs
+  simp only [AsChainShape.interface, AsChainShape.governingAt, dite_eq_left hn] at hs
   obtain ⟨p, hp, rfl⟩ := hs
   apply stored_authentic S _ r hn hv w hw v i hi _ p
   have hr := Store.chains_replay

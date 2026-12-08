@@ -44,11 +44,10 @@ private theorem receipt_verdict {sp : AC.ACParams} {R : Registry sp.n}
 
 theorem event_verdict {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
-    (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
+    (he : (AsChainShape.execution S cfg).eligibleTest r v i e) :
     e.passed = true ↔
       (0 < total e.previous.snapshot.weights ∧
         2 * total e.previous.snapshot.weights ≤ 3 * mass e.previous.snapshot.weights e.signers) ∧
@@ -81,14 +80,13 @@ theorem event_verdict {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 theorem event_candidate {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
-    (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
+    (he : (AsChainShape.execution S cfg).eligibleTest r v i e) :
     e.previous.chain = e.candidate ∧ e.current.chain = e.candidate ∧
-      (∀ root ∈ e.candidate, (AsChainShape.execution S cfg M).actualBlock r root) ∧
+      (∀ root ∈ e.candidate, (AsChainShape.execution S cfg).actualBlock r root) ∧
       (∀ pair ∈ e.candidate.zip e.candidate.tail,
         (AsChainShape.decoder S cfg.epochOf r).parent pair.2 = pair.1) := by
   classical
@@ -186,12 +184,11 @@ theorem consumed_predecessor_log (S : Setup) (epochOf : Nat → Nat)
 failed quorum tests; no unfinished execution-binding witness is assumed. -/
 theorem event_predecessor_log {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
-    (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
+    (he : (AsChainShape.execution S cfg).eligibleTest r v i e) :
     e.preState = (AsChainShape.interface S cfg.epochOf).commitLog r
       e.candidate.dropLast := by
   classical
@@ -223,11 +220,9 @@ theorem event_predecessor_log {V : Type} [Fintype V] [DecidableEq V]
       · cases he
 
 /-- Both roles of every consumed test are bound, regardless of its pass bit. -/
-theorem event_bounds (S : Setup) (A : ContractAssumptions S)
+theorem event_bounds (S : Setup)
     (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) (hC : K.advertisement V = some C)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
+    (cfg : AsChainShape.AdapterConfig V)
     (r : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
@@ -235,7 +230,7 @@ theorem event_bounds (S : Setup) (A : ContractAssumptions S)
       cfg.epochOf) V).Valid r ∧
       ¬ (WSys (AsChainShape.goldilocks S
         cfg.epochOf) V).Excuse r)
-    (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
+    (he : (AsChainShape.execution S cfg).eligibleTest r v i e) :
     Valset.Bound (AsChainShape.interface S cfg.epochOf) r e.previous ∧
       Valset.Bound (AsChainShape.interface S cfg.epochOf) r e.current := by
   classical
@@ -268,20 +263,6 @@ theorem event_bounds (S : Setup) (A : ContractAssumptions S)
             AsChainShape.receipt_origin_facts ho
           have held := Simulation.new_consumed_candidate_held S
             cfg.epochOf r.2 hn v i receipt hr
-          obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
-          have heq := cfg.policy_eq M
-          let Q : (cfg.epochOf (Fintype.card V)).policy.Serves :=
-            heq.symm ▸ C.serves M hM
-          have bind : Valset.ServiceBinding (cfg.epochOf (Fintype.card V)).policy
-              Q K.service := by
-            have transport : ∀ (N : Valset.Policy (Valset.Slot V)) (h : N = M),
-                Valset.ServiceBinding N (h.symm ▸ C.serves M hM) K.service := by
-              intro N h
-              subst N
-              exact binding
-            exact transport _ heq
-          have adm : (cfg.epochOf (Fintype.card V)).policy.Admissible :=
-            heq.symm ▸ C.admissible M hM
           have bound : ∀ p, Captured
               { (S.params (Model.pubOf r.1) hn).toParams.fg with
                 registry := canonicalRegistry _ cfg.epochOf }
@@ -292,7 +273,7 @@ theorem event_bounds (S : Setup) (A : ContractAssumptions S)
                     cfg.epochOf receipt.candidate p)) := by
             intro p hp
             have result := source_bound S cfg.epochOf r hn hv.1 hv.2 v
-              (i + 1) hi hh Q K.service bind adm ht hl hg hu held p hp (by
+              (i + 1) hi hh ht hl hg hu held p hp (by
                 simp only [AsChainShape.interface, AsChainShape.authentic, dite_eq_left hn]
                 exact ⟨receipt.candidate, ⟨v, i + 1, hi, hh,
                   Or.inr ⟨receipt, hmem, rfl⟩⟩, hl,
@@ -301,7 +282,7 @@ theorem event_bounds (S : Setup) (A : ContractAssumptions S)
                     rw [ht]
                     rfl,
                   p, hp, rfl⟩)
-            simpa only [heq] using result
+            exact result
           exact ⟨bound _ hp, bound _ hc⟩
         · cases he
       · cases he

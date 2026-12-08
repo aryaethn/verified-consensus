@@ -399,15 +399,16 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
   simp only [List.getLast?_concat, Option.some.injEq] at hb
   have hstate : st.fg.chainState (B.parent.getD sp.genesisRoot) = s := by
     have hrep := Store.chains_replay hs (B.parent.getD sp.genesisRoot)
-    rw [← hprefix, hr] at hrep
-    exact (Option.some.inj hrep).symm
+    rw [← hprefix] at hrep
+    exact Option.some.inj (hrep.symm.trans hr)
   have hselect : bestFinal (st.fg.chainState (B.parent.getD sp.genesisRoot)).cfg
       (countingState (st.fg.chainState (B.parent.getD sp.genesisRoot))
         (Store.blockView AsChainShape.encodeAC B)) = some (j, root) := by
     rw [hstate, ← hb]
     exact hbest
   obtain ⟨r, hmem, hrc, hrp, hh, hv, hp, hq, hpass, hroot, ha⟩ :=
-    selected_batch_acceptance epochOf key pre post st B hs htime hadmit hselect before after hseg htips
+    selected_batch_acceptance epochOf key pre post st B hs htime hadmit hselect before after
+      hseg htips
   have hrc' := hrc.trans hcan.symm
   have hrp' := hrp.trans hstate
   refine ⟨r, hmem, hrc', hrp', hh, ?_, ?_, ?_, hpass, hroot, ?_⟩

@@ -78,14 +78,13 @@ set_option backward.isDefEq.respectTransparency false in
 a passed event at an earlier consumed cut. -/
 theorem read_test_coverage {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (run : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (g : Out) (v : V) (i : Nat)
     (hfinal : schema.output .final = some g) :
     (AsChainShape.interface S cfg.epochOf).readChain run g v i = [] ∨
     ∃ j e, j ≤ i ∧ e ∈ (AsChainShape.interface S cfg.epochOf).events run v j ∧
-      e.passed = true ∧ (AsChainShape.execution S cfg M).acceptedCheckpoint run v j e =
+      e.passed = true ∧ (AsChainShape.execution S cfg).acceptedCheckpoint run v j e =
         some ((AsChainShape.interface S cfg.epochOf).readChain run g v i) ∧
       (AsChainShape.interface S cfg.epochOf).readChain run g v i <+: e.candidate := by
   classical
