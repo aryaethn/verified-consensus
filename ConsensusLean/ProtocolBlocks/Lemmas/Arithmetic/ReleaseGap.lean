@@ -2,10 +2,6 @@ module
 public import ConsensusLean.Spec.Problem.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-/-! Mirrors reusable declarations from the Goldilocks `Lemmas` tree:
-* `Obligations/ReleaseGap.lean`
--/
-
 public section
 
 /-! # Release-gap arithmetic
