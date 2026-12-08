@@ -1661,6 +1661,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.CleanWindow
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.FinalEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.JustifiedWindow
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Markers
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Signers
