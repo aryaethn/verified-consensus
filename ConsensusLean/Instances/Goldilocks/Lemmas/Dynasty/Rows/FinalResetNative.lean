@@ -129,7 +129,7 @@ theorem final_reset_native (Q : HealthyQueryAt S A V cfg M cap) :
     simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q))⟩
 
 /-- A run has at most one reset. -/
-private theorem reset_unique {Q : FinalQueryAt S A V cfg M} {a a' : Time}
+private theorem reset_unique {Q : HealthyQueryAt S A V cfg M cap} {a a' : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (ha' : Healing.Growing.IsReset Q.trace
@@ -140,7 +140,7 @@ private theorem reset_unique {Q : FinalQueryAt S A V cfg M} {a a' : Time}
 
 /-- The reset of a final query is inside the deep-source quarantine, from the
 reset alone. -/
-theorem final_isReset_in_quarantine (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_isReset_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := by
@@ -151,7 +151,7 @@ theorem final_isReset_in_quarantine (Q : FinalQueryAt S A V cfg M) {a : Time}
 open Goldilocks.Obligations in
 /-- **The reset drains before the query**: maturity reserves the reset envelope
 and the drain after it, for the reset of the run (it is unique). -/
-theorem final_drain_before_query (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_drain_before_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.drainTime Q.params a ≤ Q.query := by

@@ -366,7 +366,7 @@ set_option backward.isDefEq.respectTransparency false in
 the stock numeric threshold. Row production, exact signing fields and causal
 delivery are independent suppliers, each preserving the same attestation; row
 production is asked only for the acquired reports, those in `Rep`. -/
-theorem final_anchor_rows_of_reporters (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_rows_of_reporters (Q : HealthyQueryAt S A V cfg M cap)
     (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
     (hbudget : selectedBudget Q.run.2
@@ -479,7 +479,7 @@ the signed rows' fields are known at the parent's actual self-naming entry;
 they are transported along equal-height ancestry, including pending
 predecessor finality. Report acquisition (the reports in `Rep`), exact target
 selection and causal delivery remain separate. -/
-theorem final_anchor_rows_of_entry_fields (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_rows_of_entry_fields (Q : HealthyQueryAt S A V cfg M cap)
     (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d hi : Time}
     {t : Time} (ht : 0 ≤ t) (hti : t ≤ hi) (hpre : ∀ i < kX + 1, Q.trace.time i ≤ t)

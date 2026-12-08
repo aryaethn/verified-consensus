@@ -27,7 +27,7 @@ theorem final_cutZ_le_deadline (Q : HealthyQueryAt S A V cfg M cap) :
   linarith
 
 /-- The snapshot cut `c_z` precedes the query. -/
-theorem final_cutZ_le_query (Q : FinalQueryAt S A V cfg M) :
+theorem final_cutZ_le_query (Q : HealthyQueryAt S A V cfg M cap) :
     Healing.cutZ Q.params.toParams Q.gst ≤ Q.query := by
   have hz := Healing.cutZ_le Q.params Q.gst
   have hb : Q.start ≤ Q.query := (le_max_left Q.start 0).trans (final_query_after_ready Q)
@@ -35,7 +35,7 @@ theorem final_cutZ_le_query (Q : FinalQueryAt S A V cfg M) :
   change Healing.cutZ Q.params.toParams Q.gst ≤ AC.gbar Q.gst + 12 * Q.run.1.ΔAC at hz
   linarith [Q.run.1.ΔAC_pos]
 
-theorem native_honest_blocks_subset (Q : FinalQueryAt S A V cfg M) :
+theorem native_honest_blocks_subset (Q : HealthyQueryAt S A V cfg M cap) :
     Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) ⊆
       Q.trace.HonestBlocksAt Q.keys := by
   intro B hB

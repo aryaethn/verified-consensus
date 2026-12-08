@@ -120,7 +120,7 @@ private theorem final_no_restart_before_deadline (Q : HealthyQueryAt S A V cfg M
 
 /-- A row signed by `t` is processed before a later honest call `ΔF` after
 `t`, by a signer still honest at that call. -/
-theorem final_row_service_before_call (Q : FinalQueryAt S A V cfg M)
+theorem final_row_service_before_call (Q : HealthyQueryAt S A V cfg M cap)
     {ΔF hold t : Time}
     (svc : Generic.Service Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst ΔF Q.deadline hold)

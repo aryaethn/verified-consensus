@@ -181,7 +181,7 @@ theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap)
 set_option backward.isDefEq.respectTransparency false in
 /-- The fast-source arm of high-report passage needs no quarantine, even
 after the deep cutoff. It retains the actual report and its fast candidate. -/
-theorem final_fast_high_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_fast_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -245,7 +245,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A post-drain native report is below a healed member already written before
 the report, or is its actual finalized fallback. The lock arm uses only the
 shared AC handlers and does not require report-time quarantine. -/
-theorem final_report_healed_member_or_finalized (Q : FinalQueryAt S A V cfg M)
+theorem final_report_healed_member_or_finalized (Q : HealthyQueryAt S A V cfg M cap)
     {a : Time} {z : Fin (Fintype.card V)} {r : Nat}
     {ell : ACLabel (goldilocksNode Q.params)} {C : Blk Q.params}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
@@ -306,7 +306,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A high native finalized fallback is below a healed origin written before
 the reader cut. Its actual result or optimistic event is retained for later
 label-order transport; the reader itself need not be in quarantine. -/
-theorem final_high_finalized_origin (Q : FinalQueryAt S A V cfg M)
+theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
     {a T : Time}
     (hpre : ∀ k, Q.trace.time k ≤ T →
       Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst (Q.trace.time k))
@@ -375,7 +375,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Outside report-time quarantine, the deadline cover pays the actual deep
 cutoff needed by native finalized-cache provenance. No additional pre-drain
 quarantine premise is imposed on the final query. -/
-theorem final_high_finalized_origin_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_finalized_origin_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     {z : Fin (Fintype.card V)} {r : Nat}
@@ -414,7 +414,7 @@ theorem final_high_finalized_origin_of_cover (Q : FinalQueryAt S A V cfg M) {a :
     hz hrb hzr hng hhigh
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem final_healed_member_before_of_time (Q : FinalQueryAt S A V cfg M)
+private theorem final_healed_member_before_of_time (Q : HealthyQueryAt S A V cfg M cap)
     {a t : Time} {i s : Nat} {C : Blk Q.params}
     (hti : t < Q.trace.time i) (hib : Q.trace.time i ≤ Q.deadline)
     (hC : Compose.Growing.HealedOrigin Q.trace
@@ -438,7 +438,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A high finalized fallback outside quarantine passes a later native proposal.
 The actual earlier healed write supplies its label bound through the native
 committee regime, not through an added timing premise. -/
-theorem final_high_finalized_below_proposal_head (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -488,7 +488,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every high native report passes a later post-drain proposal. The quarantine
 arm uses its high origin; after quarantine the actual report is below a prior
 healed lock or is the finalized fallback. No warm frame window is required. -/
-theorem final_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -584,7 +584,7 @@ theorem final_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- A higher report forces strict growth at the actual native parent, under
 the deadline cover rather than a warm frame window. -/
-theorem final_seed_parent_above_report_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seed_parent_above_report_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -669,7 +669,7 @@ either by the cover time `d` or as the higher-report witness. Report
 acquisition, `cutZ ≤ d` and equal-height placed rows remain explicit: the
 acquisition supplier that fixes the cover time `d`, or the composer that
 chooses it, discharges `cutZ ≤ d`. -/
-theorem final_seed_height_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -813,7 +813,7 @@ equal-height reporter's signed target row and its delivery to the proposer
 before the proposal. The signature and delivery inputs have the shapes of
 `final_anchor_rows_of_reports`; placement in the actual payload or the
 parent's progress is the native own-proposal completeness. -/
-theorem final_seed_rows_of_signatures (Q : FinalQueryAt S A V cfg M)
+theorem final_seed_rows_of_signatures (Q : HealthyQueryAt S A V cfg M cap)
     {x : Nat} {c d : Time} {B Pr X : Blk Q.params}
     (hxd : Q.params.ts x ≤ Q.deadline)
     {p : Fin (Fintype.card V)} {kX q : Nat}
@@ -908,7 +908,7 @@ set_option backward.isDefEq.respectTransparency false in
 proposer before its own proposal call: native healthy service, with the
 proposal at least `ΔF` after `c` and `d` no earlier than the proposal. This
 is the delivery input of `final_seed_rows_of_signatures`. -/
-theorem final_seed_row_delivery (Q : FinalQueryAt S A V cfg M)
+theorem final_seed_row_delivery (Q : HealthyQueryAt S A V cfg M cap)
     {x : Nat} {c d : Time} {X : Blk Q.params}
     (hxd : Q.params.ts x ≤ Q.deadline) (hgc : AC.gbar Q.gst ≤ c)
     (hcx : c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤ Q.params.ts x)
@@ -951,7 +951,7 @@ Its record lock at the entry height is free or names the entry: every report
 of the reporter that high is below the actual proposal parent
 (`final_report_parent_ancestry`), so the lock names the entry on that chain.
 This is the signature input of `final_seed_rows_of_signatures`. -/
-theorem final_seed_signatures (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seed_signatures (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -1077,7 +1077,7 @@ are native (`final_seed_signatures`, `final_seed_row_delivery`); report
 acquisition, the high-source cover and the reset inputs remain explicit, with
 the delivery timing `gbar ≤ c`, `c + ΔF ≤ ts x` and the cover time `d` from
 the proposal on. -/
-theorem final_seed_height_native (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seed_height_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace

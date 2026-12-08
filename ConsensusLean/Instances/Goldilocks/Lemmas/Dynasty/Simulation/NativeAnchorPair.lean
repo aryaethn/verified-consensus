@@ -98,7 +98,7 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hcut' : Q.params.ts x ≤ Q.deadline := by linarith
   have hR : Healing.drainTime Q.params a ≤ Q.params.ts x :=
-    (final_drain_before_query Q ha).trans (ht ▸ hq.le)
+    (final_drain_before_query Q.toHealthyQueryAt ha).trans (ht ▸ hq.le)
   have hFC : Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC > 0 := by
     have := Q.run.1.ΔFG_pos
     have : (0 : Time) ≤ (A.releaseGap : Time) * Q.run.1.ΔAC :=
@@ -119,13 +119,13 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     fun j hj => hr.time_mono hj.le
   have hpk2 : ∀ j < q + 1 + 1, Q.trace.time j ≤ Q.trace.time (q + 1) :=
     fun j hj => hr.time_mono (by omega)
-  have hsrc := final_high_source_cover Q ha hdd
+  have hsrc := final_high_source_cover Q.toHealthyQueryAt ha hdd
   refine ⟨final_anc_of_duty_head Q hpX ho ht hcut' hR hpass hcover,
     final_anchor_step Q hpX ho ht hq hcut hR hpass hcover ?_⟩
   dsimp only
   intro Pr hPr2 hpar heq2
   obtain ⟨_, _, _, _, _, _, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q hpX ho ht
+  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q.toHealthyQueryAt hpX ho ht
     (fun ell d pay hc hcall hd => duty_head_of_cover Q hpX hcut' hR hpass hcover
       (hpX.designated ▸ hc) hcall (hpX.designated ▸ hd) (htime.trans ht)) Pr.root hpar
   have st1 : (Q.trace.state p (q + 1)).fg = ((Simulation.nativeTrace S policy Q.run.2
@@ -148,7 +148,7 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
   have heq : ((Q.trace.state p (q + 1)).fg.σ P.root).h =
       ((Q.trace.state p (q + 1)).fg.σ B.root).h := by
     rw [shP, shB]; exact heq2
-  have hbud := final_step_live_budget Q ho (by simpa only [hpX.slot] using ht)
+  have hbud := final_step_live_budget Q.toHealthyQueryAt ho (by simpa only [hpX.slot] using ht)
     (by simpa only [hpX.slot, ← ht] using hp) (hcut'.trans Q.deadline_bounded) P.root hpar
   have hchain : ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg.chainState
       P.root = ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p
@@ -174,10 +174,10 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     exact (selectedQuorumFacts_liveBudget_iff S (cfg.policies M) Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget _ _).mp hbud
   rw [store_execution_stateAt]
-  exact final_anchor_rows_native_of_cover Q hsrc ha (final_isReset_in_quarantine Q ha)
-    (by linarith) hcut' hgx hR
-    ((final_cutZ_le_query Q).trans (ht ▸ hq.le)) (by linarith) hgc hcx le_rfl hpX ho ht
-    hpar hB1 hBP1 heq (hhigh p (q + 1) _ h0 hpb hpk1 hp hB1) hbudget hrep
+  exact final_anchor_rows_native_of_cover Q.toHealthyQueryAt hsrc ha
+    (final_isReset_in_quarantine Q.toHealthyQueryAt ha) (by linarith) hcut' hgx hR
+    ((final_cutZ_le_query Q.toHealthyQueryAt).trans (ht ▸ hq.le)) (by linarith) hgc hcx
+    le_rfl hpX ho ht hpar hB1 hBP1 heq (hhigh p (q + 1) _ h0 hpb hpk1 hp hB1) hbudget hrep
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Final progress from native anchor pairs.** The four designated anchors of
@@ -259,7 +259,7 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
   have hdd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline := by
     obtain ⟨_, hs0, _, hq0, _, ht0, _⟩ := hd 0
     obtain ⟨_, hs1, _, _, hc1, ht1, _⟩ := hd 1
-    have hdq := final_drain_before_query Q ha
+    have hdq := final_drain_before_query Q.toHealthyQueryAt ha
     have hfs : 0 < A.finalSlots := by
       have := A.two_le_fgSlots
       simp only [ContractAssumptions.finalSlots, ContractAssumptions.fgDelay]
