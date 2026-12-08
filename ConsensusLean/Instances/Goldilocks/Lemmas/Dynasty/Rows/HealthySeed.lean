@@ -18,8 +18,8 @@ public section
 right before the drain time supplies a slot `u` within the recurrence gap after the drain whose
 designated proposer is honest and ready, proposes its own block at `t_u` and stays honest one
 delay later; the slot is after `ḡ + 4Δ` and `c_z − 6Δ`, at least `8Δ` before the query, and early
-enough that `δt` more slots end by the query. `final_seeded_designated` adds it to the four final
-anchors. -/
+enough that `δt` more slots end by the query. `final_seeded_of_start` places it `δt` slots
+before any slot after the query; `final_seeded_designated` adds it to the four final anchors. -/
 
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
@@ -216,6 +216,57 @@ theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     linarith only [htu_hi, hdhi, hGΔ]
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **The post-drain seed before any slot after the query**: for the reset `a` of a final
+query, the honest designated post-drain seed proposal of `healthy_seed_proposal` lies at least
+`δt` slots before every slot `start` that begins after the query. -/
+theorem final_seeded_of_start (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (start : Nat) (hq : Q.query < Q.params.ts start) :
+    ∃ (u : Nat) (Bs : Blk Q.params) (zs : Fin (Fintype.card V)) (qs : Nat),
+      Bs.slot = u ∧
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace zs qs (qs + 1) Bs ∧
+      Q.trace.time (qs + 1) = Q.params.ts u ∧
+      zs = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u ∧
+      Q.run.2.key zs ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ) ∧
+      Healing.drainTime Q.params a ≤ Q.params.ts u ∧
+      Q.params.ts u ≤ Healing.drainTime Q.params a +
+        4 * (((Q.index.1 : Nat) : Time) - 1) * Q.params.Δ ∧
+      AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u ∧
+      Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
+      u + S.δt ≤ start := by
+  have hfit := final_pattern_fits Q
+  have hspan : Q.toHealthyQueryAt.query +
+      (((if Capability.final = .final then finalWindow A else Pattern.single).span : Nat) :
+        Time) * Q.toHealthyQueryAt.grid.slotLen ≤ Q.toHealthyQueryAt.stop := by
+    simp only [↓reduceIte]
+    rw [Q.stop_eq]
+    have hlen : (⟨finalWindow A, Q.index, 1⟩ : Recurrence).len =
+        (Q.index : Nat) + (finalWindow A).span := rfl
+    rw [hlen] at hfit
+    have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
+    have hsl : Q.grid.slotLen = 4 * Q.run.1.ΔAC := rfl
+    change Q.query + _ * Q.grid.slotLen ≤ _
+    rw [hsl] at hfit ⊢
+    have hx : (0 : Time) ≤ ((Q.index : Nat) : Time) := Nat.cast_nonneg _
+    have hD : Q.params.Δ = Q.run.1.ΔAC := rfl
+    push_cast at hfit ⊢
+    nlinarith [Q.deadline_bounded]
+  obtain ⟨u, Bs, zs, qs, h1, h2, h3, h4, h5, h6, h7, h8, h9, -, hδ⟩ :=
+    healthy_seed_proposal Q.toHealthyQueryAt ha hspan
+  refine ⟨u, Bs, zs, qs, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_⟩
+  by_contra hc
+  have hle : start + 1 ≤ u + S.δt := Nat.succ_le_of_lt (not_le.mp hc)
+  have hts := (AC.ts_le_iff Q.params).2 (show ((start + 1 : Nat) : Int) ≤ ((u + S.δt : Nat) : Int)
+    by exact_mod_cast hle)
+  have hΔ : (1 : Time) ≤ Q.params.Δ := Q.run.1.ΔAC_pos
+  simp only [AC.ACParams.ts] at hts hδ hq
+  push_cast at hts hq
+  change Q.query < 4 * Q.params.Δ * (start : Time) at hq
+  linarith only [hts, hδ, hq, hΔ]
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **The final anchors with a post-drain seed**: the four accepted final anchors and, for the
 reset `a`, the honest designated post-drain seed proposal of `healthy_seed_proposal`, at least
 `δt` slots before the first anchor. -/
@@ -251,38 +302,10 @@ theorem final_seeded_designated (Q : FinalQueryAt S A V cfg M) {a : Time}
         Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
         u + S.δt ≤ start := by
   obtain ⟨start, B, q, hmono, h⟩ := final_four_designated Q
-  have hfit := final_pattern_fits Q
-  have hspan : Q.toHealthyQueryAt.query +
-      (((if Capability.final = .final then finalWindow A else Pattern.single).span : Nat) :
-        Time) * Q.toHealthyQueryAt.grid.slotLen ≤ Q.toHealthyQueryAt.stop := by
-    simp only [↓reduceIte]
-    rw [Q.stop_eq]
-    have hlen : (⟨finalWindow A, Q.index, 1⟩ : Recurrence).len =
-        (Q.index : Nat) + (finalWindow A).span := rfl
-    rw [hlen] at hfit
-    have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
-    have hsl : Q.grid.slotLen = 4 * Q.run.1.ΔAC := rfl
-    change Q.query + _ * Q.grid.slotLen ≤ _
-    rw [hsl] at hfit ⊢
-    have hx : (0 : Time) ≤ ((Q.index : Nat) : Time) := Nat.cast_nonneg _
-    have hD : Q.params.Δ = Q.run.1.ΔAC := rfl
-    push_cast at hfit ⊢
-    nlinarith [Q.deadline_bounded]
-  obtain ⟨u, Bs, zs, qs, h1, h2, h3, h4, h5, h6, h7, h8, h9, -, hδ⟩ :=
-    healthy_seed_proposal Q.toHealthyQueryAt ha hspan
-  refine ⟨start, B, q, hmono, h, u, Bs, zs, qs, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_⟩
   obtain ⟨-, hs0, -, hq0, -, ht0, -⟩ := h 0
   simp only [Fin.val_zero, zero_mul, Nat.add_zero] at hs0
   rw [ht0, hs0] at hq0
-  by_contra hc
-  have hle : start + 1 ≤ u + S.δt := Nat.succ_le_of_lt (not_le.mp hc)
-  have hts := (AC.ts_le_iff Q.params).2 (show ((start + 1 : Nat) : Int) ≤ ((u + S.δt : Nat) : Int)
-    by exact_mod_cast hle)
-  have hΔ : (1 : Time) ≤ Q.params.Δ := Q.run.1.ΔAC_pos
-  change Q.query < 4 * Q.params.Δ * (start : Time) at hq0
-  simp only [AC.ACParams.ts] at hts hδ
-  push_cast at hts
-  linarith only [hts, hδ, hq0, hΔ]
+  exact ⟨start, B, q, hmono, h, final_seeded_of_start Q ha start hq0⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
