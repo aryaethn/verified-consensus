@@ -17,13 +17,13 @@ before the query deadline. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- At the final query, an honest report `R` above a slot-`u` block, made before
 `ts r`, lies below the head of every honest slot-`r` proposal up to the cutoff
 `hi ≤ Q.deadline`. The query's health supplies the native regime up to `hi`;
 the frame window and the warm margins stay inputs. -/
-theorem final_report_later_proposal_head (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_later_proposal_head (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u N r m : Nat} {hi : Time} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
@@ -47,7 +47,7 @@ theorem final_report_later_proposal_head (Q : HealthyQueryAt S A V cfg M cap)
       (Q.trace.time c)).2 = some (d, pay)) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
       R d.head := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget

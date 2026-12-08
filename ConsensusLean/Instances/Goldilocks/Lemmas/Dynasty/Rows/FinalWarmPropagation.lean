@@ -29,11 +29,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Resolved honest votes supply confirmation and fast selection extending
 the common floor. No lock compatibility is needed until the veto check. -/
-theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {j r : Nat} {B : Blk Q.params}
     {ell : ACLabel (goldilocksNode Q.params)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
@@ -62,7 +62,7 @@ theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg M cap)
     linarith [Q.params.toParams.hΔ]
   obtain ⟨s, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hrpos)
   let r := s + 1
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let tr := Q.trace
   let H := fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -176,7 +176,7 @@ theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A warm honest proposal supplies both selections at an actual honest update.
 The final query supplies the regime and all counted observation budgets. -/
-theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -196,7 +196,7 @@ theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg M cap)
     (hj : Q.trace.time j ≤ hi) (hB : B ∈ ell.frame.tree) :
     AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
       AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
@@ -216,7 +216,7 @@ theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Warm proposal geometry holds at the supplied update, not merely at an
 existentially chosen update with the same clock. -/
-theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u k r : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -235,7 +235,7 @@ theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
     B ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F B ∧
       B ∈ ell.frame.viableHeads ∧ B ∈ ell.frame.viableTree ell.frame.tree ∧
         ell.frame.viableAncestor B = B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hd := Q.params.toParams.hΔ
   have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
     (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
@@ -267,7 +267,7 @@ theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Every completed warm renewal holds the original proposal as a viable
 head. Later selections may extend it rather than equal it. -/
-theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u k r : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -287,7 +287,7 @@ theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ ∧
       B ∈ ell.frame.viableTree ell.frame.tree ∧
       ell.frame.viableAncestor B = B ∧ B ∈ ell.frame.viableHeads := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hd := Q.params.toParams.hΔ
   have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
     (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
@@ -308,7 +308,7 @@ theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Every warm honest reader has the boundary update, holding the proposal as
 a viable head with both selections resolved to it. Lock veto is separate. -/
-theorem final_warm_boundary_update (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_boundary_update (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -343,7 +343,7 @@ theorem final_warm_boundary_update (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A warm honest proposal is not vetoed at the boundary update. The warm
 window covers the next-slot optimistic origins, not only the target slot. -/
-theorem final_warm_update_no_veto (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_update_no_veto (Q : HealthyQueryAt S A V cfg cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -363,7 +363,7 @@ theorem final_warm_update_no_veto (Q : HealthyQueryAt S A V cfg M cap)
     (hB : B ∈ ell.frame.tree) :
     ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y i).locks ell.frame
       (Q.trace.time i) B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
@@ -397,7 +397,7 @@ tick of `B`'s proposer supplies the early viable call, and warm unanimity makes
 every honest slot-`(u + 1)` vote extend `B`. Health supplies the fault and
 vote-committee bounds up to `hi ≤ Q.deadline` and excludes in-horizon restarts
 after GST. The frame window and the warm proposal stay inputs. -/
-theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg cap)
     {lo hi : Time} {m s₀ u x : Nat} {top : Prop} {J B X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
@@ -422,7 +422,7 @@ theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg M cap)
       cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
@@ -493,7 +493,7 @@ theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A warm proposal is extended by every later honest vote before the cutoff.
 The native early-call induction supplies every successor slot. -/
-theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg cap)
     {lo hi : Time} {m s₀ u k : Nat} {top : Prop} {J B : Blk Q.params}
     {z : Fin (Fintype.card V)}
     (hdl : hi ≤ Q.deadline)
@@ -511,7 +511,7 @@ theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
       AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = r →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
@@ -565,7 +565,7 @@ theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A warm renewal produces an extending fast update. Warm vote propagation
 also discharges receiving-time live-lock compatibility. -/
-theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg cap)
     {lo hi : Time} {m s₀ u k r : Nat} {top : Prop} {J B : Blk Q.params}
     {z y : Fin (Fintype.card V)} {j : Nat}
     (hdl : hi ≤ Q.deadline)
@@ -585,7 +585,7 @@ theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg M cap)
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D ∧
       lo ≤ Q.trace.time j ∧ B ∈ ell.frame.viableHeads := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)

@@ -13,9 +13,9 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
-private theorem final_report_attest_attempt (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_report_attest_attempt (Q : HealthyQueryAt S A V cfg cap)
     {v : Fin (Fintype.card V)} {i : Nat} {C : Blk Q.params}
     (hR : Generic.ReportAt Q.trace v i C) :
     ∃ signed, Q.trace.CallAt v (i + 1) (.fg (.attest C signed)) ∧
@@ -26,7 +26,7 @@ private theorem final_report_attest_attempt (Q : HealthyQueryAt S A V cfg M cap)
     Q.run.2 Q.hn hc hcall ht
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem final_raw_row_at_equal_parent (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_raw_row_at_equal_parent (Q : HealthyQueryAt S A V cfg cap)
     {v p : Fin (Fintype.card V)} {i k : Nat} {c T : Time} {hfront : Nat}
     {B C P : Blk Q.params} {signed : Option (FG.Att (Fintype.card V))}
     (hna : ∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt (max c (Q.trace.time j)) →
@@ -50,7 +50,7 @@ private theorem final_raw_row_at_equal_parent (Q : HealthyQueryAt S A V cfg M ca
     ∃ att j, Q.trace.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
       att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
       att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧ Q.trace.time j ≤ Q.trace.time i := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
@@ -92,12 +92,12 @@ private theorem final_raw_row_at_equal_parent (Q : HealthyQueryAt S A V cfg M ca
     exact final_counted_budget Q
       (fun hf => hv (Q.run.2.faultyAt_mono (le_max_right _ _) hf)) hcount
 
-private theorem final_no_restart_before_deadline (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_no_restart_before_deadline (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
     (hr : Q.trace.RestartAt y k) (hb : Q.trace.time k ≤ Q.deadline) :
     Q.trace.time k ≤ AC.gbar Q.gst := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   obtain ⟨l, hc, hl⟩ := hr
   have hca := (Simulation.nativeACTrace_callAt S policy Q.run.2 Q.hn y k l).mpr
     ((projectedTrace_callAt S policy Q.run.2 Q.hn y k (.ac l)).mp hc)
@@ -120,7 +120,7 @@ private theorem final_no_restart_before_deadline (Q : HealthyQueryAt S A V cfg M
 
 /-- A row signed by `t` is processed before a later honest call `ΔF` after
 `t`, by a signer still honest at that call. -/
-theorem final_row_service_before_call (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_row_service_before_call (Q : HealthyQueryAt S A V cfg cap)
     {ΔF hold t : Time}
     (svc : Generic.Service Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst ΔF Q.deadline hold)
@@ -157,7 +157,7 @@ theorem final_row_service_before_call (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- An actual report supplies a historical well-formed row for the equal-height
 parent; bounded healthy service processes it before the later honest call. -/
-theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg cap)
     {ΔF hold t c T : Time} {hfront : Nat}
     (svc : Generic.Service Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst ΔF Q.deadline hold)
@@ -186,7 +186,7 @@ theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
       att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
       att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧
       Q.trace.time j ≤ t ∧ r < k ∧ Q.trace.ProcessAttAt p r att := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨signed, hatt, htime, hfg⟩ := final_report_attest_attempt Q hR
   have hib : Q.trace.time i ≤ Q.deadline :=
@@ -207,7 +207,7 @@ theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- The signing deadline after a proposal leaves enough delivery time before a
 proposal one final gap later, including the release hold. -/
-theorem final_row_delivery_slack_of_gap (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_row_delivery_slack_of_gap (Q : HealthyQueryAt S A V cfg cap)
     {u x : Nat} {t : Time} (hux : u + A.finalSlots ≤ x)
     (ht : t ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) :
@@ -228,7 +228,7 @@ theorem final_row_delivery_slack_of_gap (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- The signing deadline after a warm proposal leaves enough delivery time
 before a proposal separated by the timeout, including the release hold. -/
-theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg cap)
     {u x : Nat} {t : Time} (hux : u + S.δt ≤ x)
     (ht : t ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) :
@@ -239,7 +239,7 @@ theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg M cap)
     omega) ht
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem source_safe_kind (Q : HealthyQueryAt S A V cfg M cap)
+private theorem source_safe_kind (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {m hfront : Nat} {top : Prop} {J B C : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -278,7 +278,7 @@ private theorem source_safe_kind (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Window geometry supplies safe signing even at the top equality case;
 the actual report then delivers this validator's row before the later call. -/
-theorem final_window_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_window_report_row_delivered (Q : HealthyQueryAt S A V cfg cap)
     {ΔF hold t c T af bf : Time} {hfront m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -327,7 +327,7 @@ theorem final_window_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
 /-- Per-validator report sources assemble the processed-row cover consumed by
 own-round completeness. Source production and source-to-parent ancestry stay
 explicit; neither selection nor renewal is inferred from a report's height. -/
-theorem final_window_rows_cover (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_window_rows_cover (Q : HealthyQueryAt S A V cfg cap)
     {ΔF hold t c T af bf : Time} {hfront m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)

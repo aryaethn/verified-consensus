@@ -36,14 +36,14 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 open Compose.Growing
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Post-drain unanimity from its suppliers.** For the own proposal `B` of a drained slot `u`
 by its designated proposer honest through `t_u + Δ`, with `t_u + Δ ≤ b ≤ deadline`, inside the
 deep quarantine or under the high-source cover through the deadline, every honest slot-`u`
 vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
+theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -127,7 +127,7 @@ theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b 
     ∀ x j e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.VoteAt Q.trace.projAC x j e → e.msg.slot = u → Q.trace.time j ≤ b →
       e.msg.head = B.root := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := hsnapQ
   obtain ⟨hbh, hnet, hboot, -, -, hfrac, -, -⟩ := final_native_regime Q le_rfl
@@ -330,7 +330,7 @@ set_option backward.isDefEq.respectTransparency false in
 `u` (after the drain of the reset time `a`) by its designated proposer honest through `t_u + Δ`,
 with `t_u + Δ ≤ b ≤ deadline`, inside the deep quarantine or under the high-source cover through
 the deadline, every honest slot-`u` vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
+theorem final_post_drain_unanimous (Q : HealthyQueryAt S A V cfg cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

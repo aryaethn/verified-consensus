@@ -22,13 +22,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The reset's healed family has both frontier rows throughout the seed interval.
 Admission supplies quarantine only through the drain window, not the run horizon.
 The original projected trace and historical honest-block universe are retained. -/
-theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
+theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg cap) {a T : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)
@@ -41,7 +41,7 @@ theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
       (Healing.Growing.healedLockFloor Q.params a)
       (Healing.Growing.healedOriginFloor Q.params a) s T := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

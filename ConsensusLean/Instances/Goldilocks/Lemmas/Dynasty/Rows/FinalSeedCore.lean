@@ -22,12 +22,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The accepted bounded native suppliers assemble the execution-independent
 hand-over core. Only the split-slot timing remains as geometric input. -/
-theorem final_seed_core (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ : Nat}
+theorem final_seed_core (Q : HealthyQueryAt S A V cfg cap) {a T : Time} {r σ : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)
@@ -36,7 +36,7 @@ theorem final_seed_core (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ 
     (hσ : Q.params.ts σ + 8 * Q.params.Δ ≤ T) (hrσ : r + Q.params.k ≤ σ + 1) :
     Compose.Growing.SleepyKernel.HandoverCore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst T r σ := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   obtain ⟨_, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
@@ -74,7 +74,7 @@ theorem final_seed_core (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ 
 set_option backward.isDefEq.respectTransparency false in
 /-- A low reader retains the actual reset seed, including its pre-floor label
 and the earlier seed-time holding cut. No quarantine is needed at the read. -/
-theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T t : Time} {r σ i : Nat}
+theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg cap) {a T t : Time} {r σ i : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)
@@ -95,7 +95,7 @@ theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T t : Time} 
       B ∈ (Q.trace.state y i).fg.tree ∧ ∃ c < i,
         Q.trace.time c = Q.params.ts (r - Q.params.k - 3 : Nat) ∧
         B ∈ (Q.trace.state y c).fg.tree := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision

@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Actual bounded casts extend the start of a drained native proposal. -/
-theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (reset : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)
@@ -56,7 +56,7 @@ theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a :
       (AC.getHead Q.params e.readPoint elly.frame (Q.trace.time j)
         (elly.frame.viableTree (AC.voteDomain Q.params e.readPoint elly.frame u))
         (AC.mergedVoteView Q.params e.readPoint elly.frame u) ((u : Int) - 1)) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

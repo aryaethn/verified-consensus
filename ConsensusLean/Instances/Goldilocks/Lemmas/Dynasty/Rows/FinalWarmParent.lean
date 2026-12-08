@@ -13,10 +13,10 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem parent_ancestry_of_global (Q : HealthyQueryAt S A V cfg M cap)
+private theorem parent_ancestry_of_global (Q : HealthyQueryAt S A V cfg cap)
     {p : Fin (Fintype.card V)} {q : Nat} {B X : Blk Q.params}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
@@ -31,7 +31,7 @@ private theorem parent_ancestry_of_global (Q : HealthyQueryAt S A V cfg M cap)
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
   intro st pr hpr
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   obtain ⟨ell, hc, hcall, hf, _, _, _, hfg, d, pay, hd, hX⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -70,7 +70,7 @@ private theorem parent_ancestry_of_global (Q : HealthyQueryAt S A V cfg M cap)
 /-- Conditional transport of the warm proposal's global ancestry into the
 actual later proposal's held parent, at the acceptance pre-state. `hglobal`
 is charged only at the proposal call's own duty head. -/
-theorem final_warm_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_parent_ancestry (Q : HealthyQueryAt S A V cfg cap)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat}
     {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace

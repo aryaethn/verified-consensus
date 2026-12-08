@@ -28,18 +28,18 @@ actual honest supporter of its raw write. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Some honest member of the slot-`u` committee votes at slot `u` by `ts u + Δ`. -/
-theorem final_honest_slot_vote (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem final_honest_slot_vote (Q : HealthyQueryAt S A V cfg cap) {u : Nat}
     (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
     (hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline) :
     ∃ w j e, Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
       AC.VoteAt Q.trace.projAC w j e ∧ e.msg.slot = u ∧
       Q.trace.time j ≤ Q.params.ts u + Q.params.Δ := by
   classical
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hg0 := AC.gbar_nonneg Q.gst
   have hd0 : 0 ≤ Q.params.ts u + Q.params.Δ := by linarith
@@ -89,7 +89,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A bounded honest result (with `D` below its block) or optimistic write of label `s`, after
 `c_z`, has an actual honest supporter voting at slot `s` by the deadline whose vote extends
 `D`. -/
-theorem final_slot_source_supporter (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_slot_source_supporter (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {x : Fin (Fintype.card V)} {r : Nat} {D : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hrb : Q.trace.time r ≤ Q.deadline)
@@ -101,7 +101,7 @@ theorem final_slot_source_supporter (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time q ≤ Q.deadline ∧ AC.VoteAt Q.trace.projAC z q e ∧ e.msg.slot = s ∧
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg D := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -132,7 +132,7 @@ theorem final_slot_source_supporter (Q : HealthyQueryAt S A V cfg M cap)
   · exact Generic.selected_optimistic_supporter_geometry src hrun hac hK hpos hx hrb hf hop
 
 /-- An honest vote of a unanimous slot `u` extending `X` puts `X` below the unanimous head. -/
-private theorem final_unanimous_vote_below (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_unanimous_vote_below (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {P : Blk Q.params} (hP : P ∈ (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})))
     (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
@@ -155,7 +155,7 @@ private theorem final_unanimous_vote_below (Q : HealthyQueryAt S A V cfg M cap)
 /-- A bounded honest result (with `D` below its block) or optimistic write of label `u`, after
 `c_z`, is below the head of a unanimous honest slot `u`: an actual honest supporter of the write
 votes at slot `u` by the deadline, and its head is the unanimous head. -/
-private theorem final_same_slot_below_unanimous (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_same_slot_below_unanimous (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {P : Blk Q.params} (hP : P ∈ (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})))
     (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
@@ -175,7 +175,7 @@ private theorem final_same_slot_below_unanimous (Q : HealthyQueryAt S A V cfg M 
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest fast or slow lock write of block `D` is an optimistic write of `D`, or a result
 whose block is above `D`. -/
-theorem final_lock_same_slot_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_lock_same_slot_source (Q : HealthyQueryAt S A V cfg cap)
     {x : Fin (Fintype.card V)} {r u : Nat} {D : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hlock : (∃ CV, AC.FastLockAt Q.trace.projAC x r u D CV) ∨
@@ -183,7 +183,7 @@ theorem final_lock_same_slot_source (Q : HealthyQueryAt S A V cfg M cap)
     (∃ C CV, AC.ResultAt Q.trace.projAC x r u C CV ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) D C) ∨
       ∃ CV, AC.OptimisticLockAt Q.trace.projAC x r u D CV := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -205,7 +205,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every bounded high origin with a label at most `u` is below the head of a
 unanimous honest slot `u`: an older label through a surviving slot-`u` voter (R2), the label
 `u` through an actual honest supporter of its raw fast-lock write. -/
-theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -221,7 +221,7 @@ theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r m B)
     (hmu : m ≤ u) (hrb : Q.trace.time r ≤ Q.deadline) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -248,7 +248,7 @@ theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {
 
 
 /-- The quarantine at the reset `a`, from the deep cover. -/
-theorem final_reset_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_reset_quarantine (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -267,7 +267,7 @@ set_option backward.isDefEq.respectTransparency false in
 `a` with label `s` has an actual honest supporter voting at slot `s` by the deadline whose
 vote extends the member: the supporter of its result, optimistic or lock write, after `c_z` by
 the reset seed. -/
-theorem final_healed_supporter (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_supporter (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -282,7 +282,7 @@ theorem final_healed_supporter (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       Q.trace.time q ≤ Q.deadline ∧ AC.VoteAt Q.trace.projAC z q e ∧ e.msg.slot = s ∧
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg C := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -338,7 +338,7 @@ set_option backward.isDefEq.respectTransparency false in
 `a` with a label below `u + 1` is below the head of a unanimous honest slot `u`: an older label by
 the deadline-scoped healed votes against a surviving slot-`u` voter, the label `u` through an
 actual honest supporter of its write (`final_healed_supporter`). -/
-theorem final_healed_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_below_unanimous (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -377,7 +377,7 @@ theorem final_healed_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : T
 set_option backward.isDefEq.respectTransparency false in
 /-- Every high origin written before an honest slot-`u + 1` cast, with a label below `u + 1`,
 is below the head of a unanimous honest slot `u`, by `final_high_origin_below_unanimous`. -/
-private theorem final_unanimous_origin_bound (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_unanimous_origin_bound (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -398,7 +398,7 @@ private theorem final_unanimous_origin_bound (Q : HealthyQueryAt S A V cfg M cap
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst v r l O → r < k →
       l < e.msg.slot → Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
@@ -423,7 +423,7 @@ its finalized block below the head `P` of a unanimous honest slot `u`, and `P` i
 voter's store when held there. Earlier high origins pass below `P` by
 `final_high_origin_below_unanimous`; under the cover, earlier healed members by S2 or their
 same-slot supporters. -/
-theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -445,7 +445,7 @@ theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
         (Q.trace.state y k).fg.F P ∧
       (P ∈ (Q.trace.state y k).fg.tree → (Q.trace.state y k).fg.IsViable P) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hbh := Q.deadline_bounded
   obtain ⟨-, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q

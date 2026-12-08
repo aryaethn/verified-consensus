@@ -32,12 +32,12 @@ and seeded vote frame. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The strict writer cut of a held row precedes the vote's label. The native
 selected-group timing excludes a same-slot optimistic writer. -/
-private theorem final_row_origin_label_le (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_row_origin_label_le (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin Q.params.n} {i s : Nat} {ell : ACLabel (goldilocksNode Q.params)}
     {e : AC.Em Q.params (List (FG.Att Q.params.n))}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
@@ -51,7 +51,7 @@ private theorem final_row_origin_label_le (Q : HealthyQueryAt S A V cfg M cap)
     {C : Blk Q.params} {l : Nat}
     (ho : Compose.Growing.OriginBefore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) C l k) : l ≤ s := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -70,12 +70,12 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native sleepy service from `ḡ` through `b`: AC delivery and relay from
 native synchrony, node relay from native acceptance relay, and the catch-up of
 pre-GST acceptances from the native snapshot catch-up. -/
-private theorem final_sleepy_service (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
+private theorem final_sleepy_service (Q : HealthyQueryAt S A V cfg cap) {b : Time}
     (hb : b ≤ Q.deadline) :
     Compose.Growing.SleepyServiceFrom Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.params.Δ (AC.gbar Q.gst)
       (2 * Q.params.Δ) b := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   obtain ⟨_, hnet, hboot, _⟩ := final_native_regime Q hb
@@ -117,13 +117,13 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native committee counts from any slot starting after the reset cut:
 healthy committee members are awake and joined, and the actual selection keeps
 the faulty members below half. -/
-theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
+theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg cap) {b : Time}
     (hb : b ≤ Q.deadline) {σ₀ : Nat}
     (hz : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts σ₀) :
     Compose.Growing.CommitteeBoundsFrom Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       (voteK S cfg.epochOf Q.run.2) σ₀ b := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have calendar := Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn
@@ -146,7 +146,7 @@ theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- After the drain, every live lock at an honest vote of a slot after `σ` has
 label at least the core's floor `r`. -/
-private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg M cap) {T : Time} {r σ : Nat}
+private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg cap) {T : Time} {r σ : Nat}
     (core : Compose.Growing.SleepyKernel.HandoverCore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst T r σ)
     {y : Fin Q.params.n} {i : Nat} {ell : ACLabel (goldilocksNode Q.params)}
@@ -154,7 +154,7 @@ private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg M cap) {T : 
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hc : AC.CastAt Q.trace.projAC y i ell e) (hs : σ < e.msg.slot) :
     ∀ l ∈ AC.liveLocks Q.params e.readPoint.locks ell.frame (Q.trace.time i), r ≤ l.slot := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -179,12 +179,12 @@ private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg M cap) {T : 
 set_option backward.isDefEq.respectTransparency false in
 /-- A high origin written by the reset has a label before every slot after the
 reset's slot: its raw lock is written no earlier than its label's start. -/
-private theorem final_high_origin_label_lt (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_high_origin_label_lt (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {x : Fin Q.params.n} {r m s : Nat} {O : Blk Q.params}
     (ho : Healing.Growing.HighOrigin Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r m O)
     (hra : Q.trace.time r ≤ a) (had : a ≤ Q.deadline) (hs : Q.params.slot a < s) : m < s := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hΔ := Q.params.toParams.hΔ
@@ -210,7 +210,7 @@ with an honest supporting vote of the previous slot is below the voter's
 finalized block or has a viable frozen witness. The covered rows' labels are
 bounded at the vote, the low reset seed is held from the seed-time call, and
 the target's supporting head reaches the frozen voter tree. -/
-private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ : Nat}
+private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg cap) {a T : Time} {r σ : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline) (hT : T ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ)
@@ -236,7 +236,7 @@ private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Tim
     B ∈ ell.frame.viableTree (AC.voterBlockTree Q.params e.readPoint ell.frame (s + 1)) ∨
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B ell.frame.F := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -402,13 +402,13 @@ set_option backward.isDefEq.respectTransparency false in
 deadline is at least `4Δ` after the reset's drain, the healed family of the
 reset satisfies S1 and S2 through the deadline: the selected finite frontier
 induction from the native hand-over core at the split slot before the drain. -/
-theorem final_high_source_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_source_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline) :
     Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -450,7 +450,7 @@ theorem final_high_source_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
 the deep quarantine, or the healed family of the reset satisfies S1 and S2
 through it. Admission keeps the drain inside the quarantine, so the deadline
 either precedes the drain's last `4Δ` or the native cover applies. -/
-theorem final_deep_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_deep_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

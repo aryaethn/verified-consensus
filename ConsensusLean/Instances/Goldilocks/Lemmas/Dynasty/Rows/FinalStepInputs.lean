@@ -14,12 +14,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A held child's replay supplies the observation budget for its installed
 predecessor pair, without requiring a counted certificate at that pair. -/
-theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i : Nat} {t b : Time} {B X : Blk Q.params}
     (ht : 0 ≤ t) (hprefix : ∀ q < i, Q.trace.time q ≤ t)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
@@ -30,7 +30,7 @@ theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
     (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget
         ((st.chainState B.root).cfg.previous, (st.chainState B.root).cfg.current) b := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y i).fg
   have reach := Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y i
   have hXn : X ∈ st.toStore.tree := by
@@ -73,7 +73,7 @@ theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- An honest proposal observation has an earlier successful own source with
 the same stored view, even when the observed caller refuses a duplicate. -/
-theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -86,7 +86,7 @@ theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg M cap)
       B ∈ (Q.trace.state z (k + 1)).fg.tree ∧
       (Q.trace.state z (q + 1 + 1)).fg.σ B.root =
         (Q.trace.state z (k + 1)).fg.σ B.root := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
     intro hf
     apply hp.honest
@@ -115,7 +115,7 @@ theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Native own-round placement discharges shared replay views and predecessor
 budget. Warm ancestry and the processed rows remain explicit suppliers. -/
-theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg cap)
     {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat}
     {B X : Blk Q.params}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
@@ -156,7 +156,7 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
           ∃ a ∈ (E.block (Store.blockView AsChainShape.encodeAC X)).atts,
             a.val = v ∧ a.h = (st.chainState pr).h ∧ a.T = (st.chainState pr).Th) ∧
         (st.chainState pr).ThSlot ≤ u ∧ X.slot = x) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hb : B ∈

@@ -11,7 +11,7 @@ open Shape Goldilocks.AsChainShape
 namespace FinalProgress
 
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-  (cfg : AsChainShape.AdapterConfig V) (M : Valset.Policy (Valset.Slot V))
+  (cfg : AsChainShape.AdapterConfig V)
 
 private theorem mem_chains_of_anc {P : Params} {ACP : Type} {R : Registry P.n}
     {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
@@ -37,14 +37,14 @@ private theorem mem_chains_of_anc {P : Params} {ACP : Type} {R : Registry P.n}
 
 /-- A final query is a healthy final-capability query over the whole horizon, read one
 final latency after the query. -/
-structure FinalQueryAt extends HealthyQueryAt S A V cfg M .final where
+structure FinalQueryAt extends HealthyQueryAt S A V cfg .final where
   stop_eq : stop = run.2.horizon
   reserve : query +
     ((goldilocksContract A (contract_coefficients S A)).params.latency .final index : Nat) *
       run.1.ΔAC ≤ run.2.cutTime cut
 
 namespace FinalQueryAt
-variable {S A V cfg M} (Q : FinalQueryAt S A V cfg M)
+variable {S A V cfg} (Q : FinalQueryAt S A V cfg)
 
 /-- The reserved query has the ordinary latency budget through the actual cut. -/
 theorem latency_bounded : Q.query +
@@ -93,7 +93,7 @@ end FinalQueryAt
 
 /-- Four anchors on the projected native cuts. Acceptance, ancestry and height
 steps are retained jointly; arithmetic alone cannot inhabit this witness. -/
-structure FinalWindowAt (Q : FinalQueryAt S A V cfg M) where
+structure FinalWindowAt (Q : FinalQueryAt S A V cfg) where
   start : Nat
   gap : Nat
   gap_two : 2 ≤ gap
@@ -127,8 +127,8 @@ structure FinalWindowAt (Q : FinalQueryAt S A V cfg M) where
 
 /-- Cache acceptance of the first window anchor suffices for the actual read;
 the decoder time is proved from held metadata, never supplied independently. -/
-theorem read_of_window (Q : FinalQueryAt S A V cfg M)
-    (W : FinalWindowAt S A V cfg M Q)
+theorem read_of_window (Q : FinalQueryAt S A V cfg)
+    (W : FinalWindowAt S A V cfg Q)
     (cache : W.block 0 ∈ ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.chains
       ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F.root) :
     ∃ root ∈ (AsChainShape.interface S cfg.epochOf).readChain
@@ -139,15 +139,15 @@ theorem read_of_window (Q : FinalQueryAt S A V cfg M)
 
 /-- Consume an actual-query cache supplier, retaining all policy and runtime
 premises. Missing native window laws remain arguments, not endpoint hypotheses. -/
-theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (capture : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M,
+theorem final_progress_of_capture (K : DynamicContract S A)
+    (capture : DynamicPremises S A V cfg K →
+      ∀ Q : FinalQueryAt S A V cfg,
       ∃ B : Blk Q.params,
         B ∈ ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.chains
           ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F.root ∧
         Q.query ≤ Q.params.toParams.slotTime B.slot) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  intro H M hM
+    Dynasty.FinalProgress S A V cfg K := by
+  intro H
   dsimp only
   intro gst idx r hv h
   by_cases hc : r.2.HashCollision
@@ -165,32 +165,32 @@ theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContr
     · exact r.1.ΔAC_pos.le
     · exact Nat.le_succ _
     · exact le_rfl
-  let Q : FinalQueryAt S A V cfg M :=
+  let Q : FinalQueryAt S A V cfg :=
     { run := r, hn := Fintype.card_pos_iff.mpr ⟨v⟩, index := idx, gst := gst,
       query := t, stop := r.2.horizon, reader := v, cut := i, valid := hv,
       noCollision := hc, observationBudget := h.2.1, healthy := h.1, progress := h.2.2,
       stop_bounded := le_rfl, mature := hm, query_stop := hs, cut_bound := hi,
       query_deadline := hq, ready := hr, stop_eq := rfl, reserve := hres }
-  obtain ⟨B, hB, fresh⟩ := capture H M hM Q
+  obtain ⟨B, hB, fresh⟩ := capture H Q
   exact Q.read_of_capture hB fresh
 
 /-- Separate the four-anchor supplier from native cache adoption. Neither
 supplier may replace the policy-built run by a stock handler execution. -/
-theorem final_progress_of_window (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (window : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M, Nonempty (FinalWindowAt S A V cfg M Q))
-    (cache : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
-      ∀ (Q : FinalQueryAt S A V cfg M) (W : FinalWindowAt S A V cfg M Q),
+theorem final_progress_of_window (K : DynamicContract S A)
+    (window : DynamicPremises S A V cfg K →
+      ∀ Q : FinalQueryAt S A V cfg, Nonempty (FinalWindowAt S A V cfg Q))
+    (cache : DynamicPremises S A V cfg K →
+      ∀ (Q : FinalQueryAt S A V cfg) (W : FinalWindowAt S A V cfg Q),
         ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.toStore.Anc (W.block 0)
           ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  apply final_progress_of_capture S A V cfg C K
-  intro H M hM Q
-  obtain ⟨W⟩ := window H M hM Q
+    Dynasty.FinalProgress S A V cfg K := by
+  apply final_progress_of_capture S A V cfg K
+  intro H Q
+  obtain ⟨W⟩ := window H Q
   have hr := Simulation.engine_reachable S
     cfg.epochOf Q.run.2 Q.hn Q.reader Q.cut
   refine ⟨W.block 0,
-    mem_chains_of_anc hr (Store.cache_invariants hr).1 (cache H M hM Q W) ?_,
+    mem_chains_of_anc hr (Store.cache_invariants hr).1 (cache H Q W) ?_,
     W.fresh.le.trans (W.proposal_time 0).le⟩
   intro he
   have hz : (W.block 0).slot = 0 := congrArg (·.slot) he

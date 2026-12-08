@@ -18,11 +18,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Every completed warm renewal has an actual update strictly before the
 reader. Neither a signing tick nor future reader honesty is assumed. -/
-theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i u r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hbound : Q.trace.time i ≤ Q.deadline)
@@ -51,7 +51,7 @@ theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- An unvetoed resolved extending selection becomes an actual extending fast update: the
 selection kernel of `final_renewal_fast_update`, with no live lock conflicting with `B`. -/
-theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {j r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}
@@ -70,7 +70,7 @@ theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg M cap)
     ∃ W CV, AC.FastUpdateAt Q.trace.projAC y j r W CV ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B W := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
@@ -89,7 +89,7 @@ theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A resolved extending selection becomes an actual extending fast update.
 Only native frame coherence is used; lock compatibility is still a history input. -/
-theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {j r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}
@@ -110,7 +110,7 @@ theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
     ∃ W CV, AC.FastUpdateAt Q.trace.projAC y j r W CV ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B W := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
@@ -122,7 +122,7 @@ theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Choose a recent completed renewal even when the requested index is old.
 Its moving floor supplies the original report contract's witness for that index. -/
-theorem final_renewal_reader_witness (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_renewal_reader_witness (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i u : Nat} {B : Blk Q.params}
     {ell : ACLabel (goldilocksNode Q.params)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))

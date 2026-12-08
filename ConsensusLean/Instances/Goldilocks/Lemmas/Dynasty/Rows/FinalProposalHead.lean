@@ -9,12 +9,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- **Every earlier high origin is below a bounded honest proposal head** at the final
 query, after its reset. The deep cover through the deadline comes from the reset
 (`final_deep_cover`), and the passage from `final_high_origin_below_proposal_head_of_cover`. -/
-theorem final_high_origin_below_proposal_head (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_high_origin_below_proposal_head (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     {p : Fin (Fintype.card V)} {i u : Nat}

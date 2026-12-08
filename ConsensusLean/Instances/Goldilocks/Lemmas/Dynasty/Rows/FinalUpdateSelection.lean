@@ -26,11 +26,11 @@ acceptance at `t_u` reaches every honest call from `t_{u+1}` on before the freez
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The own proposal is accepted by its proposer at the next cut, at `t_u`, and is held. -/
-theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg cap) {u : Nat}
     {B : AsChainShape.Blk Q.params} {z : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace z q k B)
@@ -39,7 +39,7 @@ theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
     Q.trace.projAC.AcceptAt z (k + 1) B ∧ Q.trace.time (k + 1) = Q.trace.time k ∧
       Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (k + 1)) ∧
       B ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨-, -, -, -, -, hkc, -⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   obtain ⟨hacc, htk1⟩ := projected_accept_ac_next S policy Q.run.2 Q.hn hkc
@@ -56,7 +56,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The own proposal is held at a later honest call.** For the own proposal `B` of slot `u`
 after GST by a proposer honest at `t_u`, every honest call from `t_{u+1}` up to the deadline
 whose frame's finality is below `B` holds `B` in its frame. -/
-theorem final_own_proposal_held_at_call (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem final_own_proposal_held_at_call (Q : HealthyQueryAt S A V cfg cap) {u : Nat}
     (hgu : AC.gbar Q.gst ≤ Q.params.ts u)
     {B : AsChainShape.Blk Q.params} {z : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
@@ -70,7 +70,7 @@ theorem final_own_proposal_held_at_call (Q : HealthyQueryAt S A V cfg M cap) {u 
     (hFB : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
       ell.frame.F B) :
     B ∈ ell.frame.tree := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨-, hnet, hboot, -, -, -, hnr, -⟩ := final_native_regime Q hjd
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -105,7 +105,7 @@ GST (`gbar + 4Δ ≤ t_u`) with the update tick `t_u + 6Δ` before the deadline,
 quarantine or under the high-source cover, every honest update of slot `u` whose store's
 finality is compatible with `B` holds `B` and selects it: the raw confirmation and the fast
 selection return `B`, no live lock conflicts with it, and the update writes its confirmation. -/
-theorem final_post_drain_update_selection_of (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_post_drain_update_selection_of (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -136,7 +136,7 @@ theorem final_post_drain_update_selection_of (Q : HealthyQueryAt S A V cfg M cap
       (Q.trace.projAC.post j).latestConfirmed =
         (AC.updateLatestConfirmed Q.params (Q.trace.projAC.state y j) ell.frame
           B).latestConfirmed := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨hbh, hnet, hboot, hawake, hf, hcs, hnr, -⟩ := final_native_regime Q le_rfl
   have hgr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -201,7 +201,7 @@ designated proposer honest through `t_u + Δ`, after GST (`gbar + 4Δ ≤ t_u`) 
 every honest update of slot `u` holds `B` and selects it: the raw confirmation and the fast
 selection return `B`, no live lock conflicts with it, and the update writes its confirmation.
 The update's finality compares with `B` by `final_finalized_compatible_before_update`. -/
-theorem final_post_drain_update_selection (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_post_drain_update_selection (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

@@ -48,7 +48,7 @@ before the write, of a slot whose votes already extend `P`. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A held high target is viable, or an earlier strictly higher report extends it.** At a
@@ -58,7 +58,7 @@ optimistic write labelled at most the cut's slot, is viable in the store, or a n
 the horizon reported before the cut a held block above it, strictly higher in its store. A
 lower target is below a held entry of height `hmax - 1`, a tight one below `J`; either entry is
 the target of an honest row, whose signer reported higher first. -/
-theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -91,7 +91,7 @@ theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) 
         AC.ToFGAt Q.trace.projAC z r e C ∧ C ∈ (Q.trace.state z r).fg.tree ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
         ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ C.root).h := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hbh := Q.deadline_bounded
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hrun := hR.toLocalRun
@@ -191,12 +191,12 @@ theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) 
     exact Or.inr (report hJm hBj hEJB hJT hJlt h he)
 
 /-- An honest vote is cast by one delay into its slot. -/
-private theorem final_vote_time_le (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_vote_time_le (Q : HealthyQueryAt S A V cfg cap)
     {x : Fin (Fintype.card V)} {q : Nat} {e : AC.Em Q.params (List (FG.Att (Fintype.card V)))}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q))
     (hv : AC.VoteAt Q.trace.projAC x q e) :
     Q.trace.time q ≤ Q.params.ts e.msg.slot + Q.params.Δ := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hrj := (hac.upTo (hac.localRun.time_nonneg q)).localRun
   obtain ⟨ellx, hcx, hex⟩ := hv
@@ -209,7 +209,7 @@ private theorem final_vote_time_le (Q : HealthyQueryAt S A V cfg M cap)
   rwa [hsl]
 
 /-- Two blocks extended by one honest vote compare. -/
-private theorem final_compatible_of_vote (Q : HealthyQueryAt S A V cfg M cap)
+private theorem final_compatible_of_vote (Q : HealthyQueryAt S A V cfg cap)
     {e : AC.Em Q.params (List (FG.Att (Fintype.card V)))} {X Y : Blk Q.params}
     (hX : AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg X)
@@ -229,7 +229,7 @@ set_option backward.isDefEq.respectTransparency false in
 result (with `D` below its block) or optimistic write of label `l`, after `c_z`, compares with
 `P` when every honest vote of slot `l` at a cut up to the write extends `P`: the write's honest
 supporter votes before it, on a head above `D`. -/
-theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg cap)
     {x : Fin (Fintype.card V)} {r l : Nat} {D P : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hrd : Q.trace.time r ≤ Q.deadline)
@@ -242,7 +242,7 @@ theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg M cap)
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -276,7 +276,7 @@ theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg M cap)
 set_option backward.isDefEq.respectTransparency false in
 /-- After a reset draining before slot `u + 1`, the reset is by the deadline and every label
 after `u` starts after `c_z`: the reset seed's label bounds `c_z`. -/
-private theorem final_label_cutZ (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_label_cutZ (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -286,7 +286,7 @@ private theorem final_label_cutZ (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline) :
     a ≤ Q.deadline ∧
       ∀ l, u + 1 ≤ l → Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -340,7 +340,7 @@ slot `m + 1` before `c` extend the unanimous post-drain head `P`, every high ori
 `c` and, under the cover, every healed member below a result or optimistic write before `c`
 labelled at most the cut's slot compares with `P`. A write labelled up to `u` is below `P`; a later
 one has an honest supporting vote of its label extending its block, cast before the write. -/
-private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -387,7 +387,7 @@ private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : 
       l ≤ Q.params.slot (Q.trace.time c) →
       Compatible (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C P) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -459,7 +459,7 @@ private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : 
 set_option backward.isDefEq.respectTransparency false in
 /-- A low finalized cache of a bounded honest cut is below the head of a unanimous post-drain
 slot: it is below the reset seed, a high origin of a label at most `u`. -/
-private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -480,7 +480,7 @@ private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg M cap) {a : Time
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst) :
     Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -533,7 +533,7 @@ higher report extends `P` by the horizon: at an honest slot-`(m + 1)` cast by `T
 when the honest votes of the slots `u + 1 … m` by `T` and the earlier slot-`(m + 1)` votes extend
 the unanimous post-drain head `P`. Finality compares with `P` by the earlier writes; a held `P`
 is viable or a higher report exists; the caster accepted `P` before the freeze. -/
-theorem final_renewal_cast_viable_or_escape (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_renewal_cast_viable_or_escape (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -569,7 +569,7 @@ theorem final_renewal_cast_viable_or_escape (Q : HealthyQueryAt S A V cfg M cap)
         (Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) ell.frame.F P ∧
           AC.ViableAtVote ell e (m + 1) P) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -640,7 +640,7 @@ exists.** After a unanimous post-drain slot `u` with head `P`, every honest vote
 `c_z` reports a strictly higher descendant of `P` by `T`. The slot-`(u + 1)` votes by
 `final_post_drain_next_votes_extend`; each later slot by `extend_next_votes_core_atWith`, with
 the casts by `final_renewal_cast_viable_or_escape`. -/
-theorem final_renewal_votes_extend (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_renewal_votes_extend (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -662,7 +662,7 @@ theorem final_renewal_votes_extend (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
         AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ T → e.msg.slot = r →
         AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -776,7 +776,7 @@ a unanimous post-drain slot `u` with head `P`, an honest update of a slot `r > u
 at `c_z` reports a strictly higher descendant of `P` by `T`. The honest votes of slots `r` and
 `r + 1` by `T` extend `P` (`final_renewal_votes_extend`); the update's finality is below `P`; every
 live lock compares with `P` by its source. -/
-theorem final_renewal_fast_supply (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_renewal_fast_supply (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -799,7 +799,7 @@ theorem final_renewal_fast_supply (Q : HealthyQueryAt S A V cfg M cap) {a : Time
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst P T ∨
       ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) P D := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
@@ -886,7 +886,7 @@ set_option backward.isDefEq.respectTransparency false in
 `T ≤ Q.deadline` is, for every `c ≥ T`, a report by `c` of a node honest at `max(c_z, t_r)`,
 held in its store, above `B` and strictly higher than `B` there: the second disjunct of
 `final_report_row_by_sign_gap` and `final_report_cover_by_sign_gap`. -/
-theorem final_higher_report_of_escape (Q : HealthyQueryAt S A V cfg M cap) {B : Blk Q.params}
+theorem final_higher_report_of_escape (Q : HealthyQueryAt S A V cfg cap) {B : Blk Q.params}
     {T c : Time} (hTd : T ≤ Q.deadline) (hTc : T ≤ c)
     (h : Healing.Growing.HigherReportBy Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst B T) :
@@ -896,7 +896,7 @@ theorem final_higher_report_of_escape (Q : HealthyQueryAt S A V cfg M cap) {B : 
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hrun := hR.toLocalRun
   have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
@@ -921,7 +921,7 @@ post-drain slot `u` with head `P`, by a horizon `T ≤ Q.deadline`: every update
 higher descendant of `P` by `T` (`final_higher_report_of_escape` turns that into a held higher
 report). These are the `r > u` cases of `hsupply` and `hext` of
 `final_report_row_by_sign_gap`. -/
-theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -947,7 +947,7 @@ theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ T → e.msg.slot = r + 1 →
         AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P)) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -972,7 +972,7 @@ exists.** After a unanimous post-drain slot `u` with head `P`, every high origin
 unless a node honest at its report and at `c_z` reports a strictly higher descendant of `P` by
 `T`. Labels up to `u` are below `P`; a later write has an honest supporting vote of its label at
 or before it, and those votes extend `P` (`final_renewal_votes_extend`). -/
-theorem final_post_drain_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_post_drain_origins_compatible (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -1001,7 +1001,7 @@ theorem final_post_drain_origins_compatible (Q : HealthyQueryAt S A V cfg M cap)
           (Healing.Growing.healedLockFloor Q.params a)
           (Healing.Growing.healedOriginFloor Q.params a) C s T → Compatible (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C P)) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun

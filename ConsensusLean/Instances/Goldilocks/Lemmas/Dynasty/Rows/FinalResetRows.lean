@@ -14,8 +14,8 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
-theorem final_cutZ_le_deadline (Q : HealthyQueryAt S A V cfg M cap) :
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
+theorem final_cutZ_le_deadline (Q : HealthyQueryAt S A V cfg cap) :
     Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline := by
   have hz := Healing.cutZ_le Q.params Q.gst
   have hs := final_query_after_ready Q
@@ -27,7 +27,7 @@ theorem final_cutZ_le_deadline (Q : HealthyQueryAt S A V cfg M cap) :
   linarith
 
 /-- The snapshot cut `c_z` precedes the query. -/
-theorem final_cutZ_le_query (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_cutZ_le_query (Q : HealthyQueryAt S A V cfg cap) :
     Healing.cutZ Q.params.toParams Q.gst ≤ Q.query := by
   have hz := Healing.cutZ_le Q.params Q.gst
   have hb : Q.start ≤ Q.query := (le_max_left Q.start 0).trans (final_query_after_ready Q)
@@ -35,7 +35,7 @@ theorem final_cutZ_le_query (Q : HealthyQueryAt S A V cfg M cap) :
   change Healing.cutZ Q.params.toParams Q.gst ≤ AC.gbar Q.gst + 12 * Q.run.1.ΔAC at hz
   linarith [Q.run.1.ΔAC_pos]
 
-theorem native_honest_blocks_subset (Q : HealthyQueryAt S A V cfg M cap) :
+theorem native_honest_blocks_subset (Q : HealthyQueryAt S A V cfg cap) :
     Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) ⊆
       Q.trace.HonestBlocksAt Q.keys := by
   intro B hB
@@ -44,14 +44,14 @@ theorem native_honest_blocks_subset (Q : HealthyQueryAt S A V cfg M cap) :
   rw [Q.mem_keys]
   exact fun hf => hy (Q.run.2.faultyAt_mono (min_le_left _ _) hf)
 
-theorem keys_eq_native (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
+theorem keys_eq_native (Q : HealthyQueryAt S A V cfg cap) {t : Time}
     (ht : t ≤ Q.run.2.horizon) :
     Q.keys t = {y | Q.run.2.key y ∉ Q.run.2.faultyAt t} := by
   ext y
   rw [Q.mem_keys, min_eq_left ht]
   rfl
 
-theorem final_signed_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
+theorem final_signed_boundary (Q : HealthyQueryAt S A V cfg cap) {h : Nat}
     (hh : 1 ≤ h) {y : Fin (Fintype.card V)} {k : Nat}
     {a : FG.Att (Fintype.card V)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
@@ -63,7 +63,7 @@ theorem final_signed_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
   exact native_signed_boundary_row S cfg.epochOf Q.run Q.hn Q.valid
     Q.observationBudget.1 _ ((final_cutZ_le_deadline Q).trans Q.deadline_bounded) hh hy ha hlt
 
-theorem final_frontier_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
+theorem final_frontier_boundary (Q : HealthyQueryAt S A V cfg cap) {h : Nat}
     (hh : 1 ≤ h) {y : Fin (Fintype.card V)} {k : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
     (hk : Q.trace.time k < Q.deadline)
@@ -76,7 +76,7 @@ theorem final_frontier_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
     (hk.le.trans Q.deadline_bounded) hlt
 
 set_option backward.isDefEq.respectTransparency false in
-theorem final_counted_budget (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_counted_budget (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     {pair : InstalledPair (Fintype.card V)}
@@ -99,7 +99,7 @@ theorem final_counted_budget (Q : HealthyQueryAt S A V cfg M cap)
         cfg.epochOf Q.run.2 Q.hn Q.valid hk.le) hy hc
   · exact Q.deadline_bounded
 
-theorem final_cache_entry (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_cache_entry (Q : HealthyQueryAt S A V cfg cap)
     (y : Fin (Fintype.card V)) (i : Nat) :
     (Q.trace.state y i).fg.J ∈ (Q.trace.state y i).fg.tree ∧
       ∃ B ∈ (Q.trace.state y i).fg.tree,

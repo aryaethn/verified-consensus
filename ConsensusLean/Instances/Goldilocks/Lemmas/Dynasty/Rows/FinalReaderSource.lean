@@ -12,11 +12,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- A fixed honest reader reports above a warm proposal once completed
 renewals supply extending fast updates with the proposal still viable. -/
-theorem final_warm_reader_source (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_reader_source (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {s₀ u k m : Nat} {top : Prop} {J B : Blk Q.params}
     {z : Fin (Fintype.card V)}
     (haf : Q.start + 4 * Q.params.Δ ≤ af)
@@ -85,7 +85,7 @@ theorem final_warm_reader_source (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- Actual warm renewals discharge the reader's supply obligation, including
 selection, viability and live-lock veto. -/
-theorem final_warm_reader_source_of_proposal (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_reader_source_of_proposal (Q : HealthyQueryAt S A V cfg cap)
     {af bf : Time} {s₀ u k m : Nat} {top : Prop} {J B : Blk Q.params}
     {z : Fin (Fintype.card V)}
     (haf : Q.start + 4 * Q.params.Δ ≤ af)

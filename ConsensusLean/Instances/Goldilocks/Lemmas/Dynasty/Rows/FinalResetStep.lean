@@ -16,12 +16,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The parent's installed pair at an honest own acceptance is charged to the test
 that the acceptance consumes, so it meets the live budget up to the run horizon. -/
-theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg cap)
     {p : Fin (Fintype.card V)} {q : Nat} {X : Blk Q.params} {t : Time}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
@@ -35,7 +35,7 @@ theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg M cap)
         Q.observationBudget).LiveBudget
         ((st.chainState pr).cfg.previous, (st.chainState pr).cfg.current) t := by
   intro st pr hpr
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have h0 : 0 ≤ Q.params.ts X.slot :=
     htq ▸ Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid (q + 1)
@@ -69,7 +69,7 @@ set_option backward.isDefEq.respectTransparency false in
 Its own acceptance is located natively and charges the parent's installed pair to
 the test it consumes; follow ancestry and processed current-entry rows stay inputs at
 that acceptance cut. -/
-theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with
@@ -100,7 +100,7 @@ theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg M cap) :
           ∃ a ∈ (E.block Y).atts, a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th) ∧
         (E.view s).ThSlot ≤ u ∧ (E.block Y).slot = x) := by
   intro H P E facts proposer native u x z p kB kX B X hux hkX hB hX hround
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
   have honest {w : Fin (Fintype.card V)} {s k : Nat} {C : Blk Q.params}
@@ -165,7 +165,7 @@ set_option backward.isDefEq.respectTransparency false in
 proposer's own acceptance. Service and timed report production stay inputs, as do
 follow ancestry and, at an equal-height parent, each honest voter's signed and
 processed current-entry row at that cut. -/
-theorem final_reset_within_of_round_rows (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_reset_within_of_round_rows (Q : HealthyQueryAt S A V cfg cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +

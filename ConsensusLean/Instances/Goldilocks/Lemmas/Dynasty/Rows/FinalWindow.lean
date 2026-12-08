@@ -8,32 +8,32 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 noncomputable abbrev HealthyQueryAt.grid {cap : Capability}
-    (Q : HealthyQueryAt S A V cfg M cap) :=
+    (Q : HealthyQueryAt S A V cfg cap) :=
   (AsChainShape.goldilocks S cfg.epochOf
     (Model.pubOf Q.run.1)).skel.grid
 
 noncomputable abbrev HealthyQueryAt.start {cap : Capability}
-    (Q : HealthyQueryAt S A V cfg M cap) :=
+    (Q : HealthyQueryAt S A V cfg cap) :=
   (WSys (AsChainShape.goldilocks S cfg.epochOf) V).ready
     (goldilocksContract A (contract_coefficients S A)) Q.gst Q.run
 
 noncomputable abbrev HealthyQueryAt.duration {cap : Capability}
-    (Q : HealthyQueryAt S A V cfg M cap) :=
+    (Q : HealthyQueryAt S A V cfg cap) :=
   (WSys (AsChainShape.goldilocks S cfg.epochOf) V).cDur
     (goldilocksContract A (contract_coefficients S A)) Q.run
 
 /-- The progress premise is the capability's own pattern recurrence through the window end. -/
-theorem query_recurrence (Q : HealthyQueryAt S A V cfg M cap) :
+theorem query_recurrence (Q : HealthyQueryAt S A V cfg cap) :
     PatternRecurrence Q.run.2.point Q.run.2.key
       (fun s => Q.run.2.sel (.proposer s)) Q.grid
       ⟨if cap = .final then finalWindow A else Pattern.single, Q.index, 1⟩
       Q.duration Q.start Q.stop :=
   Q.progress
 
-theorem final_query_recurrence (Q : FinalQueryAt S A V cfg M) :
+theorem final_query_recurrence (Q : FinalQueryAt S A V cfg) :
     PatternRecurrence Q.run.2.point Q.run.2.key
       (fun s => Q.run.2.sel (.proposer s)) Q.grid ⟨finalWindow A, Q.index, 1⟩
       Q.duration Q.start Q.run.2.horizon := by
@@ -41,7 +41,7 @@ theorem final_query_recurrence (Q : FinalQueryAt S A V cfg M) :
   rw [Q.stop_eq] at h
   exact h
 
-theorem final_query_after_ready (Q : HealthyQueryAt S A V cfg M cap) : max Q.start 0 ≤ Q.query := by
+theorem final_query_after_ready (Q : HealthyQueryAt S A V cfg cap) : max Q.start 0 ≤ Q.query := by
   have hm := Q.mature
   have hd := Q.run.1.ΔAC_pos
   have hd1 : (1 : Time) ≤ Q.run.1.ΔAC := hd
@@ -54,7 +54,7 @@ theorem final_query_after_ready (Q : HealthyQueryAt S A V cfg M cap) : max Q.sta
   push_cast at hm
   apply max_le <;> nlinarith
 
-theorem final_pattern_fits (Q : FinalQueryAt S A V cfg M) :
+theorem final_pattern_fits (Q : FinalQueryAt S A V cfg) :
     Q.query + ((⟨finalWindow A, Q.index, 1⟩ : Recurrence).len : Time) * Q.grid.slotLen +
       Q.params.Δ ≤ Q.deadline := by
   have hspan : (finalWindow A).span = 3 * A.finalSlots := by
@@ -71,7 +71,7 @@ theorem final_pattern_fits (Q : FinalQueryAt S A V cfg M) :
 
 /-- Actual-run recurrence supplies four positive-slot duties, strictly fresh
 at the query, with publication slack before the actual reader cut. -/
-theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
+theorem final_window_duties (Q : FinalQueryAt S A V cfg) :
     ∃ start : Nat, ∀ a : Fin 4,
       let s := start + a.val * A.finalSlots
       0 < s ∧ Q.query < Q.grid.slotTime s ∧
@@ -124,7 +124,7 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
 
 /-- Environmental readiness transports to the projected native history,
 including the finite observation horizon of every awake observation. -/
-theorem final_ready_projected (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_ready_projected (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {t : Time} (ht : t ≤ Q.run.2.horizon)
     (hr : Q.run.2.point.Ready Q.duration (Q.run.2.key y) t) :
     Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y t := by
@@ -138,7 +138,7 @@ theorem final_ready_projected (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A selected ready duty has a real engine tick. This supplies its engine
 index only; successful AC proposal and own-block admission are separate facts. -/
-theorem final_duty_tick (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_duty_tick (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {y : Fin (Fintype.card V)}
     (ht0 : 0 ≤ Q.grid.slotTime s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
@@ -155,7 +155,7 @@ theorem final_duty_tick (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- A ready selected duty in the extracted finality window returns an actual
 AC proposal, not just a scheduled opportunity. -/
-theorem final_duty_returns (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_duty_returns (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
