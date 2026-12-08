@@ -11,12 +11,12 @@ open Shape Goldilocks.AsChainShape Blocks
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 /-- Every ready accepted anchor with publication slack is actually processed
 strictly before the native reader boundary. This supplies the final window's
 carrier field without imposing a call at that boundary. -/
-theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_processed (Q : FinalQueryAt S A V cfg)
     {B : Blk Q.params} {k : Nat}
     (ha : Q.trace.AcceptAt B.proposer k B)
     (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer (Q.trace.time k))
@@ -61,7 +61,7 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
 
 /-- Recurrence supplies ordered actual anchors and processing of the last
 carrier at the reader. Ancestry and height steps are separate obligations. -/
-theorem final_four_processed (Q : FinalQueryAt S A V cfg M) :
+theorem final_four_processed (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (k : Fin 4 → Nat),
       StrictMono k ∧
       (∀ a, (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
@@ -81,7 +81,7 @@ theorem final_four_processed (Q : FinalQueryAt S A V cfg M) :
 /-- The actual final query supplies every timed-delivery premise for native
 admission of an accepted ready anchor. Only the ancestry condition used by
 cache adoption remains; no carrier, clock or honest-prefix supplier is needed. -/
-theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg)
     {B : Blk Q.params} {k : Nat}
     (ha : Q.trace.AcceptAt B.proposer k B)
     (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer (Q.trace.time k))
@@ -123,7 +123,7 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
 
 /-- The actual final reader's entire native prefix is bounded by its deadline;
 its stored cache and output therefore need no external honest-prefix supplier. -/
-theorem final_reader_prefix (Q : FinalQueryAt S A V cfg M) :
+theorem final_reader_prefix (Q : FinalQueryAt S A V cfg) :
     (∀ q < Q.readerCut, Q.trace.time q ≤ Q.deadline) ∧
       Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt Q.deadline := by
   refine ⟨?_, ?_⟩
