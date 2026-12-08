@@ -25,7 +25,7 @@ open Consensus Shape Goldilocks.AsChainShape
 distinct roots: honest stores determine blocks by their roots. -/
 theorem held_freshRoots (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S P) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S P) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
@@ -48,7 +48,7 @@ root of its finalized prefix is at least the slot time of the post-marker finali
 block, which is its own slot time when that block is not genesis. -/
 theorem held_marker_clocks (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
@@ -119,7 +119,7 @@ the slot time of `Y₁`'s finalized slot is at most that entry's entry time and 
 finalized-entry time. -/
 theorem held_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
@@ -185,7 +185,7 @@ theorem held_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
 stored blocks, parent-linked from genesis, avoiding genesis, and replaying. -/
 theorem readChain_held (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (r : (WSys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
     (g : Out) (v : V) (i : Nat) :
     ∃ c : List (FGBlock (Fintype.card V)),
       AsChainShape.readChain S P r g v i = c.map (·.root) ∧
@@ -219,7 +219,7 @@ Every time at most the slot time of `Y₁`'s finalized slot is at most its entry
 finalized-entry time on the read chain. -/
 theorem read_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))

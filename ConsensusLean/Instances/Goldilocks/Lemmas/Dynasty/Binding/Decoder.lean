@@ -207,7 +207,7 @@ theorem held_chain_latest {sp : AC.ACParams} {R : Registry sp.n}
 root-indexed decoder field of the tip reads this chain and its replay. -/
 theorem firstHolder_chain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (Sys (AsChainShape.goldilocks S P) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S P) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
