@@ -96,8 +96,8 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Native finite inclusion under the sleepy regime.** A proposal of slot `s > 0` by
 the slot's proposer, honest through `t_s + Δ`, is an ancestor of the read after all events
 at `t` of every node ready at `t ∈ [t_s + 6Δ, horizon]` with catch-up `c ≥ 10Δ`, which the
-contract's catch-up `18Δ` meets. Only the original pair budget, genesis synchrony and committee
-participation are assumed. -/
+contract's catch-up `contract_catchUp · ΔAC` meets. Only the original pair budget, genesis
+synchrony and committee participation are assumed. -/
 theorem native_include_sleepy_at {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -218,12 +218,53 @@ private theorem native_read_slot_le {V : Type} [Fintype V] [DecidableEq V]
   exact hs.trans (AC.slot_mono sp (Simulation.nativeTrace_time_nonneg S policy run.2 hn hv i) hti)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- A ready selected proposer of slot `s > 0` constructs, accepts and releases an
+actual proposal at `t_s`, and is the slot's canonical proposer. -/
+theorem native_ready_proposal {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {y : Fin (Fintype.card V)} {s : Nat} {c : Time} (hs0 : 0 < s)
+    (hysel : y ∈ rho.sel (.proposer s))
+    (hc : 4 * (S.params (Model.pubOf E) hn).Δ ≤ c + 1)
+    (hready : rho.point.Ready c (rho.key y) ((S.params (Model.pubOf E) hn).ts s))
+    (htsb : (S.params (Model.pubOf E) hn).ts s ≤ rho.horizon) :
+    ∃ (B : Blk (S.params (Model.pubOf E) hn)) (q : Nat),
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+        (projectedTrace S P rho hn) y q (q + 1) B ∧ B.slot = s ∧ B.proposer = y ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (Model.pubOf E) hn).ts s ∧
+      y = NodeAsChainShape.CanonicalTrace.runProposer rho hn s ∧
+      rho.releases (rho.key y) (blockObj (S.params (Model.pubOf E) hn) B)
+        ((S.params (Model.pubOf E) hn).ts s) := by
+  let sp := S.params (Model.pubOf E) hn
+  have hts0 : 0 ≤ sp.ts s := ts_natCast_nonneg _
+  have hc0 : sp.ts s - c - 1 ≤ sp.ts s := by linarith [sp.toParams.hΔ]
+  have hkey : rho.ownKey (rho.key y) = y := rho.key.symm_apply_apply y
+  obtain ⟨i, he⟩ := List.mem_iff_getElem?.mp (hv.tick_total (rho.key y) (sp.ts s) hts0 htsb
+    hready.1 (hready.2 _ (max_le hts0 hc0) le_rfl))
+  obtain ⟨B, q, ho, hBs, hBp, hτ, -, hrel⟩ := ready_scheduled_ownProposalAt_released S P rho hn
+    hv hcol (c := c) hs0 he (by rw [hkey]; exact hysel) hready.1 hc (fun u hu hut => by
+      rw [hkey, Simulation.nativeACTrace_awake_iff, Simulation.nativeTrace_awake_iff]
+      exact ⟨hready.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans htsb⟩)
+  rw [hkey] at ho hBp
+  have hpp : y = NodeAsChainShape.CanonicalTrace.runProposer rho hn s := by
+    have hcard := hv.selValid (.proposer s)
+    change (rho.sel (.proposer s)).card = min 1 (Fintype.card V) at hcard
+    rw [min_eq_left hn] at hcard
+    obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hcard
+    rw [NodeAsChainShape.CanonicalTrace.runProposer_eq, hp]
+    rw [hp, Finset.mem_singleton] at hysel
+    simpa using hysel
+  exact ⟨B, q, ho, hBs, hBp, hτ, hpp, hrel⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **Native finite growth under the sleepy regime.** For `t ≥ 0`, `k ≥ 1` and
 `t + (4k + 6)Δ ≤ horizon`, when every window of `k` slots after `t` ending by
-`t + (4k + 6)Δ` has a selected proposer ready (catch-up `c ≥ 10Δ`, met by the contract's
-`18Δ`) at its slot start and honest through `t_s + Δ`: some actual proposal of a slot
-starting after `t` is in every ready read at `t + (4k + 6)Δ`, in no ready read at `t`, and
-each ready read at `t` is an ancestor of each ready read at `t + (4k + 6)Δ`. -/
+`t + (4k + 6)Δ` has a selected proposer ready (catch-up `c ≥ 10Δ`, met by
+`contract_catchUp · ΔAC`) at its slot start and honest through `t_s + Δ`: some actual
+proposal of a slot starting after `t` is in every ready read at `t + (4k + 6)Δ`, in no
+ready read at `t`, and each ready read at `t` is an ancestor of each ready read at
+`t + (4k + 6)Δ`. -/
 theorem native_grow_sleepy_at {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -302,22 +343,8 @@ theorem native_grow_sleepy_at {V : Type} [Fintype V] [DecidableEq V]
   have hts0 : 0 ≤ sp.ts s := ts_natCast_nonneg _
   have htsb : sp.ts s ≤ run.2.horizon := by linarith
   -- the ready selected proposer constructs its proposal at `t_s`
-  have hkey : run.2.ownKey (run.2.key y) = y := run.2.key.symm_apply_apply y
-  obtain ⟨i, he⟩ := List.mem_iff_getElem?.mp (hv.tick_total (run.2.key y) (sp.ts s) hts0 htsb
-    hready.1 (hready.2 _ (max_le hts0 (by linarith)) le_rfl))
-  obtain ⟨B, q, ho, hBs, -, hτ, -⟩ := ready_scheduled_ownProposalAt S policy run.2 hn hv hcol
-    (c := c) hs0 he (by rw [hkey]; exact hysel) hready.1 (by linarith) (fun u hu hut => by
-      rw [hkey, Simulation.nativeACTrace_awake_iff, Simulation.nativeTrace_awake_iff]
-      exact ⟨hready.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans htsb⟩)
-  rw [hkey] at ho
-  have hpp : y = NodeAsChainShape.CanonicalTrace.runProposer run.2 hn s := by
-    have hcard := hv.selValid (.proposer s)
-    change (run.2.sel (.proposer s)).card = min 1 (Fintype.card V) at hcard
-    rw [min_eq_left hn] at hcard
-    obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hcard
-    rw [NodeAsChainShape.CanonicalTrace.runProposer_eq, hp]
-    rw [hp, Finset.mem_singleton] at hysel
-    simpa using hysel
+  obtain ⟨B, q, ho, hBs, -, hτ, hpp, -⟩ := native_ready_proposal S policy run.2 hn hv hcol
+    hs0 hysel (by linarith) hready htsb
   have hinc : ∀ x j, run.2.point.Ready c (run.2.key x) (t + D) →
       Regimes.CutAfter tr j (t + D) →
       Anc (tr.HonestBlocksAt (fun u => {z | run.2.key z ∉ run.2.faultyAt u})) B
