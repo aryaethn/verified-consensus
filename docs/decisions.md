@@ -733,6 +733,16 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   was off every live path: nothing in the closure of `Challenge`, `Solution` or the obligations endpoint imported
   it. The positive controls keep their own copy of its schema and skeleton (`Tests.Controls.ctrlSchema`,
   `ctrlSkeleton`).
+- **The outage frame step reads named blocks, not carrier entries.** At a restored vote the outage proof
+  (`Lemmas/Growing/Outage`, stock and selected) takes the batch walk in the Hi case too, with `P` viable at the
+  vote by G4 in the frozen vote domain (`viable_at_vote_witnessed_at`, `viable_at_vote_of_hi_at_with`), not by
+  the Hi head walk through G3′ (`above_of_hi_height_at`, which stays defined). The finalized-block fallback of
+  source support follows a quorum of target votes for `Σ.F` (`cache_target_quorum`), not the progress rows of
+  its carrier. Both hold for the current FG rules and also for a proposed witnessed-timeout rule, under which a
+  current-height timeout counts for progress whatever block it names. The modules under
+  `Lemmas/FGStore/Witnessed` and `Outage/Witnessed*` prototype that rule; it is not adopted, and today's run
+  reads its stores as witnessed stores with `K = Σ.T`. Open: the selected (VA) (`held_candidate_of_rows_with`)
+  still reads crossing rows that name the carrier entry.
 
 ## Final liveness
 

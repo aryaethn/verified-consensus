@@ -24,7 +24,7 @@ time `t` (`witnessedRead_by`: honesty and the fault bound at `t`, cuts `≤ n` w
 named premise `KOccurrence`; only `witnessedRead_by` reads `K = Σ.T`, through
 `kOccurrence_ofStore`.
 
-Left for Stage A/B (today's run supplies them; under witnessed rules they are to be replaced):
+Left for a witnessed run (today's run supplies them; under witnessed rules they are to be replaced):
 `KStore.ofStore` and `wReachable_ofStore` (`Witnessed/Embed`: a real handler, `keep` and gate
 reachability of the trace's stores), `kOccurrence_ofStore` (run-authenticated occurrence of every
 kept block), the source projections of `rows_sourced_signed_by` (`Sources`: the signer's source
@@ -41,11 +41,12 @@ variable {sp : ACParams}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 
-/-- **Run-authenticated occurrence of the honest `K`s** (the premise Stage A must supply): no two
-distinct blocks of `U = tr.HonestBlocksAt H` and of the `K`s of the stores `st x k`, for `x`
-honest at `t` and cuts `k ≤ n`, share a root. In a run whose `K` holds blocks off every tree
-(witnesses kept off `Σ.F`, nested dependencies) this is the authenticated occurrence of every kept
-block; today's run supplies it because each `K` is its tree (`kOccurrence_ofStore`). -/
+/-- **Run-authenticated occurrence of the honest `K`s** (the premise a run keeping `K` in its
+trace must supply): no two distinct blocks of `U = tr.HonestBlocksAt H` and of the `K`s of the
+stores `st x k`, for `x` honest at `t` and cuts `k ≤ n`, share a root. In a run whose `K` holds
+blocks off every tree (witnesses kept off `Σ.F`, nested dependencies) this is the authenticated
+occurrence of every kept block; today's run supplies it because each `K` is its tree
+(`kOccurrence_ofStore`). -/
 def KOccurrence (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n))
     (st : Fin sp.n → Nat → KStore sp.toParams (goldilocksNode sp).Payload) (t : Time) (n : Nat) :
     Prop :=
@@ -75,8 +76,8 @@ theorem witnessedRead_of (hnc : NoCollRun dg tr)
       htree x hx k hk ▸ hB⟩, honestBlocksAt_coherent hrun hnc,
     fun B hB => (honestAt_genesis_anc hrun hB).2, hocc⟩
 
-/-- Today's run supplies the occurrence of its `K`s, each `K` being its tree (`ofStore`). Stage A
-replaces this with run-authenticated occurrence. -/
+/-- Today's run supplies the occurrence of its `K`s, each `K` being its tree (`ofStore`). A
+witnessed run replaces this with run-authenticated occurrence. -/
 theorem kOccurrence_ofStore (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {n : Nat} {t : Time} (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) :
     KOccurrence tr H (fun x k => KStore.ofStore (tr.state x k).fg) t n := by

@@ -22,8 +22,8 @@ stores of the run read as witnessed stores (`KStore.ofStore`: today's rules, `K 
 
 * **universe** (`witnessedRead_at`): `U = tr.HonestBlocksAt H` (built from trees), honesty and the
   fault bound at `t_i`, cuts `≤ i`. Here every `K` is a tree, so `occurrence` is the coherence of
-  `U`. With Stage A's `K` in the trace, `occurrence` (no root shared by distinct blocks of `U` and
-  of the honest `K`s) is the bridge Stage A must prove; the rest of this file reads only trees,
+  `U`. With `K` in the trace, `occurrence` (no root shared by distinct blocks of `U` and
+  of the honest `K`s) is the bridge that run must prove; the rest of this file reads only trees,
   frames and the AC.
 * **source support** (`rows_sourced_witnessed_at`): `rows_supported_signed_at` (the finalized
   fallback and the optimistic-slot exclusion included), with the signer, cut, height and entry of
@@ -37,7 +37,7 @@ stores of the run read as witnessed stores (`KStore.ofStore`: today's rules, `K 
 `viable_at_vote_witnessed_at` is G4 as `ViableAtVote.inl`: under Hi, or under Lo with a supported
 head above `P`.
 
-Left for Stage A/B (today's run supplies them): `KStore.ofStore` and `wReachable_ofStore`
+Left for a witnessed run (today's run supplies them): `KStore.ofStore` and `wReachable_ofStore`
 (`Witnessed/Embed`), the occurrence of the honest `K`s (`kOccurrence_ofStore`), the signer's
 source height, entry and original times read through today's cut law (`rows_supported_signed_at`,
 `rows_sourced_signed_by`), and the post-stop relay service behind `ReceiverServiceAfterAt` (timed

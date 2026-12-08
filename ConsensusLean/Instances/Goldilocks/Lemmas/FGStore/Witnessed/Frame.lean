@@ -11,9 +11,10 @@ public section
 
 The frame facts of the outage proof under the witnessed rules, for the stores of the nodes of `Hon`
 at cuts up to `m` and a run-wide coherent universe `U` of honest blocks (`WitnessedRead`, the
-premise Stage A must supply). The read is at a cut `i ≤ m` of a node `y ∈ Hon`, with the fault
-bound `2 |Honᶜ| < n` counted on the same `Hon`: in the outage proof `Hon = H(t)` for a reader at
-time `t`, and `H(time i)` for the store after a call at cut `i` (so `m = i + 1` there).
+premise a run keeping `K` in its trace must supply). The read is at a cut `i ≤ m` of a node
+`y ∈ Hon`, with the fault bound `2 |Honᶜ| < n` counted on the same `Hon`: in the outage proof
+`Hon = H(t)` for a reader at time `t`, and `H(time i)` for the store after a call at cut `i`
+(so `m = i + 1` there).
 
 An honest row carries its signing record (`HonestRowsSourcedW`, `RowSource`): its signer held a
 source `D` at a cut `≤ m`, and the row's height pair is the height and entry of `D`'s state. Under
@@ -56,7 +57,7 @@ block held in a tree by a node while honest, at any time):
 * each store is reachable under the witnessed rules, and its tree lies in `U` (tree membership:
   `U` is defined from trees, so this is an inclusion, not an occurrence fact);
 * `U` is coherent and extends genesis (as `honestBlocksAt_coherent`, `honestAt_genesis_anc`);
-* **`occurrence`, the bridge Stage A must prove**: no two distinct blocks of `U` and of the
+* **`occurrence`, the bridge a witnessed run must prove**: no two distinct blocks of `U` and of the
   honest `K`s share a root. Keyed local maps give this within one store only; across stores, and
   for the blocks of `K` outside every tree (witnesses kept off `Σ.F`, nested dependencies), it is
   the authenticated occurrence of every kept block in the run (the handler projection, a
