@@ -332,7 +332,8 @@ theorem ownAttQueue_runDuties (v : V)
 
 omit [DecidableEq V] in
 theorem ownAttQueue_tick (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (h : OwnAttQueue (nd.st.1 hn).envelope) :
     OwnAttQueue ((rho.tick nd v t).1.st.1 hn).envelope := by
   apply rho.tick_invariant (fun st => OwnAttQueue (st.1 hn).envelope) nd v t
@@ -344,7 +345,8 @@ theorem ownAttQueue_tick (v : V)
 
 omit [DecidableEq V] in
 theorem ownAttQueue_deliver (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
     (h : OwnAttQueue (nd.st.1 hn).envelope) :
     OwnAttQueue ((rho.deliver nd v o t).1.st.1 hn).envelope := by
   apply rho.deliver_invariant (fun st => OwnAttQueue (st.1 hn).envelope) nd v o t

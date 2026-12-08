@@ -238,7 +238,8 @@ private theorem native_high_origin_votes_of_healthy_committees
 
 private theorem projectedTrace_call_time_le_horizon {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
-    {E : Env V} (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+    {E : Env V} (rho : Model.Run
+        (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {c}
     (hc : (projectedTrace S epochOf rho hn).CallAt y k c) :
@@ -253,7 +254,8 @@ private theorem projectedTrace_call_time_le_horizon {V : Type} [Fintype V] [Deci
 or acceptance belongs to a native call within the run horizon. -/
 theorem projectedTrace_syncACAt_window {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
-    {E : Env V} (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+    {E : Env V} (rho : Model.Run
+        (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (H : Time → Set (Fin (Fintype.card V))) {g lo hi : Time}
     (hsync : SyncACAt (goldilocksNode (S.params (Model.pubOf E) hn)) H
@@ -1050,7 +1052,8 @@ theorem native_low_reset_seed_held_of_awake {V : Type} [Fintype V] [DecidableEq 
   dsimp only
   intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c
     hz0 hzb hsnap reset hab hq hsvc y i hd hdb hid hy hlow q b hpub hb hw hdelay hqi hcatch
-  apply native_low_reset_seed_held S epochOf run hn hv hcol hobs g hnet hawake law labels proposer dg
+  apply native_low_reset_seed_held S epochOf run hn hv hcol hobs g hnet hawake law labels proposer
+      dg
     ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c hz0 hzb hsnap reset hab hq hsvc
     y i hd hdb hid hy hlow ?_ hcatch
   exact native_paid_call_of_awake S epochOf run.2 hn hv hcol

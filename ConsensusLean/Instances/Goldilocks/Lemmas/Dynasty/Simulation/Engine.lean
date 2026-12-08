@@ -26,7 +26,8 @@ private theorem record_reached
     (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hs : List (Blocks.Header Info × Nat)) (h : Reached S epochOf hn st) :
     Reached S epochOf hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn
+            st o
         hs) := by
   exact recordOwn_reachable _ _ o hs h
 
@@ -36,7 +37,8 @@ private theorem act_reached
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : Reached S epochOf hn st) :
     Reached S epochOf hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Reached, protoOf, compiled, compile, withMempool,
@@ -73,7 +75,8 @@ private theorem tick_reached
 omit [DecidableEq V] in
 private theorem deliver_reached
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+    (v : V) (o :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
         (t : Time)
     (h : Reached S epochOf hn nd.st) :
     Reached S epochOf hn (rho.deliver nd v o t).1.st := by
@@ -114,7 +117,8 @@ theorem engine_reachable (v : V) (i : Nat) :
   have init : ∀ v, Reached S epochOf hn (rho.initWorld v).st := fun _ => .refl
   have fold : ∀ (es : List (Model.Event V
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (w : V → Model.Node
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
       (∀ v, Reached S epochOf hn (w v).st) →
       ∀ v, Reached S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es

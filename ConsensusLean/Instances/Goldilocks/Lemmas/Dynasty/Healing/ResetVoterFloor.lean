@@ -186,7 +186,8 @@ private theorem reset_store_floor {V : Type} [Fintype V] [DecidableEq V]
   · by_cases hhigh : Healing.Growing.HZ tr H g + 1 ≤ (tr.state y k).fg.hj
     · exact (cache.2.2.1.mono hsub).trans (hJW hhigh)
     · exact (Generic.selected_low_finalized_below_origin_geometry G src hrun
-        (nativeChainAccountabilityFacts S epochOf run hn hv hcol hobs _) ht hkb hpre hy (by omega) ho₀
+        (nativeChainAccountabilityFacts S epochOf run hn hv hcol hobs _) ht hkb hpre hy (by
+            omega) ho₀
         hr₀).trans hO₀W
   have hWh := Generic.selected_high_of_ancestor_geometry G src hrun ho₀ hr₀ ht hkb
     hpre hy hWt hO₀W
@@ -440,7 +441,8 @@ theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
     intro E C hC hE hET hEh hEC hlt
     by_cases hqk : Healing.Growing.ResetPremisesUpTo.InQuarantine
         (S.params (Model.pubOf run.1) hn) g (tr.time k)
-    · obtain ⟨v, r, l, O, ho, hrk, hl, hEO⟩ := native_left_entry_vote_origin S epochOf run hn hv hcol
+    · obtain ⟨v, r, l, O, ho, hrk, hl,
+        hEO⟩ := native_left_entry_vote_origin S epochOf run hn hv hcol
         hb g hz0 hzb law labels proposer dg ini ownOrigin hrun pairing events calendar acIni K
         hac hK y k c hy hkb hsnap hqk hc hC hE hET hEh hEC hlt
       exact hEO.trans (hbound v r l O ho hrk hl)
@@ -745,7 +747,8 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
     · have : (0 : Time) ≤ (S.params (Model.pubOf run.1) hn).ts u := by
         simp only [AC.ACParams.ts]; positivity
       linarith
-  refine native_reset_cut_floor S epochOf run hn hv hcol hb hobs g a b hz0 hzb law labels proposer dg
+  refine native_reset_cut_floor S epochOf run hn hv hcol hb hobs g a b hz0 hzb law labels proposer
+      dg
     ini ownOrigin hrun pairing acIni hac c hsnap reset hcover hbh hp hib hai u hσa
     (fun x r m hx hri hw => native_label_lt_at_proposal S epochOf run hn hv proposer dg acIni hac hK
       hfrac hci hcall hti hgu hib hx hri hw)
@@ -964,7 +967,8 @@ theorem native_reset_vote_anchor {V : Type} [Fintype V] [DecidableEq V]
     have h2 := (AC.ts_le_iff (S.params (Model.pubOf run.1) hn)).1 (hR.trans h1)
     push_cast at h2
     omega
-  have hfloor := native_reset_voter_floor S epochOf run hn hv hcol hb hobs ahead hahead hbP g a b hz0 hzb
+  have hfloor := native_reset_voter_floor S epochOf run hn hv hcol hb hobs ahead hahead hbP g a b
+      hz0 hzb
     law labels proposer dg ini ownOrigin hrun pairing events calendar acIni K hac hK hfrac c hsnap
     reset y k hy hkb hkb' hcover hc (by rw [hes]; exact hgu) hak (by rw [hes]; exact hu0) (W := D)
     (fun v r l O ho hrk hl => hDold v r l O ho (by
@@ -979,7 +983,8 @@ theorem native_reset_vote_anchor {V : Type} [Fintype V] [DecidableEq V]
       exact Healing.Growing.Outcome.time_lt_ts_of_label (hrun.time_nonneg r) hw (hes ▸ hl)
         ((hrun.time_mono hrk.le).trans hkd)))
     (fun hcv C s hm hs => hDcov hcv C s
-      (native_healed_member_before_proposal S epochOf run hn proposer acIni hac hti hkd (hes ▸ hs) hm)
+      (native_healed_member_before_proposal S epochOf run hn proposer acIni hac hti hkd
+          (hes ▸ hs) hm)
       (hes ▸ hs))
   have hfr := src.frame y k ell hy hkb (Compose.projAC_callAt.mp hc.1)
   have hPhi : FrameOK ell.frame := hfr ▸ G.frameOK y k

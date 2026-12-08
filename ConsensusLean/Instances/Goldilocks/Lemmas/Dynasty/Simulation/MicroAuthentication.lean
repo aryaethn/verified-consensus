@@ -220,7 +220,8 @@ private theorem releaseCuts_block_source (key : Model.Key (pubOf E))
     (hown : ∀ c ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) c)
     (hc : .fg (.block B acc) ∈ releaseCuts S epochOf rho hn key nd cs) :
     blockObj (S.params (pubOf E) hn) B ∈
-        (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+        (Model.releaseAll
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
           rho.hash key nd cs).2 ∧
       B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
         B.parent ≠ none := by
@@ -290,7 +291,8 @@ private theorem gossipCuts_not_block (v : V) (t : Time)
     (B : Blk (S.params (pubOf E) hn)) :
     .fg (.block B acc) ∉ releaseCuts S epochOf rho hn (rho.ownKey v) nd
       (Model.gossipCandidates
-          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) nd.st t) := by
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+              E) nd.st t) := by
   intro hc
   have hg (o) (ho : o ∈ Model.gossipCandidates
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) nd.st t) :

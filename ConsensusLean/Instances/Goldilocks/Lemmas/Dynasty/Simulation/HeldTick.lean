@@ -36,7 +36,8 @@ omit [DecidableEq V] in
 /-- A scheduled proposal retains the release flag and the exact clock/key.
 It may accept its own block, but it does not consume delayed signatures. -/
 theorem proposeAt_flush_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t :
     let post := (rho.runDuties v nd ((skeleton (pubOf E) S.vote).proposeAt t)).1.st.1 hn
     (post.envelope.self, post.envelope.now, post.envelope.ticked) =
       ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now,
@@ -50,7 +51,8 @@ theorem proposeAt_flush_identity (v : V)
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
     split
     · apply Model.releaseAll_invariant
-        (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State =>
+        (fun st :
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State =>
           ((st.1 hn).envelope.self, (st.1 hn).envelope.now, (st.1 hn).envelope.ticked) =
             ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now,
               (nd.st.1 hn).envelope.ticked)) rho.hash (rho.ownKey v)
@@ -82,18 +84,21 @@ theorem tick_held_released (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time
     (hkey : a.val = rho.ownKey v)
     (hr : S.release (pubOf E) (rho.ownKey v) t = true) :
     attObj (binding := S.vote) a ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
-  let pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty :=
+  let pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).Duty :=
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
       (skeleton (pubOf E) S.vote).proposeAt t
   let mid := (rho.runDuties v clk pre).1
   have hsel := engine_poll_selected S epochOf rho hv v
   have ht := (hv.in_horizon _ (List.mem_of_getElem? he)).1
   change 0 ≤ t at ht
-  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).duties t =
       pre ++ [.poll t.toNat, .poll t.toNat] := by
     change (skeleton (pubOf E) S.vote).duties t = _
     dsimp only [pre]
@@ -163,7 +168,8 @@ omit [DecidableEq V] in
 /-- A deferred successful signing poll retains its new row after the engine
 records that poll's actual publications. -/
 theorem dutyStep_signed_held (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) n
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
     (hc : .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn))
@@ -172,7 +178,8 @@ theorem dutyStep_signed_held (v : V)
     a ∈ ((rho.dutyStep v nd (.poll n)).1.st.1 hn).envelope.held := by
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll n)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll n)) from
         hsel),
     releaseAll_held S epochOf rho hn]
   dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -184,7 +191,8 @@ omit [DecidableEq V] in
 /-- A deferred signature at an arbitrary scheduled poll survives the rest
 of the duties unless those duties actually publish it. -/
 theorem runDuties_signed_held_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) pre
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) pre
         post n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
@@ -219,7 +227,8 @@ theorem projectedTrace_sign_held_or_released (hv : rho.ExecutionValid)
         attObj (binding := S.vote) a ∈ rho.releasesAt i) := by
   obtain ⟨i, t, pre, post, n, B, he, ht, hds, hsel, hpoll⟩ :=
     projectedTrace_sign_poll_origin S epochOf rho hn hv hc
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
       (rho.stateBefore i (rho.key y)).seen⟩

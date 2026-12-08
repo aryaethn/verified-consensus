@@ -26,7 +26,8 @@ theorem engine_poll_selected (hv : rho.ExecutionValid) (v : V) :
 omit [DecidableEq V] in
 /-- Final gossip candidates are unsigned, so they cannot queue an own-block vote. -/
 theorem gossip_outbox_due (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t :
     let post := (Model.releaseAll _ rho.hash k nd (Model.gossipCandidates _ nd.st t)).1.st.1 hn
     (post.envelope.outbox, post.envelope.fgDue) =
       ((nd.st.1 hn).envelope.outbox, (nd.st.1 hn).envelope.fgDue) := by
@@ -51,7 +52,8 @@ theorem gossip_outbox_due (k : Fin (Fintype.card V))
 omit [DecidableEq V] in
 /-- An awake native tick drains all ordinary publications and clears the FG duty. -/
 theorem tick_outbox_due (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (ht : 0 ≤ t) (hw : E.awake v t = true)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hb : (nd.st.1 hn).envelope.outbox.length ≤ 1) :
@@ -76,7 +78,8 @@ theorem tick_outbox_due (v : V)
 omit [DecidableEq V] in
 /-- From an empty queue, a delivery emits at most one vote, which its poll drains. -/
 theorem deliver_outbox_due (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
     (ht : 0 ≤ t) (hclock : 0 ≤ (nd.st.1 hn).envelope.now)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hq : (nd.st.1 hn).envelope.outbox = [])
@@ -101,7 +104,8 @@ theorem deliver_outbox_due (v : V)
       dsimp only at he
       rw (config := { transparency := .default }) [he]
       exact hp
-  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t
+  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).deliverDuties t
       =
       [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
   unfold Model.Run.deliver
@@ -164,7 +168,8 @@ theorem engine_outbox_due (hv : rho.ExecutionValid) (v : V) (i : Nat) :
         · subst u
           simp only [Model.Run.step, Function.update_self]
           exact deliver_outbox_due S epochOf rho hn v _ o t ht
-            (engine_now_nonneg S epochOf rho hn hv v i) (engine_poll_selected S epochOf rho hv v) ih.1 ih.2
+            (engine_now_nonneg S epochOf rho hn hv v i) (engine_poll_selected S epochOf rho hv
+                v) ih.1 ih.2
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
       | restart u t =>
         by_cases huv : u = v

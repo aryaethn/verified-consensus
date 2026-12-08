@@ -156,7 +156,8 @@ private theorem act_keeps
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : AtStore S epochOf hn Q st) :
     AtStore S epochOf hn Q
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [AtStore, protoOf, compiled, compile, withMempool,
@@ -181,13 +182,16 @@ private theorem act_keeps
 include hb hat in
 /-- A single engine event preserves any local invariant kept by the two store handlers. -/
 theorem step_keeps
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E).Object) (v : V)
     (h : Q ((w v).st.1 hn).fg) : Q ((rho.step w e v).st.1 hn).fg := by
   have hrec : ∀ st o hs, AtStore S epochOf hn Q st →
       AtStore S epochOf hn Q
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn
+              st o
           hs) :=
     fun st o hs h => recordOwn_keeps Q (fun st B st' => hb st st' B) _ o hs h
   cases e with

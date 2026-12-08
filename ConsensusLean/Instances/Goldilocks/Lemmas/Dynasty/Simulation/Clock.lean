@@ -39,7 +39,8 @@ private theorem record_identity (k t)
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) o hs
     (h : Identity S epochOf hn k t st) :
     Identity S epochOf hn k t
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn
+            st o
         hs) :=
   (recordOwn_identity (st.1 hn) o hs).trans h
 
@@ -49,7 +50,8 @@ private theorem act_identity (k t)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : Identity S epochOf hn k t st) :
     Identity S epochOf hn k t
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | act s r => exact h
   | propose s hs =>

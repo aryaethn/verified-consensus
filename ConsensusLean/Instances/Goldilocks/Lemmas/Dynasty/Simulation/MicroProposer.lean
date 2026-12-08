@@ -133,7 +133,8 @@ private theorem duties_item_unique (v : V)
       obtain ⟨hp', hmem⟩ := duties_item S epochOf rho hn v ds _ ho' hm'
       have he : ShapeDuty.propose hd'.pos hp' =
           (ShapeDuty.propose hd.pos hp :
-            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) := by
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+                E).Duty) := by
         simp only [hs]
       have hnot := (List.nodup_cons.mp hnd).1
       exact (hnot (List.mem_filter.mpr ⟨he ▸ hmem, rfl⟩)).elim
@@ -141,7 +142,8 @@ private theorem duties_item_unique (v : V)
       obtain ⟨hp', hmem⟩ := duties_item S epochOf rho hn v ds _ ho hm
       have he : ShapeDuty.propose hd.pos hp' =
           (ShapeDuty.propose hd'.pos hp :
-            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) := by
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+                E).Duty) := by
         simp only [hs]
       have hnot := (List.nodup_cons.mp hnd).1
       exact (hnot (List.mem_filter.mpr ⟨he ▸ hmem, rfl⟩)).elim
@@ -235,7 +237,8 @@ theorem released_proposal_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : 
         ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)).2 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties
+            t)).2 := by
   obtain ⟨he, hp, ht⟩ := released_item_tick S epochOf rho hn hv hs ho hm ha
   exact ⟨he, hp, ht, (tick_item S epochOf rho hn hv he ho hm ha).1⟩
 

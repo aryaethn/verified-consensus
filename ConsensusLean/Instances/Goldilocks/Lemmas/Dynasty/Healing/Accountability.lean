@@ -24,7 +24,8 @@ theorem projectedTrace_tree_subset_engine_end {V : Type} [Fintype V] [DecidableE
         (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e)
     (hj : j ≤ (Simulation.timedCutsAt S epochOf rho hn e.node i).length) :
-    ((projectedTrace S epochOf rho hn).state y (Simulation.nativeCutMap S epochOf rho hn i + j)).fg.tree ⊆
+    ((projectedTrace S epochOf rho hn).state y
+        (Simulation.nativeCutMap S epochOf rho hn i + j)).fg.tree ⊆
       (stateAt S epochOf rho hn (rho.key y) (i + 1)).fg.tree := by
   classical
   rw [projectedTrace_state, Simulation.project_eq,

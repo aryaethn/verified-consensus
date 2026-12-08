@@ -263,7 +263,8 @@ theorem native_reset_pivot {V : Type} [Fintype V] [DecidableEq V]
   · -- the vote anchors from the native reset vote anchor
     intro D hDU hQU hDQ hDold y j ell e h
     obtain ⟨hy, hc, hes, hjb, hE⟩ := h
-    exact native_reset_vote_anchor S epochOf run hn hv hcol hb hobs ahead hahead hbP g a b hz0 hzb law
+    exact native_reset_vote_anchor S epochOf run hn hv hcol hb hobs ahead hahead hbP g a b hz0 hzb
+        law
       labels proposer dg ini ownOrigin hrun pairing events calendar acIni K hac hK hfrac hpos c
           hsnap
       reset hcover hti hgu hR hBU hBQ hQU hDQ
