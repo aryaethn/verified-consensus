@@ -419,6 +419,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoter
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission

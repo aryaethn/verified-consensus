@@ -228,5 +228,77 @@ noncomputable def native_outageLockPremises
           (hopp m h₁ h₂ hq)
         rwa [voteK_ncard S _ run.2 hn hv m] at h) hR))
 
+/-- The outage stop and committee dictionary of the native lock package, and the source's
+confirmed read at `(i, T)` below its origin. -/
+theorem native_outageLockPremises_spec
+    {T b₀ b₁ a z : Time} {r : Nat}
+    (hT0 : 0 ≤ T) (hTh : T ≤ run.2.horizon) (hsh : b₀ ≤ run.2.horizon)
+    (hlag : T + (4 * (S.params (Model.pubOf run.1) hn).k + 6) *
+      (S.params (Model.pubOf run.1) hn).Δ ≤ b₀)
+    (hnet : run.2.log.OutageNet run.2.point b₀ b₁)
+    {θ : ℚ} {η c L η' c' L' : Time} (hθ : 1 / 2 ≤ θ) (hθ1 : θ ≤ 1)
+    (hc : 8 * (S.params (Model.pubOf run.1) hn).Δ ≤ c + 1)
+    (hL : 5 * (S.params (Model.pubOf run.1) hn).Δ ≤ L)
+    (hc' : 8 * (S.params (Model.pubOf run.1) hn).Δ ≤ c' + 1)
+    (hL' : 5 * (S.params (Model.pubOf run.1) hn).Δ ≤ L')
+    (hpop : run.2.point.EtaSleepyOn θ η' c' L' 0 run.2.horizon)
+    (hη : 0 < η)
+    (hsl : ∀ δ : Time, 0 ≤ δ → δ ≤ η → run.2.point.CommitteeSleepyOn
+      (fun t => (run.2.sel (S.vote.voteRole ((S.params (Model.pubOf run.1) hn).slot
+        (max 0 (t - δ))))).map run.2.key.toEmbedding) θ η c L 0 run.2.horizon)
+    (hnum : (S.params (Model.pubOf run.1) hn).ts
+        (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) +
+        2 * (S.params (Model.pubOf run.1) hn).Δ ≤ b₀ ∧
+      b₀ < (S.params (Model.pubOf run.1) hn).ts
+        (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ + 1 : Nat) +
+        2 * (S.params (Model.pubOf run.1) hn).Δ ∧
+      b₁ - b₀ ≤ (4 * ((S.params (Model.pubOf run.1) hn).k : Time) - 5) *
+        (S.params (Model.pubOf run.1) hn).Δ ∧ b₀ ≤ b₁ ∧
+      b₁ ≤ (S.params (Model.pubOf run.1) hn).ts
+        (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ +
+          (S.params (Model.pubOf run.1) hn).k : Nat) + (S.params (Model.pubOf run.1) hn).Δ ∧
+      (S.params (Model.pubOf run.1) hn).ts
+        (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ : Nat) +
+        (S.params (Model.pubOf run.1) hn).Δ < b₁ ∧
+      ∀ t, t ≤ (S.params (Model.pubOf run.1) hn).ts
+          (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ +
+            (S.params (Model.pubOf run.1) hn).k : Nat) +
+          6 * (S.params (Model.pubOf run.1) hn).Δ → t ≤ run.2.horizon → t ≤ z)
+    (hr : b₁ ≤ (S.params (Model.pubOf run.1) hn).ts r + (S.params (Model.pubOf run.1) hn).Δ ∧
+      ∀ s : Nat, b₁ ≤ (S.params (Model.pubOf run.1) hn).ts s +
+        (S.params (Model.pubOf run.1) hn).Δ → r ≤ s)
+    (ha0 : 0 ≤ a)
+    (haj : a ≤ (S.params (Model.pubOf run.1) hn).ts
+      ((Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ : Int) -
+        (S.params (Model.pubOf run.1) hn).k))
+    (hzj : ∀ d ≤ 6 * (S.params (Model.pubOf run.1) hn).Δ,
+      (S.params (Model.pubOf run.1) hn).ts
+          (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) + d ≤ run.2.horizon →
+      (S.params (Model.pubOf run.1) hn).ts
+          (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) + d ≤ z)
+    (hz0 : 0 ≤ z) (hz : z ≤ run.2.horizon)
+    (haη : max 0 (z - η) ≤ a) (hac : max 0 (z - c - 1) ≤ a)
+    (hwin : ∀ m, Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ ≤ m →
+      m ≤ Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ +
+        (S.params (Model.pubOf run.1) hn).k →
+      (S.params (Model.pubOf run.1) hn).ts m ≤ run.2.horizon →
+      max 0 (z - η) ≤ (S.params (Model.pubOf run.1) hn).ts m ∧
+        (S.params (Model.pubOf run.1) hn).ts m ≤ z)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hR : Generic.HonestReadPoint (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon y i T) :
+    let D :=
+      (native_outageLockPremises S P run hn hv hcol ahead hahead hb hT0 hTh hsh hlag hnet hθ hθ1 hc
+        hL hc' hL' hpop hη hsl hnum hr ha0 haj hzj hz0 hz haη hac hwin hR)
+    D.b₁ = b₁ ∧ D.K = voteK S (fun n => (P n).toFGPolicy) run.2 ∧
+      Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+          (fun t => {y | run.2.key y ∉ run.2.faultyAt t}))
+        (Regimes.readAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) y i T) D.P := by
+  intro D
+  obtain ⟨h₁, -, hK, hP⟩ := outageLockPremisesWith_of_arming_spec
+    _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  exact ⟨h₁, hK, hP⟩
+
 end Consensus.Goldilocks.Dynasty
 end
