@@ -134,7 +134,10 @@ theorem viable_in_frozen_of_lo
   obtain ⟨Hx, hHx, hPHx⟩ := hhead
   obtain ⟨hHxFz, hHxT, hHxh⟩ := frozen_head hw hy hi hFz hFP hHx hPHx
   have hPK := pr_kept hw hy hi (tree_sub_kept hR hHxT) hPHx
-  have hPU := hw.kept_sub y hy i hi hPK
+  have hPU : Pr ∈ U := by
+    by_cases he : (st y i).F = Pr
+    · exact he ▸ hw.tree_sub y hy i hi tc.F_mem
+    · exact (Anc.mem hFP he).2
   -- Lo is `Σ.J ⪯ Pr` (OB-F)
   have hJP : Goldilocks.Anc (U) (st y i).J Pr := by
     rcases J_compatible_of_rows hw hf hy hi hsrc (fun D hD => hD.1) hPU with h | h

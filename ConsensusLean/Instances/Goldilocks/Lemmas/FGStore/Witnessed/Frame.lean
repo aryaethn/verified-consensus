@@ -39,20 +39,37 @@ namespace Consensus.Goldilocks.KStore
 
 variable {P : Params} {ACP : Type} {acp₀ : ACP}
 
-/-- **The Stage A premise.** The honest stores up to the cut bound `m`, and a run-wide universe
-`U` of honest blocks (in the outage proof: every block held by a node while honest, at any time,
-`tr.HonestBlocksAt H`). Every store `st x k` of a node `x ∈ Hon` at a cut `k ≤ m` is reachable under
-the witnessed rules, and its whole `K` (off-frame and nested dependency blocks included) lies in
-`U`; `U` is coherent (no two blocks under one root, slots increase along parent edges) and extends
-genesis. Keyed local maps do not give the joint injectivity across stores: Stage A must supply
-this from the handler projection of the run, a digest-valid genesis and the authenticated
-occurrence of every kept dependency. -/
+/-- The blocks kept, at a cut `k ≤ m`, by the nodes of `Hon`: their `K`s, off-frame and nested
+dependency blocks included. -/
+def HonestKept (st : Fin P.n → Nat → KStore P ACP) (Hon : Set (Fin P.n)) (m : Nat) :
+    Set (NodeBlock P ACP) :=
+  {B | ∃ x ∈ Hon, ∃ k ≤ m, B ∈ (st x k).keptSet}
+
+theorem mem_honestKept {st : Fin P.n → Nat → KStore P ACP} {Hon : Set (Fin P.n)} {m : Nat}
+    {B : NodeBlock P ACP} : B ∈ HonestKept st Hon m ↔ ∃ x ∈ Hon, ∃ k ≤ m, B ∈ (st x k).keptSet :=
+  Iff.rfl
+
+/-- **The read premise.** The stores of the nodes of `Hon` at cuts `k ≤ m`, and a run-wide
+universe `U` of honest blocks built from trees (in the outage proof `tr.HonestBlocksAt H`: every
+block held in a tree by a node while honest, at any time):
+
+* each store is reachable under the witnessed rules, and its tree lies in `U` (tree membership:
+  `U` is defined from trees, so this is an inclusion, not an occurrence fact);
+* `U` is coherent and extends genesis (as `honestBlocksAt_coherent`, `honestAt_genesis_anc`);
+* **`occurrence`, the bridge Stage A must prove**: no two distinct blocks of `U` and of the
+  honest `K`s share a root. Keyed local maps give this within one store only; across stores, and
+  for the blocks of `K` outside every tree (witnesses kept off `Σ.F`, nested dependencies), it is
+  the authenticated occurrence of every kept block in the run (the handler projection, a
+  digest-valid genesis, and no digest collision over every block a node keeps). When every `K`
+  equals its tree it is the injectivity of `U`. -/
 structure WitnessedRead (acp₀ : ACP) (st : Fin P.n → Nat → KStore P ACP) (Hon : Set (Fin P.n))
     (m : Nat) (U : Set (NodeBlock P ACP)) : Prop where
   reachable : ∀ x ∈ Hon, ∀ k ≤ m, WReachable acp₀ (st x k)
-  kept_sub : ∀ x ∈ Hon, ∀ k ≤ m, (st x k).keptSet ⊆ U
+  tree_sub : ∀ x ∈ Hon, ∀ k ≤ m, (st x k).tree ⊆ U
   coherent : Coherent U
   rooted : ∀ B ∈ U, Goldilocks.Anc U (P.genesisBlock acp₀) B
+  occurrence : ∀ B ∈ U ∪ HonestKept st Hon m, ∀ C ∈ U ∪ HonestKept st Hon m,
+    B.root = C.root → B = C
 
 /-- **The signing record of a row** (`createAtt_some`): its signer `a.val`, at a cut `k ≤ m`, held
 the source `D` in its tree, and `a`'s height pair is the height and entry of `D`'s state there. -/
@@ -81,13 +98,13 @@ theorem honestRowsSourcedW_iff {st : Fin P.n → Nat → KStore P ACP} {Hon : Se
 variable {st : Fin P.n → Nat → KStore P ACP} {Hon : Set (Fin P.n)} {m : Nat}
   {U : Set (NodeBlock P ACP)}
 
+theorem kept_mem_union {x : Fin P.n} (hx : x ∈ Hon) {k : Nat} (hk : k ≤ m) {B : NodeBlock P ACP}
+    (hB : B ∈ (st x k).keptSet) : B ∈ U ∪ HonestKept st Hon m := Or.inr ⟨x, hx, k, hk, hB⟩
+
 namespace WitnessedRead
 
 variable (hw : WitnessedRead acp₀ st Hon m U)
 include hw
-
-theorem noCollision : ∀ B ∈ U, ∀ C ∈ U, B.root = C.root → B = C :=
-  fun _ hB _ hC e => hw.coherent.1 hB hC e
 
 /-- Ancestry in `U` below a block of an honest `K` runs inside that `K`. -/
 theorem anc_kept {x : Fin P.n} (hx : x ∈ Hon) {k : Nat} (hk : k ≤ m) {A C : NodeBlock P ACP}
@@ -99,7 +116,7 @@ theorem anc_kept {x : Fin P.n} (hx : x ∈ Hon) {k : Nat} (hk : k ≤ m) {A C : 
   | @tail Y Z _ e ih =>
     rcases kept_parent_closed hR hC with rfl | ⟨W, hW, hWp⟩
     · exact absurd e.2.2 (by simp [Params.genesisBlock])
-    obtain rfl : W = Y := hw.noCollision W (hw.kept_sub x hx k hk hW) Y e.1
+    obtain rfl : W = Y := hw.occurrence W (kept_mem_union hx hk hW) Y (Or.inl e.1)
       (Option.some.inj (hWp.symm.trans e.2.2))
     exact (ih hW).tail ⟨hW, hC, e.2.2⟩
 
@@ -108,23 +125,24 @@ theorem σ_agree {x x' : Fin P.n} (hx : x ∈ Hon) (hx' : x' ∈ Hon) {k k' : Na
     (hk' : k' ≤ m) {B : NodeBlock P ACP} (hB : B ∈ (st x k).keptSet)
     (hB' : B ∈ (st x' k').keptSet) : (st x k).σ B.root = (st x' k').σ B.root :=
   sameRootσ_iff.1 (sameRootσ_of_sub_coherent _ _ (hw.reachable x hx k hk)
-    (hw.reachable x' hx' k' hk') hw.noCollision (hw.kept_sub x hx k hk)
-    (hw.kept_sub x' hx' k' hk')) B.root
+    (hw.reachable x' hx' k' hk') hw.occurrence (fun _ h => kept_mem_union hx hk h)
+    (fun _ h => kept_mem_union hx' hk' h)) B.root
     (Option.isSome_iff_exists.2 ⟨B, mem_keptSet.1 hB⟩)
     (Option.isSome_iff_exists.2 ⟨B, mem_keptSet.1 hB'⟩)
 
-/-- **The named block of a row's source.** The signer's `K` holds, below the source, the block
+/-- **The named block of a row's source.** The signer's tree holds, below the source, the block
 with root `a.T`, at height `a.h` and entering it (`kept_entry`: the height of the signing entry is
-the actual source's height). -/
+the actual source's height); it lies below the source in `U`. -/
 theorem source_entry {D : NodeBlock P ACP} {a : FG.Att P.n} (hav : a.val ∈ Hon)
     (hD : RowSource st m D a) :
-    ∃ x ∈ Hon, ∃ k ≤ m, ∃ E ∈ (st x k).keptSet, E.root = a.T ∧
-      Goldilocks.Anc (st x k).keptSet E D ∧ ((st x k).σ E.root).h = a.h ∧
-      ((st x k).σ E.root).Th = E.root := by
+    ∃ x ∈ Hon, ∃ k ≤ m, ∃ E ∈ (st x k).tree, E.root = a.T ∧ Goldilocks.Anc U E D ∧
+      ((st x k).σ E.root).h = a.h ∧ ((st x k).σ E.root).Th = E.root := by
   obtain ⟨k, hk, hDt, hDT, hDh⟩ := hD
   have hR := hw.reachable a.val hav k hk
-  obtain ⟨E, hE, hEr, hED, hEh, hET⟩ := kept_entry hR (tree_sub_kept hR hDt)
-  exact ⟨a.val, hav, k, hk, E, hE, hEr.trans hDT, hED, hEh.trans hDh, hET⟩
+  obtain ⟨E, -, hEr, hED, hEh, hET⟩ := kept_entry hR (tree_sub_kept hR hDt)
+  obtain ⟨hEt, hEDt⟩ := anc_tree_of_anc_kept hR hED hDt
+  exact ⟨a.val, hav, k, hk, E, hEt, hEr.trans hDT, Anc.mono (hw.tree_sub a.val hav k hk) hEDt,
+    hEh.trans hDh, hET⟩
 
 end WitnessedRead
 
@@ -188,13 +206,13 @@ theorem named_block_of_crossing {X : NodeBlock P ACP} (hX : X ∈ (st y i).tree)
     · exact ⟨N, hN, hNr, Or.inr ht⟩
   obtain ⟨D, hD, hDs⟩ := hsrc Y hYt a ha hvH
   obtain ⟨x, hx, k, hk, E', hE', hE'r, hE'D, hE'h, hE'T⟩ := hw.source_entry hvH hDs
-  obtain rfl : E' = N := hw.noCollision E' (hw.kept_sub x hx k hk hE') N
-    (hw.kept_sub y hy i hi hN)
+  obtain rfl : E' = N := hw.occurrence E' (Or.inl (hw.tree_sub x hx k hk hE')) N
+    (kept_mem_union hy hi hN)
     (hE'r.trans hNr.symm)
-  have hσ := hw.σ_agree hy hx hi hk hN hE'
+  have hσ := hw.σ_agree hy hx hi hk hN (tree_sub_kept (hw.reachable x hx k hk) hE')
   refine ⟨E, hEt, hEXt, hEh, hET, Y, hYt, hYXt, a, ha, hvH, hah, hrow, E', hN, hNr,
     by rw [hσ, hE'h, hah], by rw [hσ, hE'T], fun hF => kept_ext_F_sub_tree hR hF, D, hD, hDs,
-    Anc.mono (hw.kept_sub x hx k hk) hE'D⟩
+    hE'D⟩
 
 omit hf hsrc in
 /-- The justification of `y`'s store is genesis when `h_j = 0` and otherwise has height `h_j` and
@@ -212,8 +230,8 @@ theorem justified_facts :
   refine ⟨fun h0 => ?_, fun h1 => ?_, ?_⟩
   · have hJr : (st y i).J.root = P.genesisRoot :=
       hZJ.symm.trans ((kept_chain_invariants hR hZK).2.2.1 (hZj.trans h0))
-    exact hw.noCollision _ (hw.kept_sub y hy i hi hJK) _
-      (hw.kept_sub y hy i hi (genesis_mem_keptSet hR)) hJr
+    exact Option.some.inj ((mem_keptSet.1 hJK).symm.trans
+      (by rw [hJr]; exact mem_keptSet.1 (genesis_mem_keptSet hR)))
   · obtain ⟨E, hE, hEr, -, hEh, hET⟩ := kept_J_entry hR hZK (hZj ▸ h1)
     obtain rfl : E = (st y i).J := Option.some.inj ((mem_keptSet.1 hE).symm.trans
       ((hEr.trans hZJ) ▸ mem_keptSet.1 hJK))
@@ -252,9 +270,9 @@ theorem J_below_source (hj : 1 ≤ (st y i).hj) :
   obtain ⟨hYt, -⟩ := anc_tree_of_anc_kept hR hYZ hZ
   obtain ⟨D, hD, hDs⟩ := hsrc Y hYt a ha hvH
   obtain ⟨x, hx, k, hk, E, hE, hEr, hED, -, -⟩ := hw.source_entry hvH hDs
-  obtain rfl : E = (st y i).J := hw.noCollision E (hw.kept_sub x hx k hk hE) _
-    (hw.kept_sub y hy i hi (tree_sub_kept hR tc.J_mem)) (hEr.trans (haT.trans hZJ))
-  exact ⟨D, hD, Anc.mono (hw.kept_sub x hx k hk) hED⟩
+  obtain rfl : E = (st y i).J := hw.coherent.1 (hw.tree_sub x hx k hk hE)
+    (hw.tree_sub y hy i hi tc.J_mem) (hEr.trans (haT.trans hZJ))
+  exact ⟨D, hD, hED⟩
 
 /-- **OB-F under the witnessed rules.** A block compatible with every source is compatible with
 `Σ.J`: the justification quorum is a quorum of target votes for `Σ.J`
@@ -279,7 +297,7 @@ theorem caches_compatible_of_rows {B : NodeBlock P ACP}
   have hR := hw.reachable y hy i hi
   have hJ := J_compatible_of_rows hw hf hy hi hsrc hGB hB
   have hFJ : Goldilocks.Anc U (st y i).F (st y i).J :=
-    Anc.mono ((tree_sub_kept hR).trans (hw.kept_sub y hy i hi)) (treeCaches hR).F_J
+    Anc.mono (hw.tree_sub y hy i hi) (treeCaches hR).F_J
   exact ⟨compatible_of_anc_left hw.coherent hFJ hJ, hJ⟩
 
 /-- **(VA) under the witnessed rules.** A held block of `y`'s frame compatible with every source
@@ -293,7 +311,7 @@ theorem held_candidate_of_rows {B : NodeBlock P ACP}
   have tc := treeCaches hR
   obtain ⟨hBT, hFB⟩ := hBt
   have hBK := tree_sub_kept hR hBT
-  have hBU := hw.kept_sub y hy i hi hBK
+  have hBU := hw.tree_sub y hy i hi hBT
   obtain ⟨hJg, hJh, hjm⟩ := justified_facts hw hy hi
   have hJK := tree_sub_kept hR tc.J_mem
   -- a viable held descendant of `B`
