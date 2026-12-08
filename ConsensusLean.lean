@@ -403,6 +403,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePropo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalPivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
