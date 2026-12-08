@@ -614,14 +614,15 @@ theorem real_run_eager (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 �
       let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt p.faultyAt_mono
           p.horizon events key sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
           (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
-      rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g := by
+      rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g ∧
+        rho.Causal := by
   obtain ⟨hash, hinj⟩ := Countable.exists_injective_nat (protoOf (compiled F) p.env).Item
-  obtain ⟨events, hv, he, -⟩ :=
+  obtain ⟨events, hv, he, hc⟩ :=
     Model.canonical_run_eager O (compiled F) V p.env p.faultyAt p.faultyAt_mono
       p.horizon hp key sel hsel p.submit hash (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
       (fun _ => Model.Run.voteVerification_std _ rfl rfl) g
   exact ⟨hash, events, hv,
-    Model.Run.not_hashCollision_of_injective (Model.Run.injectiveHash_iff.mpr hinj), he⟩
+    Model.Run.not_hashCollision_of_injective (Model.Run.injectiveHash_iff.mpr hinj), he, hc⟩
 
 /-- The canonical run at a witness point, from GST `g`, with some injective
 hash and an admissible selection `sel`: valid, no collision, and eager from
@@ -635,8 +636,8 @@ theorem real_run_sel (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ 
           p.horizon events key sel p.submit relay hash
           (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
       rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g := by
-  obtain ⟨hash, events, h⟩ := real_run_eager key F p hp g sel hsel
-  exact ⟨hash, _, events, h⟩
+  obtain ⟨hash, events, hv, hnc, he, -⟩ := real_run_eager key F p hp g sel hsel
+  exact ⟨hash, _, events, hv, hnc, he⟩
 
 /-- The canonical run at a witness point under the extremal selection. -/
 theorem real_run (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ p.horizon) (g : Time) :
@@ -667,7 +668,7 @@ theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
       (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx) (key', sel)) :
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧ rho.key = key' ∧ rho.sel = sel ∧
-      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧ rho.Causal ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧ (Sys F V).Sleepy (shapeProgress F V).toExternal K ⟨_, rho⟩ ∧
       (Sys F V).prog (shapeProgress F V) K cap i 0 rho.horizon ⟨_, rho⟩ ∧
       ProgressActive F K cap i 0 rho ∧
@@ -677,7 +678,7 @@ theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
   have hlat : 0 ≤ (K.params.latency cap i : Time) * Δ := mul_nonneg (by positivity) hΔ.le
   have hH0 : 0 ≤ H := by linarith only [hH, hL, hlat, hΔ]
   let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
     sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
     (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
@@ -685,7 +686,7 @@ theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
     K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩)
     ha.θ_range.1 (mul_nonneg (by positivity) hΔ.le) (fun _ _ _ => rfl)
     (allAwake_committee_margin_of key hn hΔ hΔF H ha.θ_range C hgood)
-  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
+  refine ⟨rho, rfl, rfl, rfl, rfl, hcau, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
     ⟨(Model.sysOf_eagerFrom _ he).psync le_rfl hΔ1 hΔF1, ?_, ?_⟩,
     hprog _ _ _, ?_, ?_⟩
   · change (p.faultyAt 0).Nonempty
@@ -724,7 +725,7 @@ theorem sleepy_witness (ha : K.params.Admissible) (hroom : K.params.Room (Fintyp
         ((Sys F V).lat K cap i ⟨_, rho⟩) := by
   obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn
     (extremalCommittee F (realPoint key hn Δ hΔ ΔF hΔF allAwake H).env)
-  obtain ⟨rho, hp, -, -, -, h⟩ := sleepy_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1 hΔF1
+  obtain ⟨rho, hp, -, -, -, -, h⟩ := sleepy_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1 hΔF1
     cap i hH key' _ (extremalSel_admits F _) _
     (selected_of_duty F _ key' _ fun _ _ => rfl)
     (hgood.imp_right (theta_margin_of_large ha.θ_range.1 hroom.1 _))
@@ -755,7 +756,7 @@ theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room
       progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H) :
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧ rho.key = key' ∧ rho.sel = sel ∧
-      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧ rho.Causal ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧
       CommLog.EagerFrom ((Sys F V).pt ⟨_, rho⟩)
         ((Sys F V).log ⟨_, rho⟩) g ∧ (Sys F V).Healthy (shapeProgress F V).toExternal K g ⟨_, rho⟩ ∧
@@ -773,12 +774,12 @@ theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room
     have hg := le_max_right g 0; linarith only [hg, hc]
   have hH0 : 0 ≤ H := by linarith only [h2, hheal]
   let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 g sel hsel
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p hH0 g sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
     sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash (Model.stdIssue _ _)
     (Model.stdVerify _ _ sel)
   have hse := Model.sysOf_eagerFrom (O := O) rho he
-  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩, hse,
+  refine ⟨rho, rfl, rfl, rfl, rfl, hcau, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩, hse,
     ⟨hse.psync le_rfl hΔ1 hΔF1, ?_, hr, ?_⟩,
     hprog _ _ _, ?_, ?_,
     allAwake_safeActive key hn hΔ hΔF H _ _ h2⟩
@@ -840,7 +841,7 @@ theorem healthy_witness_sel (ha : K.params.Admissible) (hroom : K.params.Room (F
       rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩)
         ((Sys F V).heal K cap i g ⟨_, rho⟩) ((Sys F V).lat K cap i ⟨_, rho⟩) ∧
       SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point := by
-  obtain ⟨rho, hp, hk, hs, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
+  obtain ⟨rho, hp, hk, hs, -, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
     hΔ1 hΔF1 cap i g key' sel hsel _ (selected_of_duty F _ key' sel hduty)
     (hgood.imp_right (beta_margin_of_large ha.β_range.2 hroom.2.2 _)) hprog hr h1 h2 h3
   exact ⟨rho, hp, hk, hs, h⟩
@@ -868,7 +869,7 @@ theorem healthy_witness (ha : K.params.Admissible) (hroom : K.params.Room (Finty
       SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point := by
   obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn
     (extremalCommittee F (realPoint key hn Δ hΔ ΔF hΔF allAwake H).env)
-  obtain ⟨rho, hp, -, -, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
+  obtain ⟨rho, hp, -, -, -, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
     hΔ1 hΔF1 cap i g key' _ (extremalSel_admits F _) _
     (selected_of_duty F _ key' _ fun _ _ => rfl)
     (hgood.imp_right (beta_margin_of_large ha.β_range.2 hroom.2.2 _))
@@ -975,7 +976,7 @@ theorem sleepyStress_witness_at (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx ∧ rho.key = key' ∧
       rho.sel = sel ∧
-      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧ rho.Causal ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧ (Sys F V).Sleepy (shapeProgress F V).toExternal K ⟨_, rho⟩ ∧
       (Sys F V).prog (shapeProgress F V) K cap i 0 rho.horizon ⟨_, rho⟩ ∧
       ProgressActive F K cap i 0 rho ∧
@@ -989,14 +990,14 @@ theorem sleepyStress_witness_at (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤
   have ha1 : ∀ t, awakeUpTo key m (kv key hn 1 (by decide)) t = true := by
     intro t; simp only [awakeUpTo_apply, kv_eq, Equiv.symm_apply_apply, decide_eq_true_eq]
     omega
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
     sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash (Model.stdIssue _ _)
     (Model.stdVerify _ _ sel)
   have hcomm := committee_of_constant_awake p C
     K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩)
     ha.θ_range.1 (mul_nonneg (by positivity) hΔ.le) (fun _ _ _ => rfl) hmarg
-  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
+  refine ⟨rho, rfl, rfl, rfl, rfl, hcau, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
     ⟨(Model.sysOf_eagerFrom _ he).psync le_rfl hΔ1 hΔF1, ?_, ?_⟩, hprog _ _ _, ?_, ?_, ?_⟩
   · change (p.faultyAt 0).Nonempty
     rw [realPoint_faulty]; exact Finset.singleton_nonempty _
@@ -1056,7 +1057,7 @@ theorem sleepyStress_witness (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤ m)
     (extremalCommittee F (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H 42).env)
   obtain ⟨sel, hsel, hduty, hprog⟩ :=
     stress_selection (tx := 42) key hn hΔ hΔF H (awakeUpTo key m) ha1 key' q hq hf cap i ht
-  obtain ⟨rho, hp, -, -, -, h⟩ := sleepyStress_witness_at (tx := 42) key hn hΔ hΔF H ha m hm hmn
+  obtain ⟨rho, hp, -, -, -, -, h⟩ := sleepyStress_witness_at (tx := 42) key hn hΔ hΔF H ha m hm hmn
     hmargin hΔ1 hΔF1 cap i hH key' sel hsel
     ((extremalCommittee F (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H 42).env).map
       key'.toEmbedding) (selected_of_duty F _ key' sel hduty)
@@ -1098,7 +1099,7 @@ theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
         (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx ∧
       rho.key = key' ∧ rho.sel = sel ∧
-      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧ rho.Causal ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧
       (Sys F V).Outage (shapeProgress F V).toExternal K T b₀ b₁ ⟨_, rho⟩ ∧
       OutageActive ((Sys F V).cDur K ⟨_, rho⟩) ((K.params.recovery : Time) * Δ) T b₀ b₁
@@ -1108,7 +1109,7 @@ theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
   have hH0 : 0 ≤ H := by linarith only [hH, hD, hb, hTb, hT0, hΔ]
   have h12 : kv key hn 1 (by decide) ≠ kv key hn 2 (by decide) := kv_ne key hn (by decide)
   let p := txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F)
       (E := (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env)
       (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).faultyAt
@@ -1131,7 +1132,7 @@ theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
     ha.θ_range.1 (le_max_of_le_left (mul_nonneg (by positivity) hΔ.le)) (fun _ _ _ => rfl)
     hmarg
   have hselEq : (shapeProgress F V).selected p.env (key', sel) = fun _ => C := funext hselected
-  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_,
+  refine ⟨rho, rfl, rfl, rfl, rfl, hcau, ⟨hv, hnc, fun _ => rfl, ?_,
       ⟨_, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hh1 _⟩⟩⟩,
     ⟨hT, ⟨?_, hse.psync (by linarith only [hb, hTb, hT0, hΔ]) hΔ1 hΔF1⟩,
       ?_, fun δ _ _ => ?_⟩,
@@ -1174,7 +1175,7 @@ theorem outage_witness (ha : K.params.Admissible) (hroom : K.params.Room (Fintyp
         rho.point := by
   obtain ⟨key', sel, C, hsel, hselected, hgood⟩ := exists_outage_selection F
     (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H 42).env key hn
-  obtain ⟨rho, hp, -, -, -, h⟩ := outage_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1
+  obtain ⟨rho, hp, -, -, -, -, h⟩ := outage_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1
     hΔF1 hT hTb hb hH key' sel hsel C hselected
     (asleepAlways_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 C hgood)
   exact ⟨rho, hp, h⟩

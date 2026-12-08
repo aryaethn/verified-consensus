@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Governing
+public import ConsensusLean.Lemmas.Model.Canonical.Construction
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.PolicyReplay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldInput
@@ -75,6 +76,22 @@ theorem authentic_request_mempool (S : Setup) (P : ∀ n, PolicyConfig n)
     (hprop hn v i hi hh X hX hg)
   rw [he, Blocks.decode_encodeTxs] at hx
   exact ⟨_, τ, hx⟩
+
+/-- **On a causal run with the eager relay, every committed request of an authentic source was
+submitted.** No proposer honesty is assumed: a held block's proposer acted
+(`Simulation.held_input_causal`). -/
+theorem authentic_request_submitted (S : Setup) (P : ∀ n, PolicyConfig n)
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hv : r.2.ExecutionValid) (hc : r.2.Causal)
+    (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
+    (s : Valset.Source V) (ha : (AsChainShape.interface S P).authentic r s)
+    {x t : Nat} (hm : Valset.Entry.request x t ∈ s.log) :
+    ∃ w τ, x ∈ r.2.submit w τ := by
+  obtain ⟨hn, v, i, -, -, X, hX, hg, hx⟩ := authentic_request_held S P r s ha hm
+  obtain ⟨τ, -, he⟩ := Simulation.held_input_causal S (fun n => (P n).toFGPolicy) r.2 hn hv hc
+    v i hX hg
+  rw [he, Blocks.decode_encodeTxs] at hx
+  exact Model.mempool_submitted_of_eager r.2 hrel hx
 
 end Consensus.Goldilocks.Dynasty.Binding
 
