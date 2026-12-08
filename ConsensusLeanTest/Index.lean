@@ -6,6 +6,7 @@ public import ConsensusLeanTest.Gaps
 public import ConsensusLeanTest.Goldilocks.Refinement.Obligations
 public import ConsensusLeanTest.Goldilocks.Refinement.Simulation
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHold
+public import ConsensusLeanTest.Goldilocks.Regimes.OptimisticInclusionForwardSecureRun
 public import ConsensusLeanTest.Goldilocks.Run.LateRelease
 public import ConsensusLeanTest.Problem.Continuation
 public import ConsensusLeanTest.Problem.CorrectProtocol
@@ -703,6 +704,13 @@ example := ``Consensus.Goldilocks.Regimes.Growing.CommitteeSleepy
 example := ``Consensus.Goldilocks.Regimes.Growing.IncludeSleepy
 example := ``Consensus.Goldilocks.Regimes.Growing.GrowSleepy
 example := ``Consensus.Goldilocks.Regimes.Growing.OptimisticInclusion
+example := ``Consensus.Goldilocks.Regimes.Growing.OptimisticInclusionForwardSecure
+example := ``Consensus.Goldilocks.Regimes.Growing.HonestVotesByDeadline
+example := ``Consensus.Goldilocks.Growing.ForwardSecureVotes
+example := ``Consensus.Goldilocks.Growing.voteDeadline
+example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_receipt
+example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_of_const
+example := ``Consensus.Goldilocks.Test.OptimisticInclusion.optimisticInclusionForwardSecure_premises
 example := ``Consensus.Goldilocks.Obligations.Growing.SleepyGrowFinite
 example := ``Consensus.Goldilocks.RunTrace.SyncBefore
 example := ``Consensus.Goldilocks.Test.ProposerHold.sleepyLive_hold_zero_false
