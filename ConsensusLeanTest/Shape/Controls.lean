@@ -180,11 +180,11 @@ theorem ctrl_room : ctrlK.params.Room (Fintype.card (Fin 5)) := by
 def k1 : ctrlK.Idx := (1 : ℕ+)
 
 /-- The everyone-awake point: `Δ = ΔF = 2`, horizon `40`. -/
-abbrev ptA : EnvPoint (Fin 5) := txPoint key5 card5 2 two_pos 2 two_pos allAwake 40 42
+abbrev ptA : EnvPoint (Fin 5) := realPoint key5 card5 2 two_pos 2 two_pos allAwake 40
 
 /-- The sleeper point: `key 2` always asleep, `Δ = ΔF = 2`, horizon `40`. -/
 abbrev ptS : EnvPoint (Fin 5) :=
-  txPoint key5 card5 2 two_pos 2 two_pos (asleepAlways (kv key5 card5 2 (by decide))) 40 42
+  realPoint key5 card5 2 two_pos 2 two_pos (asleepAlways (kv key5 card5 2 (by decide))) 40
 
 /-- One window of every control progress requirement is at most `16` long. -/
 theorem progLen_le (cap : Capability) :
@@ -215,19 +215,19 @@ theorem positive_controls (cap : Capability) :
   have hlat : (ctrlK.params.latency cap k1 : Time) * 2 = 2 := by cases cap <;> rfl
   constructor
   · obtain ⟨rho, hpt, hw, hs, hp, hpa, ht⟩ :=
-      sleepy_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+      sleepy_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
         ctrl_room (by norm_num) (by norm_num) ctrlK_progressFits cap k1
         (by rw [hlat]; linarith)
     refine ⟨⟨_, rho⟩, hpt, hw, hs, hp, hpa, ht, ?_⟩
     have hps : CommLog.PSync rho.point rho.log 0 :=
       (Model.sysOf_delivers_iff (O := ctrlSchema) rho _ _ _).mp hs.1
     exact active_relay rho hps le_rfl (mul_nonneg (Nat.cast_nonneg _) (Env.ΔAC_pos _).le)
-      (fun _ _ => by rw [realPoint_env]; exact allAwake_apply _ _) ht
+      (fun _ _ => by rw [realPoint_env_eq]; exact allAwake_apply _ _) ht
   · have hheal : max (5 : Time) 0 + (ctrlK.params.heal cap k1 : Time) * 2 = 7 := by
       cases cap <;> rfl
     have hrdy : max (5 : Time) 0 + (ctrlK.params.catchUp : Time) * 2 + 1 = 8 := by decide
     obtain ⟨rho, hpt, hw, he, hH, hp, hpa, ht, hsa⟩ :=
-      healthy_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+      healthy_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
         ctrl_room (by norm_num) (by norm_num) ctrlK_progressFits cap k1 5
         (le_mul_of_one_le_left zero_le_two (by exact_mod_cast ctrlK.params.fgDelay.pos))
         (by rw [hheal, hlat]; norm_num) (by rw [hheal]; norm_num)
@@ -276,7 +276,7 @@ theorem outage_control :
       (∀ t, (S.pt r).env.awake (kv key5 card5 2 (by decide)) t = false) ∧
       ((S.pt r).faultyAt 0).Nonempty := by
   obtain ⟨rho, hpt, hw, ho, hoa⟩ :=
-    outage_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+    outage_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
       ctrl_room (by norm_num) (by norm_num) (T := 2) (b₀ := 6) (b₁ := 8)
       ⟨by norm_num, by decide, by norm_num, by decide⟩ (by norm_num) (by norm_num) (by decide)
   have hη : ctrlK.params.η = 2 := rfl
@@ -287,17 +287,17 @@ theorem outage_control :
   refine ⟨⟨_, rho⟩, hpt, hw, ho, hoa, ?_, ?_, ?_, ?_, hw.2.2.2.1⟩
   · change max (((ctrlK.params.catchUp : Nat) : Time) * rho.point.env.ΔAC)
       (((ctrlK.params.η : Nat) : Time) * rho.point.env.ΔAC - 1) = 3
-    rw [hpt, realPoint_env, hη, hc]
+    rw [hpt, realPoint_env_eq, hη, hc]
     norm_num
   · change 8 + ((ctrlK.params.recovery : Nat) : Time) * rho.point.env.ΔAC = 14
-    rw [hpt, realPoint_env, hR]
+    rw [hpt, realPoint_env_eq, hR]
     norm_num
   · change rho.point.HonestAt _ 0
     rw [hpt]
-    exact realPoint_honest key5 card5 two_pos two_pos _ 40 (j := 2) (by decide) (by decide)
+    exact realPoint_honest_eq key5 card5 two_pos two_pos _ 40 (j := 2) (by decide) (by decide)
   · intro t
     change rho.point.env.awake _ t = false
-    rw [hpt, realPoint_env]
+    rw [hpt, realPoint_env_eq]
     simp [asleepAlways_apply]
 
 end Consensus.Shape.Tests.Controls
