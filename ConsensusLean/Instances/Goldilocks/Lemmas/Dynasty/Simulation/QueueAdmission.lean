@@ -65,7 +65,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 omit [DecidableEq V] in
 /-- Own-recording folds cannot introduce ordinary queued rows. -/
 theorem releaseAll_pending_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈ ((Model.releaseAll _ rho.hash (rho.ownKey v)
       nd cs).1.st.1 hn).envelope.outbox) :
@@ -120,7 +121,8 @@ theorem act_pending_admission_origin
 omit [DecidableEq V] in
 /-- Duty recording preserves the admission provenance of every queued row. -/
 theorem dutyStep_pending_admission_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈ ((rho.dutyStep v nd d).1.st.1 hn).envelope.outbox) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
@@ -160,7 +162,8 @@ omit [DecidableEq V] in
 /-- A released row originates in a native poll; only that poll can emit
 attestation bodies among the engine's duty candidates. -/
 theorem dutyStep_attestation_poll_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : attObj (binding := S.vote) a ∈ (rho.dutyStep v nd d).2) :
     ∃ n, d = .poll n ∧ rho.ownKey v ∈ rho.sel .poll ∧
@@ -215,7 +218,8 @@ theorem dutyStep_attestation_poll_origin (v : V)
 omit [DecidableEq V] in
 /-- A released row either predates the duty or has an admission in it. -/
 theorem dutyStep_attestation_admission_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (a : FG.Att (Fintype.card V))
     (ha : attObj (binding := S.vote) a ∈ (rho.dutyStep v nd d).2) :
     .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox ∨
@@ -262,7 +266,8 @@ theorem runDuties_attestation_admission_origin (v : V) ds
 omit [DecidableEq V] in
 /-- Final gossip is unsigned and cannot account for a signed row release. -/
 theorem gossip_not_attestation (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (a : FG.Att (Fintype.card V)) :
     attObj (binding := S.vote) a ∉
       (Model.releaseAll _ rho.hash (rho.ownKey v) nd

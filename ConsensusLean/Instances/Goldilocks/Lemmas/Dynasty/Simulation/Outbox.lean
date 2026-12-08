@@ -214,7 +214,8 @@ theorem poll_att_candidate (v : V)
     attObj a ∈ rho.signedCandidate v (.poll t)
       ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.poll t)).2 := by
-  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
+  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).candidateRole
       (.poll t) (.data (.att (encodeAtt a))) = .poll := by
     change (S.vote.candidateRole (Fintype.card V) (.poll t) (.data (.att _))).getD .poll = _
     rw [Goldilocks.Simulation.candidateRole_of_not_vote S.vote _ _ _
@@ -262,7 +263,8 @@ theorem poll_att_released (v : V)
   have hc := poll_att_candidate S epochOf rho hn v nd t hsel a ha he
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   apply release_free _ _ _ _ hc rfl
   intro held
@@ -282,7 +284,8 @@ theorem poll_att_seen (v : V)
   apply Model.mem_closure_of_mem
   unfold Model.Run.dutyStep at hm ⊢
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)] at hm ⊢
   rw [Model.releaseAll_seen]
   exact List.mem_append_right _ hm

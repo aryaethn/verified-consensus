@@ -170,7 +170,8 @@ theorem pending_carrier_reader_accepts (hv : rho.ExecutionValid)
   obtain ⟨t', p', B', hd', ht'⟩ := pending_carrier_decodes S epochOf rho hn hv v a ho
   have htt : t = t' := congrArg (fun z => z.2.1) (Option.some.inj (hd.symm.trans hd'))
   have htu : t ≤ u := by
-    have hclock := (now_mono S epochOf rho hn hv v hai).trans (now_le_event S epochOf rho hn hv v he)
+    have hclock := (now_mono S epochOf rho hn hv v hai).trans (now_le_event S epochOf rho hn hv
+        v he)
     exact (htt.symm ▸ ht').trans hclock
   exact delivered_parent_first_reader_accepts S epochOf rho hn he hU B (rho.ownKey v) t p hd
     (receipt_source_clock S epochOf rho hn hv he htu)

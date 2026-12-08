@@ -99,13 +99,15 @@ theorem scheduled_accepted_carrier_source (hv : rho.ExecutionValid)
   dsimp only
   rw (config := { transparency := .default })
     [own_record_cuts _ B rho.hash (hparent ▸ Option.some_ne_none _) hroot]
-  have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act pre.st
+  have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+      pre.st
       (.propose s hs)).1.1 hn).fg = st.fg := by
     dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_fg _ _ _ _
-  have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act pre.st
+  have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+      pre.st
       (.propose s hs)).1.1 hn).envelope.now = sp.ts s := by
     dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
@@ -117,7 +119,8 @@ theorem scheduled_accepted_carrier_source (hv : rho.ExecutionValid)
     rw [hslot]
     exact (Goldilocks.Simulation.slotOf_slotTime sp.toParams s).ge
   rw [hnow, ite_eq_right (not_lt.mpr htime)]
-  rw [show (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act pre.st
+  rw [show
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act pre.st
       (.propose s hs)).1.1 hn).node.fg = st.fg from hfg, ha]
   exact List.mem_cons_self
 

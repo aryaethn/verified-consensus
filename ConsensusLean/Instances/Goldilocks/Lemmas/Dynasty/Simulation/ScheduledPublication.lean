@@ -38,7 +38,8 @@ theorem proposalPrefix_published (hv : rho.ExecutionValid) (v : V) (i s : Nat) :
     ∀ a ∈ (nd.st.1 hn).fg.atts, attObj a ∈ nd.seen.flatMap Model.Obj.parts := by
   dsimp only
   let t := (S.params (pubOf E) hn).ts s
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
         (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩

@@ -28,7 +28,8 @@ theorem scheduled_proposal_native_call (hv : rho.ExecutionValid) {v : V} {i s : 
       l.frame = ((proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame := by
   let t := (S.params (pubOf E) hn).ts s
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
         (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩

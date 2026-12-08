@@ -56,7 +56,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 omit [DecidableEq V] in
 /-- Use the release fold's final log while checking each intermediate admission. -/
 theorem release_attInventory_finalSeen (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
     (h : let seen := (Model.releaseAll _ rho.hash k nd cs).1.seen
       AttInventory (AttAvailable seen (nd.st.1 hn)) (nd.st.1 hn).fg)
     (hc : ∀ o ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) o) :
@@ -98,14 +99,16 @@ theorem poll_attInventory (v : V)
     dsimp only [next]
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
     rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+          (.poll t)) from
           hsel)]
   have hs : Model.closure nd.seen ⊆ Model.closure next.seen := by
     intro o ho
     dsimp only [next]
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
     rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+          (.poll t)) from
           hsel)]
     rw [Model.releaseAll_seen, Model.closure, List.flatMap_append]
     exact List.mem_append_left _ ho
@@ -130,7 +133,8 @@ theorem poll_attInventory (v : V)
   dsimp only [next]
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   apply release_attInventory_finalSeen S epochOf rho hn (rho.ownKey v)
     ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
@@ -232,7 +236,8 @@ private theorem act_self
 
 omit [DecidableEq V] in
 theorem duties_self (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds :
     (((rho.runDuties v nd ds).1.st).1 hn).envelope.self = (nd.st.1 hn).envelope.self := by
   apply rho.runDuties_invariant (fun st => (st.1 hn).envelope.self = (nd.st.1 hn).envelope.self)
     v ds nd
@@ -245,7 +250,8 @@ theorem duties_self (v : V)
 omit [DecidableEq V] in
 /-- Publication coverage follows every actual duty prefix with its evolving seen log. -/
 theorem duties_publicationInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : OwnAttQueue (nd.st.1 hn).envelope)
     (h : AttInventory (AttAvailable nd.seen (nd.st.1 hn)) (nd.st.1 hn).fg) :
@@ -264,7 +270,8 @@ theorem duties_publicationInventory (v : V)
 
 omit [DecidableEq V] in
 private theorem gossip_publicationInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (h : AttInventory (AttAvailable nd.seen (nd.st.1 hn)) (nd.st.1 hn).fg) :
     let next := (Model.releaseAll _ rho.hash (rho.ownKey v) nd
       (Model.gossipCandidates _ nd.st t)).1
@@ -278,13 +285,15 @@ private theorem gossip_publicationInventory (v : V)
 
 omit [DecidableEq V] in
 theorem tick_publicationInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : OwnAttQueue (nd.st.1 hn).envelope)
     (h : AttInventory (AttAvailable nd.seen (nd.st.1 hn)) (nd.st.1 hn).fg) :
     let next := (rho.tick nd v t).1
     AttInventory (AttAvailable next.seen (next.st.1 hn)) (next.st.1 hn).fg := by
-  let nd₁ : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let nd₁ : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock nd.st t
       (Model.mempool rho.inbox v t), nd.seen⟩
   have hi : AttInventory (AttAvailable nd₁.seen (nd₁.st.1 hn)) (nd₁.st.1 hn).fg := by
@@ -303,7 +312,8 @@ theorem tick_publicationInventory (v : V)
 
 omit [DecidableEq V] in
 theorem deliver_publicationInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : OwnAttQueue (nd.st.1 hn).envelope)
     (h : AttInventory (AttAvailable nd.seen (nd.st.1 hn)) (nd.st.1 hn).fg) :

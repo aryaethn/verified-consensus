@@ -26,11 +26,13 @@ theorem proposalDuty_tree_post_tick (hv : rho.ExecutionValid) {v : V} {i s : Nat
       (.propose s hs)).1.st.1 hn).fg.tree) ⊆
         (stateAt S epochOf rho hn v (i + 1)).fg.tree := by
   let t := (S.params (pubOf E) hn).ts s
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
-  let ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty :=
+  let ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).Duty :=
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
   let xs := dutiesCuts S epochOf rho hn v clk ds
   let pre := proposalPrefix S epochOf rho v i t
@@ -183,10 +185,13 @@ theorem scheduled_recording_carrier_source (hv : rho.ExecutionValid)
         (.propose s hs)).2 = [o])
     (hr : Model.releasable
       (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).seen o = true)
-    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+    (hd :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).dependencies.ready
       (Model.closure (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).seen)
         o = true)
-    (hc : let acted := ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+    (hc : let acted :=
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
         (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st
         (.propose s hs)).1.1 hn
       .fg (.block B true) ∈ recordOwnCuts acted o (Model.digests rho.hash o)) :
@@ -201,7 +206,8 @@ theorem scheduled_recording_carrier_source (hv : rho.ExecutionValid)
       (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs) := by
     rw (config := { transparency := .default }) [dutyCuts_eq,
       ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.propose s hs))
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+          (.propose s hs))
           from hsel)]
     dsimp only
     apply List.mem_append_right
@@ -224,7 +230,8 @@ theorem scheduled_recording_carrier_source (hv : rho.ExecutionValid)
     exact Option.some_ne_none _
   obtain ⟨p, hp⟩ := proposal_duty_acceptance_pending S epochOf rho hn v _ s hs hsel o B
     hcand (proposalPrefix_wrappersCover S epochOf rho hn v i _) hr hd hc
-  have hkey : ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).envelope.self =
+  have hkey : ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1
+      hn).envelope.self =
       rho.ownKey v := by
     rw [proposalPrefix_eq, duties_self]
     exact self_eq_ownKey S epochOf rho hn v i

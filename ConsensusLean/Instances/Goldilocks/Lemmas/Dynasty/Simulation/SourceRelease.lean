@@ -472,8 +472,10 @@ tick, rather than merely appearing among its abstract candidates. -/
 theorem tick_poll_attestation_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (hschedule :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       pre ++ .poll n :: post)
     (a : FG.Att (Fintype.card V)) (ha : a.val = rho.ownKey v)
     (hemit : let nd := (rho.runDuties v
@@ -483,7 +485,8 @@ theorem tick_poll_attestation_released (hv : rho.ExecutionValid)
       (.att (encodeAtt a), []) ∈
         (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (n : Time)).2) :
     attObj (binding := S.vote) a ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -513,7 +516,8 @@ theorem delivery_poll_attestation_released (hv : rho.ExecutionValid)
       (.att (encodeAtt a), []) ∈
         (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t.toNat : Time)).2) :
     attObj (binding := S.vote) a ∈ rho.releasesAt i := by
-  let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
       (rho.stateBefore i v).st o (Model.digests rho.hash o),
       List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
@@ -522,7 +526,9 @@ theorem delivery_poll_attestation_released (hv : rho.ExecutionValid)
   simp only [Model.Run.releasesAt, he]
   unfold Model.Run.deliver
   rw (config := { transparency := .default })
-    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t =
+    [show
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).deliverDuties t =
       [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
         (hv.in_horizon _ (List.mem_of_getElem? he)).1]
   apply List.mem_append_left
