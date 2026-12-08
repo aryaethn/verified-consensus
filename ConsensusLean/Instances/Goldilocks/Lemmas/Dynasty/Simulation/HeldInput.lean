@@ -33,6 +33,20 @@ theorem nativeTrace_held_input (hv : rho.ExecutionValid)
   rw [blockObj_eq] at ho
   exact ⟨u, released_item_payload hv ⟨i, hs, ho⟩⟩
 
+/-- **A block held at an engine cut has its honest proposer's mempool as input.** -/
+theorem held_input_at (hv : rho.ExecutionValid) (v : V) (i : Nat) (hi : i ≤ rho.events.length)
+    {B : Blk (S.params (pubOf E) hn)} (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot)
+    (hh : rho.key B.proposer ∉ rho.faultyAt (rho.cutTime i)) :
+    ∃ τ, B.input = Blocks.encodeTxs (Model.mempool rho.inbox (rho.key B.proposer) τ) := by
+  have ho := held_in_view_at S P rho hn v i hB hg
+  have hs : rho.signerOf (blockObj (S.params (pubOf E) hn) B) = some (rho.key B.proposer) := by
+    simp only [Model.Run.signerOf, blockObj_eq, Model.Obj.signer?, Model.Obj.auth,
+      Option.map_some]
+  obtain ⟨j, -, u, hj, ho⟩ := rho.signed_seen_released hv hi (rho.viewIdx_closure ho) hh hs
+  rw [blockObj_eq] at ho
+  exact ⟨u, released_item_payload hv ⟨j, hj, ho⟩⟩
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
