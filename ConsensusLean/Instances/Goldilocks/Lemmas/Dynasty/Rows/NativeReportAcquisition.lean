@@ -22,7 +22,8 @@ needed of `B`, not of `X`, and same-slot locks extending `X` play no role.
 
 The cut obligation is that `Φ.F` is compatible with `X`, split into two cases:
 * `Φ.F ⪯ X` (`X ∈ Φ.tree`): `B` a candidate of `viable_ancestor` (in the viable tree, or at or
-  below `Φ.F` with the viable tree nonempty) gives `B ⪯ viable_ancestor(Φ, X) ⪯ R`;
+  below `Φ.F`; the viable tree of an honest call is nonempty) gives
+  `B ⪯ viable_ancestor(Φ, X) ⪯ R`;
 * `X ⪯ Φ.F`: every report extends `Φ.F ⪰ X ⪰ B`, but the lock on `X` is not live in the frame,
   so the report needs some other live candidate at the cut. -/
 
@@ -49,8 +50,7 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
     (hBX : Anc (Q.trace.HonestBlocksAt
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
     (hcase : (X ∈ ell.frame.tree ∧ B ∈ ell.frame.tree ∧
-        (B ∈ ell.frame.viableTree ell.frame.tree ∨
-          ell.frame.Anc B ell.frame.F ∧ (ell.frame.viableTree ell.frame.tree).Nonempty)) ∨
+        (B ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc B ell.frame.F)) ∨
       (Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) X ell.frame.F ∧
         (AC.toFGCandidates Q.params (Q.trace.projAC.state y j) ell.frame
@@ -68,9 +68,8 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
     · obtain ⟨hAt, -⟩ := AC.viableAncestor_anc hPhi hX
       obtain ⟨-, hAc, hmax⟩ := Frame.isViableAncestor_iff.mp (AC.viableAncestor_spec hPhi hX)
       have hBA := hmax B (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU
-        hBt hBX hX) (Frame.ancestorCandidate_iff.mpr (hB.imp_right And.left).symm)
-      obtain ⟨W, hW⟩ : (ell.frame.viableTree ell.frame.tree).Nonempty :=
-        hB.elim (fun h => ⟨B, h⟩) And.right
+        hBt hBX hX) (Frame.ancestorCandidate_iff.mpr hB.symm)
+      obtain ⟨W, hW⟩ := final_call_viableTree_nonempty Q hy hc
       obtain ⟨-, -, W', hW't, hW', hWW'⟩ := Frame.mem_viableTree_iff.mp hW
       have hAv : ell.frame.viableAncestor X ∈ ell.frame.viableTree ell.frame.tree := by
         rcases Frame.ancestorCandidate_iff.mp hAc with hAF | hAv
@@ -92,8 +91,7 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- `final_report_of_recent_fast_lock` in the case `Φ.F ⪯ X`, with the candidate status of `B`
 from `final_held_origin_viable`: a held high target `B ⪯ X`, compatible with every bounded high
-origin and healed member, lies below the report of a bounded cut whose frame holds `X`. The
-nonempty viable tree is needed only when `B` is at or below the frame's finalized block. -/
+origin and healed member, lies below the report of a bounded cut whose frame holds `X`. -/
 theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
@@ -121,13 +119,11 @@ theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a 
       Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
     (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
-      ((Q.trace.state y j).fg.σ B.root).h)
-    (hne : ell.frame.Anc B ell.frame.F → (ell.frame.viableTree ell.frame.tree).Nonempty) :
+      ((Q.trace.state y j).fg.σ B.root).h) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧ Anc (Q.trace.HonestBlocksAt
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
   final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
-    (Or.inl ⟨hX, hBt, (final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt).imp_right
-      fun h => ⟨h, hne h⟩⟩)
+    (Or.inl ⟨hX, hBt, final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt⟩)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The reading frame of an honest `toFG` cut holds a block that the reader holds and that
