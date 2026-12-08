@@ -1599,6 +1599,7 @@ public import ConsensusLean.Lemmas.Problem.Facts.Properties
 public import ConsensusLean.Lemmas.Problem.Facts.Regimes
 public import ConsensusLean.Lemmas.Problem.Facts.Transfer
 public import ConsensusLean.Lemmas.Problem.Valset.Basic
+public import ConsensusLean.Lemmas.Problem.Valset.HandoffWindow
 public import ConsensusLean.Lemmas.Problem.Valset.Targets
 public import ConsensusLean.Lemmas.Shape.Payload
 public import ConsensusLean.Lemmas.Tactic.Linarith
