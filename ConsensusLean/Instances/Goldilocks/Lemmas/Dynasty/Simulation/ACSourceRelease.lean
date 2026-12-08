@@ -967,17 +967,21 @@ are permitted; no stock protocol state is substituted for the native state. -/
 theorem releaseAll_voteForward_suffix (hash : Blocks.Header Info → Nat)
     (x : Fin (Fintype.card V))
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+    (pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Object)
     (vs : List (Time × AC.Vote (Fintype.card V) × Wire (Fintype.card V) S.vote))
     (hheld : ∀ tv ∈ vs, ∃ z, tv.2.2 = voteObj tv.2.1 z ∧ voteObj tv.2.1 z ∈ Model.closure
-      (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+      (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)
         hash x nd pre).1.seen) :
-    let cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object :=
+    let cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Object :=
       vs.map fun tv =>
         .mk (.signed x .poll) (.data (.voteForward tv.1 (encodeVote tv.2.1))) [tv.2.2]
     (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
       hash x nd (pre ++ cs)).2 =
-      (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+      (Model.releaseAll (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)
         hash x nd pre).2 ++ cs := by
   dsimp only
   rw
@@ -1016,11 +1020,13 @@ private theorem recordOwn_data_voteForwards
 /-- A selected poll empties the forwarding queue, independently of release
 success. Its data candidates cannot add a fresh own-block admission. -/
 private theorem dutyStep_poll_voteForwards (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
     (hsel : rho.ownKey v ∈ rho.sel .poll) :
     ((rho.dutyStep v nd (.poll t)).1.st.1 hn).envelope.voteForwards = [] := by
   have hr : ∀
-      (n : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs,
+      (n : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+          cs,
       (∀ o ∈ cs, ∃ a b children, o = Model.Obj.mk a (.data b) children) →
       ((Model.releaseAll _ rho.hash (rho.ownKey v) n cs).1.st.1 hn).envelope.voteForwards =
         (n.st.1 hn).envelope.voteForwards := by
@@ -1037,7 +1043,8 @@ private theorem dutyStep_poll_voteForwards (v : V)
       · exact ih _ tail
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   rw [hr]
   · dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -1052,7 +1059,8 @@ private theorem dutyStep_poll_voteForwards (v : V)
     exact ⟨_, b, children, rfl⟩
 
 private theorem gossip_voteForwards (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t :
     ((Model.releaseAll _ rho.hash k nd (Model.gossipCandidates _ nd.st t)).1.st.1 hn
       ).envelope.voteForwards = (nd.st.1 hn).envelope.voteForwards := by
   apply Model.releaseAll_invariant
@@ -1083,7 +1091,8 @@ theorem poll_voteForward_candidate (v : V)
       rho.signedCandidate v (.poll t)
         ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
             (.poll t)).2 := by
-  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
+  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).candidateRole
       (.poll t) (.data (.voteForward u (encodeVote m))) = .poll := by
     change (S.vote.candidateRole (Fintype.card V) (.poll t)
       (.data (.voteForward u (encodeVote m)))).getD .poll = _
@@ -1110,7 +1119,8 @@ any earlier poll candidates, whether those candidates pass or fail. -/
 private theorem releaseAll_voteForward_held
     (hash : Blocks.Header Info → Nat) (x : Fin (Fintype.card V))
     (u : Time) (m : AC.Vote (Fintype.card V)) (z : Nat) :
-    ∀ (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs,
+    ∀ (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)) cs,
       Model.Obj.mk (.signed x .poll) (.data (.voteForward u (encodeVote m))) [voteObj m z] ∈ cs →
       voteObj m z ∈ Model.closure nd.seen →
       Model.Obj.mk (.signed x .poll) (.data (.voteForward u (encodeVote m))) [voteObj m z] ∈
@@ -1154,7 +1164,8 @@ theorem poll_voteForward_released (v : V)
   have hc := poll_voteForward_candidate S epochOf rho hn v nd t hsel u m (voteObj m z) hq
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   exact releaseAll_voteForward_held S epochOf rho.hash (rho.ownKey v) u m z _ _ hc hh
 
@@ -1164,7 +1175,8 @@ unrelated earlier candidates may fail their release guards. -/
 theorem releaseAll_voteForward_after_vote
     (hash : Blocks.Header Info → Nat) (x : Fin (Fintype.card V))
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Object)
     (u : Time) (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hc : Model.Obj.mk (.signed x .poll) (.data (.voteForward u (encodeVote m)))
       [voteObj m z] ∈ post) :
@@ -1172,16 +1184,19 @@ theorem releaseAll_voteForward_after_vote
       [voteObj m z] ∈
       (Model.releaseAll _ hash x nd (List.append pre
         (List.cons
-            (α := (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+            (α := (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+                E).Object)
           (voteObj m z) post))).2 := by
   rw (config := { transparency := .default }) [Model.releaseAll_append]
   apply List.mem_append_right
   rw (config := { transparency := .default }) [Model.releaseAll.eq_def]
   dsimp only
   have hg :
-      (Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+      (Model.releasable (P := protoOf
+          (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
       (Model.releaseAll _ hash x nd pre).1.seen (voteObj m z) &&
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure (Model.releaseAll _ hash x nd pre).1.seen) (voteObj m z)) = true := by
     apply Bool.and_eq_true_iff.mpr
     refine ⟨rfl, ?_⟩
@@ -1212,7 +1227,8 @@ theorem poll_own_vote_head (v : V)
         voteObj m z :: tail := by
   unfold Model.Run.signedCandidate
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
     Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
@@ -1249,16 +1265,19 @@ theorem poll_own_vote_released (v : V)
   obtain ⟨tail, ht⟩ := poll_own_vote_head S epochOf rho hn v nd t hsel m z hm hmem hout
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   dsimp only
   rw [ht]
   rw (config := { transparency := .default }) [Model.releaseAll.eq_def]
   dsimp only
   have hg :
-      (Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+      (Model.releasable (P := protoOf
+          (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
       nd.seen (voteObj m z) &&
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure nd.seen) (voteObj m z)) = true := by
     apply Bool.and_eq_true_iff.mpr
     refine ⟨rfl, ?_⟩
@@ -1293,7 +1312,8 @@ theorem poll_voteForward_released_own_vote (v : V)
     · exact he
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   dsimp only
   rw [ht]
@@ -1328,7 +1348,8 @@ theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
           simp only [Model.Run.step, Function.update_self]
           rw [rho.tick_of_awake _ _ _ (hv.tick_awake v t (List.mem_of_getElem? he)),
             gossip_voteForwards]
-          have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t
+          have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+              E).duties t
               =
               ([.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
                 (skeleton (pubOf E) S.vote).proposeAt t ++ [.poll t.toNat]) ++
@@ -1345,7 +1366,8 @@ theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
           unfold Model.Run.deliver
           rw [gossip_voteForwards]
           have hd :
-              (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
+              (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+                  E).deliverDuties
               t =
               [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
           rw [hd]
@@ -1405,8 +1427,10 @@ tick, whether its dependency was already held or is the poll's own head vote. -/
 theorem tick_voteForward_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t u : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
       pre ++ .poll n :: post)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hq : let nd := (rho.runDuties v
@@ -1424,7 +1448,8 @@ theorem tick_voteForward_released (hv : rho.ExecutionValid)
             some (.vote (encodeVote m) z))) :
     Model.Obj.mk (.signed (rho.ownKey v) .poll) (.data (.voteForward u (encodeVote m)))
       [voteObj m z] ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -1473,7 +1498,8 @@ theorem delivery_voteForward_released (hv : rho.ExecutionValid)
             some (.vote (encodeVote m) z))) :
     Model.Obj.mk (.signed (rho.ownKey v) .poll) (.data (.voteForward u (encodeVote m)))
       [voteObj m z] ∈ rho.releasesAt i := by
-  let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
       (rho.stateBefore i v).st o (Model.digests rho.hash o),
       List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
@@ -1492,7 +1518,8 @@ theorem delivery_voteForward_released (hv : rho.ExecutionValid)
   simp only [Model.Run.releasesAt, he]
   unfold Model.Run.deliver
   rw (config := { transparency := .default })
-    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t =
+    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).deliverDuties t =
       [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
         (hv.in_horizon _ (List.mem_of_getElem? he)).1]
   apply List.mem_append_left

@@ -67,7 +67,8 @@ private theorem tick_voteIO
 omit [DecidableEq V] in
 private theorem deliver_voteIO
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Object)
         (t : Time) :
     ((rho.deliver nd v o t).1.st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO := by
   apply rho.deliver_invariant
@@ -116,7 +117,8 @@ theorem stateAt_voteIO (v : V) (i : Nat) :
     rfl
   have fold : ∀ (es : List (Model.Event V
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)),
       (∀ v, ((w v).st.1 hn).envelope.voteIO = rho.voteIO v) →
       ∀ v, (((es.foldl rho.step w) v).st.1 hn).envelope.voteIO = rho.voteIO v := by
     intro es
@@ -131,8 +133,10 @@ as an engine-level publication contract. -/
 private theorem tick_own_vote_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
       pre ++ .poll n :: post)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hm : m.val = rho.ownKey v)
@@ -144,7 +148,8 @@ private theorem tick_own_vote_released (hv : rho.ExecutionValid)
       (pollPrepared (S.release (pubOf E)) (nd.st.1 hn)).envelope.outbox.head? =
         some (.vote (encodeVote m) z)) :
     voteObj m z ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -166,8 +171,10 @@ vote role, independently of the poll role. -/
 private theorem tick_own_vote_within_two_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n n' : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
       pre ++ .poll n :: .poll n' :: post)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hm : m.val = rho.ownKey v)
@@ -184,7 +191,8 @@ private theorem tick_own_vote_within_two_released (hv : rho.ExecutionValid)
       Body.vote (encodeVote m) z ∈
         (pollPrepared (S.release (pubOf E)) (nd.st.1 hn)).envelope.outbox) :
     voteObj m z ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -268,14 +276,16 @@ before the two trailing polls. This is derived from the engine boundary,
 not assumed as a publication-service premise. -/
 private theorem tick_trailing_outbox_bound (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (t : Time) (ht : 0 ≤ t) :
-    let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+    let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E) :=
       ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
         (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
         (rho.stateBefore i v).seen⟩
     let pre := [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
       (skeleton (pubOf E) S.vote).proposeAt t
     ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox.length ≤ 1 := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -315,7 +325,8 @@ private theorem tick_trailing_vote_released (hv : rho.ExecutionValid)
       Body.vote (encodeVote m) z ∈ ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox) :
     voteObj m z ∈ rho.releasesAt i := by
   have ht : 0 ≤ t := (hv.in_horizon _ (List.mem_of_getElem? he)).1
-  let pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty :=
+  let pre : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).Duty :=
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
       (skeleton (pubOf E) S.vote).proposeAt t
   have hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
@@ -392,8 +403,10 @@ omit [DecidableEq V] in
 /-- Recording an own publication queues every emission in its actual cuts;
 later recordings cannot discard the queued vote. -/
 private theorem releaseCuts_emission_pending (k : Fin (Fintype.card V))
-    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
-    ∀ (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Object) :
+    ∀ (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
       (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))),
       Cut.ac l ∈ releaseCuts S epochOf rho hn k nd cs →
       ∀ em ∈ l.emits, ∀ z, ownToken (nd.st.1 hn).envelope.voteIO em.msg = some z →
@@ -432,7 +445,8 @@ omit [DecidableEq V] in
 /-- A block-triggered emission in an actual duty is queued after its
 own-proposal recording, ready for the scheduled trailing polls. -/
 private theorem dutyCuts_block_emission_pending (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        d
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     (hl : Cut.ac l ∈ dutyCuts S epochOf rho hn v nd d)
     (b : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block b)
@@ -445,7 +459,8 @@ private theorem dutyCuts_block_emission_pending (v : V)
     dutyCuts_block_proposal_origin S epochOf rho hn v nd d l hl b hb
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.propose s hs))
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.propose s hs))
         from hsel)]
   apply releaseCuts_emission_pending S epochOf rho hn _ _ _ l hr em hem z
   dsimp only
@@ -456,7 +471,8 @@ omit [DecidableEq V] in
 /-- Later native duties retain an own canonical vote unless they actually
 publish it. Poll-role selection and vote-role selection remain separate. -/
 private theorem dutyStep_vote_pending_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        d
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot))
@@ -519,7 +535,8 @@ private theorem runDuties_vote_pending_or_released (v : V)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot)) :
-    ∀ ds (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+    ∀ ds (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)),
       Body.vote (encodeVote m) z ∈ (nd.st.1 hn).envelope.outbox →
       Body.vote (encodeVote m) z ∈ ((rho.runDuties v nd ds).1.st.1 hn).envelope.outbox ∨
         voteObj m z ∈ (rho.runDuties v nd ds).2 := by
@@ -541,8 +558,10 @@ event: the remaining duties cannot drop it, and the full tick queue is empty. -/
 private theorem tick_prefix_vote_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t))
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
         pre ++ post)
     (m : AC.Vote (Fintype.card V)) (z : Nat)
     (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot))
@@ -553,7 +572,8 @@ private theorem tick_prefix_vote_released (hv : rho.ExecutionValid)
           (rho.stateBefore i v).seen⟩
       Body.vote (encodeVote m) z ∈ ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox) :
     voteObj m z ∈ rho.releasesAt i := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -600,8 +620,10 @@ The remaining queue drain is derived, rather than supplied as a service law. -/
 private theorem tick_duty_emission_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
       pre ++ .pollPropose n :: post)
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     (hl : let clk : Model.Node
@@ -634,7 +656,8 @@ omit [DecidableEq V] in
 /-- A tick call in a native duty fold comes from the actual private-tick
 duty, with its exact engine prefix. Other duty kinds cannot supply it. -/
 private theorem dutiesCuts_tick_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     (hl : Cut.ac l ∈ dutiesCuts S epochOf rho hn v nd ds) (ht : l.call = .tick) :
@@ -725,7 +748,8 @@ private theorem engineTick_block_emission_released (hv : rho.ExecutionValid)
     rcases List.mem_append.mp hc with hc | hc
     · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp hc
       obtain ⟨p, d, r, hp, hr, _⟩ := dutiesCuts_origin S epochOf rho hn v _ _ hq
-      let ds := (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t
+      let ds := (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties
+          t
       have hd : ds = ds.take p ++ d :: ds.drop (p + 1) := by
         have h := List.take_append_drop p ds
         rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp hp).1,

@@ -151,13 +151,15 @@ theorem nativeACTrace_message_upTo (hv : rho.ExecutionValid)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S epochOf rho hn).time j))
     (hc : (nativeACTrace S epochOf rho hn).CallAt y j l)
-    (hb : (nativeACTrace S epochOf rho hn).deadline y j ((nativeACTrace S epochOf rho hn).time i) ≤ cut)
+    (hb : (nativeACTrace S epochOf rho hn).deadline y j ((nativeACTrace S epochOf rho hn).time i) ≤
+        cut)
     (hd : (nativeACTrace S epochOf rho hn).deadline y j ((nativeACTrace S epochOf rho hn).time i) ≤
       (nativeACTrace S epochOf rho hn).time j) :
     ∃ k ≤ j, (nativeACTrace S epochOf rho hn).time i ≤ (nativeACTrace S epochOf rho hn).time k ∧
       (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
       (nativeACTrace S epochOf rho hn).time k <
-        (nativeACTrace S epochOf rho hn).deadline y k ((nativeACTrace S epochOf rho hn).time i) := by
+        (nativeACTrace S epochOf rho hn).deadline y k
+            ((nativeACTrace S epochOf rho hn).time i) := by
   have htime (k : Nat) : (projectedTrace S epochOf rho hn).time k =
       (nativeACTrace S epochOf rho hn).time k := by
     rw [projectedTrace_time, nativeACTrace_time_eq]

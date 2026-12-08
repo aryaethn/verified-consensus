@@ -39,7 +39,8 @@ theorem singleton_acceptance_pending
     (B : Blk (S.params (pubOf E) hn))
     (hcover : WrappersCover (nd.st.1 hn))
     (hr : Model.releasable nd.seen o = true)
-    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).dependencies.ready
       (Model.closure nd.seen) o = true)
     (hc : .fg (.block B true) ∈ recordOwnCuts (nd.st.1 hn) o (Model.digests rho.hash o)) :
     ∃ p : Option (Wire (Fintype.card V) S.vote),
@@ -70,16 +71,19 @@ theorem proposal_duty_acceptance_pending (v : V)
           (.propose s hs)).2 = [o])
     (hcover : WrappersCover (nd.st.1 hn))
     (hr : Model.releasable nd.seen o = true)
-    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).dependencies.ready
       (Model.closure nd.seen) o = true)
-    (hc : let acted := ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+    (hc : let acted := ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).act
         nd.st (.propose s hs)).1.1 hn
       .fg (.block B true) ∈ recordOwnCuts acted o (Model.digests rho.hash o)) :
     ∃ p : Option (Wire (Fintype.card V) S.vote),
       forwardObj (S.params (pubOf E) hn) (nd.st.1 hn).envelope.self
         (nd.st.1 hn).envelope.now p B ∈ pendingWrappers
           ((rho.dutyStep v nd (.propose s hs)).1.st.1 hn).envelope := by
-  let acted : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let acted : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
         (.propose s hs)).1,
       nd.seen⟩
@@ -104,7 +108,8 @@ theorem proposal_duty_acceptance_pending (v : V)
   refine ⟨p, ?_⟩
   rw (config := { transparency := .default }) [rho.dutyStep_eq,
     ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.propose s hs))
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+          (.propose s hs))
           from hsel),
     hcand]
   exact hp
@@ -113,8 +118,10 @@ theorem proposal_duty_acceptance_pending (v : V)
 that tick, including carriers queued by earlier duties of the same event. -/
 theorem pending_carrier_tick_released (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (u : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).duties t =
       pre ++ .poll u :: post)
     {o : Wire (Fintype.card V) S.vote}
     (ho : let nd := (rho.runDuties v
@@ -123,7 +130,8 @@ theorem pending_carrier_tick_released (hv : rho.ExecutionValid) {v : V} {i : Nat
           (rho.stateBefore i v).seen⟩ pre).1
       o ∈ pendingWrappers (nd.st.1 hn).envelope) :
     rho.releases v o t := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
       (rho.stateBefore i v).seen⟩
@@ -211,10 +219,12 @@ theorem scheduled_recording_carrier_released (hv : rho.ExecutionValid)
         (.propose s hs)).2 = [o])
     (hr : Model.releasable
       (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).seen o = true)
-    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+    (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).dependencies.ready
       (Model.closure (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).seen)
         o = true)
-    (hc : let acted := ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+    (hc : let acted := ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).act
         (proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st
         (.propose s hs)).1.1 hn
       .fg (.block B true) ∈ recordOwnCuts acted o (Model.digests rho.hash o)) :
@@ -223,7 +233,8 @@ theorem scheduled_recording_carrier_released (hv : rho.ExecutionValid)
         ((S.params (pubOf E) hn).ts s) p B) ((S.params (pubOf E) hn).ts s) := by
   obtain ⟨p, hp⟩ := proposal_duty_acceptance_pending S epochOf rho hn v _ s hs hsel o B
     hcand (proposalPrefix_wrappersCover S epochOf rho hn v i _) hr hd hc
-  have hk : ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).envelope.self =
+  have hk : ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1
+      hn).envelope.self =
       rho.ownKey v := by
     rw [proposalPrefix_eq, duties_self]
     exact self_eq_ownKey S epochOf rho hn v i

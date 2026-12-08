@@ -239,7 +239,8 @@ private theorem act_clock
 
 omit [DecidableEq V] in
 private theorem reached_stamps {ds}
-    {initial st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State}
+    {initial st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).State}
     (hr : Model.TickReach _ ds initial st)
     (h : ForwardStampsBounded (initial.1 hn).envelope) :
     ForwardStampsBounded (st.1 hn).envelope ∧
@@ -257,17 +258,20 @@ omit [DecidableEq V] in
 /-- A decodable block-forward candidate comes from the pending native queue.
 Ordinary outbox bodies have no carried child and votes have a different tag. -/
 private theorem poll_candidate_stamp (v : V)
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) (u : Nat)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+        (u : Nat)
     {o : Wire (Fintype.card V) S.vote} {t : Time}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (ho : o ∈ rho.signedCandidate v (.poll u)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st (.poll u)).2)
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+          (.poll u)).2)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
       some (rho.ownKey v, t, p, B))
     (h : ForwardStampsBounded (st.1 hn).envelope) : t ≤ (st.1 hn).envelope.now := by
   obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp ho
   have ha :
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st (.poll u)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+          (.poll u)).2 =
       (AsChainShape.pollBatch (S.release (pubOf E)) (st.1 hn) (u : Time)).2.map
         (fun q => (Model.Msg.data q.1, q.2)) := by
     dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -336,7 +340,8 @@ private theorem candidate_stamp (v : V)
       exact (propose_candidateRole_of_not_vote S s hs fun _ _ h => by cases h).symm.trans h
     cases hh
   | pollPropose u =>
-    have hempty : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+    have hempty : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+        st
         (.pollPropose u)).2 = [] := by
       dsimp only [protoOf, compiled, compile, withMempool,
         Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
@@ -349,7 +354,8 @@ private theorem candidate_stamp (v : V)
 
 omit [DecidableEq V] in
 private theorem gossip_no_forward
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) (u : Time)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+        (u : Time)
     {o : Wire (Fintype.card V) S.vote} {x : Fin (Fintype.card V)} {t : Time}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (ho : o ∈ Model.gossipCandidates _ st u)
@@ -373,7 +379,8 @@ theorem released_forward_stamp_le (hv : rho.ExecutionValid) {i : Nat} {v : V} {u
     simp only [Model.Run.releasesAt, he] at ho
     rw [hrel] at ho
     rcases hc o (Model.releaseAll_subset
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o ho)
+      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o
+          ho)
           with hc | hc
     · obtain ⟨d, _, st, hr, hc⟩ := rho.dutyCandidate_iff.mp hc
       have hclocked : ForwardStampsBounded
@@ -389,7 +396,8 @@ theorem released_forward_stamp_le (hv : rho.ExecutionValid) {i : Nat} {v : V} {u
     simp only [Model.Run.releasesAt, he] at ho
     rw [hrel] at ho
     rcases hc o (Model.releaseAll_subset
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o ho)
+      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o
+          ho)
           with hc | hc
     · obtain ⟨d, _, st, hr, hc⟩ := rho.deliverCandidate_iff.mp hc
       have hp := visit_forwardStampsBounded (stateAt S epochOf rho hn v i).envelope.voteIO

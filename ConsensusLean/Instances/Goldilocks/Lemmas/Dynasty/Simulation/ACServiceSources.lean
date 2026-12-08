@@ -112,11 +112,13 @@ private theorem delivery_cut_insertion_released (hv : rho.ExecutionValid) (v : V
     (hold : m ∉ (((visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
       (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o).take k).foldl
       (Node.cutPost AsChainShape.encodeAC (stateAt S epochOf rho hn v i).envelope.self
-        (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v i).node).ac.pool m.slot)
+        (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v
+            i).node).ac.pool m.slot)
     (hnew : m ∈ (((visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
       (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o).take (k + 1)).foldl
       (Node.cutPost AsChainShape.encodeAC (stateAt S epochOf rho hn v i).envelope.self
-        (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v i).node).ac.pool m.slot) :
+        (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v
+            i).node).ac.pool m.slot) :
     ∃ z, Model.Obj.mk (.signed (rho.ownKey v) .poll)
       (.data (.voteForward (stateAt S epochOf rho hn v i).envelope.now (encodeVote m)))
       [voteObj m z] ∈ rho.releasesAt i ∧
@@ -147,7 +149,8 @@ private theorem native_receipt_insertion_released (hv : rho.ExecutionValid)
         (((visitCuts (stateAt S epochOf rho hn v i).envelope.voteIO
           (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o).take q).foldl
           (Node.cutPost AsChainShape.encodeAC (stateAt S epochOf rho hn v i).envelope.self
-            (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v i).node).ac := by
+            (stateAt S epochOf rho hn v i).envelope.now) (stateAt S epochOf rho hn v
+                i).node).ac := by
     rw (config := { transparency := .default }) [nativeACTrace_state_at S epochOf rho hn he (by
       simp only [Model.Event.node]
       rw [timedCutsAt_deliver S epochOf rho hn v i t o he, List.length_map, List.length_append]
@@ -218,7 +221,8 @@ private theorem delivery_emission_released (hv : rho.ExecutionValid) (v : V) (i 
   simp only [Model.Run.releasesAt, he]
   unfold Model.Run.deliver
   rw (config := { transparency := .default })
-    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t =
+    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).deliverDuties t =
       [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
         (hv.in_horizon _ (List.mem_of_getElem? he)).1]
   apply List.mem_append_left
@@ -445,7 +449,8 @@ theorem nativeACTrace_sendOrAdmit_self {x : Fin (Fintype.card V)} {i j : Nat}
     ∃ k ≤ j, (nativeACTrace S epochOf rho hn).time i ≤ (nativeACTrace S epochOf rho hn).time k ∧
       (nativeACTrace S epochOf rho hn).ProcessAt x k m ∧
       (nativeACTrace S epochOf rho hn).time k <
-        (nativeACTrace S epochOf rho hn).deadline x k ((nativeACTrace S epochOf rho hn).time i) := by
+        (nativeACTrace S epochOf rho hn).deadline x k
+            ((nativeACTrace S epochOf rho hn).time i) := by
   refine ⟨i, hij, le_rfl, nativeACTrace_sendOrAdmit_source S epochOf rho hn hs, ?_⟩
   have hb : (nativeACTrace S epochOf rho hn).time i <
       (nativeACTrace S epochOf rho hn).time i + (S.params (pubOf E) hn).Δ :=
@@ -520,7 +525,8 @@ theorem held_voteForward_source_or_process (hv : rho.ExecutionValid)
     (hh : rho.log.Held rho.point (rho.key y)
       (.mk (.signed x .poll) (.data (.voteForward τ (encodeVote m))) [voteObj m z]) d) :
     y = x ∨ ∃ k, (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
-      τ ≤ (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤ d := by
+      τ ≤ (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤
+          d := by
   obtain ⟨u, hud, hsend | hrecv, _⟩ := hh
   · obtain ⟨i, hi, hrel⟩ := hsend
     have hxy : x = rho.ownKey (rho.key y) := by
@@ -666,7 +672,8 @@ private theorem delivery_emitting_cut_origin (hv : rho.ExecutionValid)
   · rw [dutiesGossipCuts_eq] at hl
     rcases List.mem_append.mp hl with hl | hl
     · rw (config := { transparency := .default })
-        [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
+        [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E).deliverDuties
             t =
         [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
           (hv.in_horizon _ (List.mem_of_getElem? he)).1,

@@ -254,7 +254,8 @@ private theorem act_covered
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : Covered S epochOf hn st) :
     Covered S epochOf hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Covered, protoOf, compiled, compile, withMempool,
@@ -295,13 +296,16 @@ theorem duties_wrappersCover (v : V)
 /-- Carrier coverage is preserved by every actual engine event, independently
 of validity, honesty, synchrony or collision assumptions. -/
 theorem step_wrappersCover
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v :
+            V)
     (h : WrappersCover ((w v).st.1 hn)) :
     WrappersCover ((rho.step w e v).st.1 hn) := by
   have hr : ∀ st o hs, Covered S epochOf hn st → Covered S epochOf hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o hs) :=
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+          hs) :=
           by
     intro st o hs h
     change WrappersCover (AsChainShape.recordOwn (st.1 hn) _ hs)
@@ -345,7 +349,8 @@ theorem stateAt_wrappersCover (v : V) (i : Nat) :
     contradiction
   have fold : ∀ (es : List (Model.Event V
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)),
       (∀ v, WrappersCover ((w v).st.1 hn)) →
       ∀ v, WrappersCover (((es.foldl rho.step w) v).st.1 hn) := by
     intro es

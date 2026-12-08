@@ -42,9 +42,11 @@ private theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
         (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y j τ)
     {j : Nat} (hy : y ∈ H ((nativeACTrace S epochOf rho hn).time j))
     (hj : (projectedTrace S epochOf rho hn).IsCall y j) (hs : inScope j)
-    (hd : (nativeACTrace S epochOf rho hn).deadline y j τ ≤ (nativeACTrace S epochOf rho hn).time j) :
+    (hd : (nativeACTrace S epochOf rho hn).deadline y j τ ≤ (nativeACTrace S epochOf rho hn).time
+        j) :
     ∃ k ≤ j, processed k ∧
-      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y k τ := by
+      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y k
+          τ := by
   have hmono : Monotone (nativeACTrace S epochOf rho hn).time :=
     fun _ _ h => by
       simp only [nativeACTrace_time_eq]
@@ -164,7 +166,8 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
     ∃ k ≤ j, (∃ l', (nativeACTrace S epochOf rho hn).CallAt y k l') ∧
       (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
       τ ≤ (nativeACTrace S epochOf rho hn).time k ∧
-      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y j σ := by
+      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y j
+          σ := by
   have hrow : ¬ rho.log.fgAtt
       (Model.Obj.mk (.signed x .poll) (.data (.voteForward τ (encodeVote m)))
         [voteObj m z]) := by
@@ -184,7 +187,8 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
       ∃ k ≤ j, (∃ l', (nativeACTrace S epochOf rho hn).CallAt y k l') ∧
         (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
         τ ≤ (nativeACTrace S epochOf rho hn).time k ∧
-        (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y j σ := by
+        (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y j
+            σ := by
     intro k hp hlo hhi
     have hkj : k ≤ j := by
       by_contra h
@@ -228,7 +232,8 @@ private theorem voteForward_service_at_processing_cut (hv : rho.ExecutionValid)
     (hb : (nativeACTrace S epochOf rho hn).deadline y j σ ≤ cut) :
     ∃ k ≤ j, τ ≤ (nativeACTrace S epochOf rho hn).time k ∧
       (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
-      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y k σ := by
+      (nativeACTrace S epochOf rho hn).time k < (nativeACTrace S epochOf rho hn).deadline y k
+          σ := by
   have hH : Antitone (fun t => {v : Fin (Fintype.card V) | rho.key v ∉ rho.faultyAt t}) :=
     fun _ _ hab _ hh hf => hh (rho.faultyAt_mono hab hf)
   obtain ⟨k, hkj, ⟨hlo, hp⟩, hhi⟩ := native_service_at_processing_cut S epochOf rho hn hv hH
@@ -470,7 +475,8 @@ private theorem held_own_vote_source_or_process (hv : rho.ExecutionValid)
     (hcheck : rho.verify (m.val, S.vote.voteRole m.slot, encodeVote m) z = true)
     (hh : rho.log.Held rho.point (rho.key y) (voteObj m z) d) :
     y = x ∨ ∃ k, (nativeACTrace S epochOf rho hn).ProcessAt y k m ∧
-      τ ≤ (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤ d := by
+      τ ≤ (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤
+          d := by
   obtain ⟨u, hud, hsend | hrecv, _⟩ := hh
   · obtain ⟨i, hi, hrel⟩ := hsend
     have hxy : x = rho.ownKey (rho.key y) := by
@@ -544,7 +550,8 @@ private theorem native_emission_service (hv : rho.ExecutionValid)
     (inScope := fun k => (nativeACTrace S epochOf rho hn).deadline y k
       (max ((nativeACTrace S epochOf rho hn).time i) g) ≤ cut)
     (processed := fun k => (nativeACTrace S epochOf rho hn).time i ≤
-      (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).ProcessAt y k em.msg)
+      (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).ProcessAt y k
+          em.msg)
     (fun hkj _ h => (native_deadline_mono S epochOf rho hn hv y _ hkj).trans h)
     (fun r hyr hcall hrb hdr => by
       have hrow : ¬ rho.log.fgAtt (voteObj em.msg z) := by
@@ -616,7 +623,8 @@ theorem projectedTrace_message_service_upTo (hv : rho.ExecutionValid)
           (projectedTrace S epochOf rho hn).time j →
         (projectedTrace S epochOf rho hn).deadline y j
           (max ((projectedTrace S epochOf rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤ cut →
-        (projectedTrace S epochOf rho hn).MsgDeliveredBy y j ((projectedTrace S epochOf rho hn).time i)
+        (projectedTrace S epochOf rho hn).MsgDeliveredBy y j
+            ((projectedTrace S epochOf rho hn).time i)
           (max ((projectedTrace S epochOf rho hn).time i) g) m := by
   intro x i m hx hs y j hy hr hd hb
   rw [NodeAsChainShape.CanonicalTrace.mem_honestKeysAt_iff] at hx hy
@@ -667,7 +675,8 @@ theorem projectedTrace_message_service (hv : rho.ExecutionValid)
         (projectedTrace S epochOf rho hn).deadline y j
           (max ((projectedTrace S epochOf rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
           (projectedTrace S epochOf rho hn).time j →
-        (projectedTrace S epochOf rho hn).MsgDeliveredBy y j ((projectedTrace S epochOf rho hn).time i)
+        (projectedTrace S epochOf rho hn).MsgDeliveredBy y j
+            ((projectedTrace S epochOf rho hn).time i)
           (max ((projectedTrace S epochOf rho hn).time i) g) m :=
   fun x i m hx hs y j hy hr hd => projectedTrace_message_service_upTo S epochOf rho hn hv hnet
     x i m hx hs y j hy hr hd (hd.trans (projectedTrace_call_le_horizon S epochOf rho hn hv hr))

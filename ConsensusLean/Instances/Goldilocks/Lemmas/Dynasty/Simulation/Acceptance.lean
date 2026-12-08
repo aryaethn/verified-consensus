@@ -304,7 +304,8 @@ theorem delivered_ready_at (hv : rho.ExecutionValid) {v : V} {i j : Nat} {t : Ti
       (stateAt S epochOf rho hn v i).fg.F b)
     (next : ChainState (Fintype.card V) (canonicalRegistry (Fintype.card V) epochOf).App)
     (htransition : stateTransition
-      { (S.params (pubOf E) hn).toParams.fg with registry := canonicalRegistry (Fintype.card V) epochOf }
+      { (S.params (pubOf E) hn).toParams.fg with
+          registry := canonicalRegistry (Fintype.card V) epochOf }
       ((stateAt S epochOf rho hn v i).fg.chainState pr)
       (Store.blockView AsChainShape.encodeAC b) = some next) :
     b ∈ (stateAt S epochOf rho hn v j).fg.tree := by
@@ -328,7 +329,8 @@ theorem accepted_mem_later_stateAt (v : V) (i k : Nat) (t : Time)
     (b : Blk (S.params (pubOf E) hn))
     (hc : (timedCutsAt S epochOf rho hn v i)[k]? = some (t, .fg (.block b true)))
     {j : Nat} (hij : i + 1 ≤ j) : b ∈ (stateAt S epochOf rho hn v j).fg.tree := by
-  exact stateAt_tree_mono S epochOf rho hn v hij (accepted_mem_stateAt S epochOf rho hn v i k t b hc)
+  exact stateAt_tree_mono S epochOf rho hn v hij
+      (accepted_mem_stateAt S epochOf rho hn v i k t b hc)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

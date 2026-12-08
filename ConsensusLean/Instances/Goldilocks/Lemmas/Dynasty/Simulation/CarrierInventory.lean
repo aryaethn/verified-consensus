@@ -21,7 +21,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 /-- Both parts of the publisher inventory are threaded through the same actual
 node, so a ready queue is never paired with another prefix's holdings. -/
 def ForwardInventory
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)) :
         Prop :=
   WrappersAccounted (sp := S.params (pubOf E) hn)
       (fun c => c ∈ nd.seen.flatMap Model.Obj.parts) (nd.st.1 hn).envelope ∧
@@ -29,7 +30,8 @@ def ForwardInventory
 
 omit [DecidableEq V] in
 theorem forwardInventory_iff
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)) :
     ForwardInventory S epochOf hn nd ↔
       WrappersAccounted (sp := S.params (pubOf E) hn)
           (fun c => c ∈ nd.seen.flatMap Model.Obj.parts) (nd.st.1 hn).envelope ∧
@@ -107,7 +109,8 @@ theorem duty_forwardInventory (v : V)
 
 omit [DecidableEq V] in
 theorem duties_forwardQueueCanonical (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
     (h : ForwardQueueCanonical (nd.st.1 hn).envelope) :
     ForwardQueueCanonical ((rho.runDuties v nd ds).1.st.1 hn).envelope := by
   apply rho.runDuties_invariant
@@ -141,7 +144,8 @@ theorem duties_forwardQueueCanonical (v : V)
 omit [DecidableEq V] in
 /-- Intermediate holdings and queue shape follow the actual duty fold. -/
 theorem duties_forwardInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : ForwardQueueCanonical (nd.st.1 hn).envelope)
     (h : ForwardInventory S epochOf hn nd) :
@@ -159,7 +163,8 @@ theorem duties_forwardInventory (v : V)
 
 omit [DecidableEq V] in
 private theorem gossip_forwardInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
     (h : ForwardInventory S epochOf hn nd) :
     ForwardInventory S epochOf hn (Model.releaseAll _ rho.hash (rho.ownKey v) nd
       (Model.gossipCandidates _ nd.st t)).1 := by
@@ -173,12 +178,14 @@ private theorem gossip_forwardInventory (v : V)
 
 omit [DecidableEq V] in
 theorem tick_forwardInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : ForwardQueueCanonical (nd.st.1 hn).envelope)
     (h : ForwardInventory S epochOf hn nd) :
     ForwardInventory S epochOf hn (rho.tick nd v t).1 := by
-  let start : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+  let start : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock nd.st t
       (Model.mempool rho.inbox v t), nd.seen⟩
   have hi : ForwardInventory S epochOf hn start := by
@@ -196,7 +203,8 @@ theorem tick_forwardInventory (v : V)
 
 omit [DecidableEq V] in
 theorem deliver_forwardInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        o t
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : ForwardQueueCanonical (nd.st.1 hn).envelope)
     (h : ForwardInventory S epochOf hn nd) :
@@ -293,7 +301,8 @@ theorem receipt_pending_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process nd.st o
       (Model.digests rho.hash o),
       List.append (α := Wire (Fintype.card V) S.vote) nd.seen [o]⟩
-  have hi := (forwardInventory_iff S epochOf hn nd).mp (engine_forwardInventory S epochOf rho hn v i)
+  have hi := (forwardInventory_iff S epochOf hn nd).mp
+      (engine_forwardInventory S epochOf rho hn v i)
   have hm : ∀ (c : Wire (Fintype.card V) S.vote), c ∈ nd.seen.flatMap Model.Obj.parts →
       c ∈ (List.append (α := Wire (Fintype.card V) S.vote) nd.seen [o]).flatMap
         Model.Obj.parts := by
@@ -328,7 +337,8 @@ theorem receipt_pending_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
   dsimp only
   unfold Model.Run.deliver
   rw (config := { transparency := .default })
-    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t =
+    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).deliverDuties t =
     [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
       (hv.in_horizon _ (List.mem_of_getElem? he)).1]
   dsimp only

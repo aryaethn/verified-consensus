@@ -257,12 +257,14 @@ section Engine
 variable [DecidableEq V]
 
 private abbrev Auth
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :=
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)) :=
   Authenticated rho.hash (nd.st.1 hn).fg
 
 omit [DecidableEq V] in
 private theorem release_auth (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs
     (h : Auth S epochOf rho hn nd)
     (hc : ∀ o ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) o) :
     Auth S epochOf rho hn (Model.releaseAll _ rho.hash k nd cs).1 := by
@@ -275,7 +277,8 @@ private theorem act_auth
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
+          d).1,
           nd.seen⟩ := by
   cases d with
   | act s k => exact h
@@ -302,7 +305,8 @@ private theorem act_auth
 
 omit [DecidableEq V] in
 private theorem duties_auth (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
     (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn (rho.runDuties v nd ds).1 := by
   induction ds generalizing nd with
   | nil => exact h
@@ -317,7 +321,8 @@ private theorem duties_auth (v : V)
 
 omit [DecidableEq V] in
 private theorem gossip_auth (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
     (h : Auth S epochOf rho hn nd) : Auth S epochOf rho hn
       (Model.releaseAll _ rho.hash (rho.ownKey v) nd (Model.gossipCandidates _ nd.st t)).1 := by
   apply release_auth S epochOf rho hn _ nd _ h

@@ -58,7 +58,8 @@ theorem act_inventory
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : Inventory S epochOf rho hn st) :
     Inventory S epochOf rho hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   rw [inventory_iff] at h ⊢
   cases d with
   | act s k => exact h

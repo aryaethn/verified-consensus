@@ -21,10 +21,12 @@ theorem forward_release_guards
     (x : Fin (Fintype.card V)) (t : Time)
     (p : Option (Wire (Fintype.card V) S.vote)) (B : Blk (S.params (pubOf E) hn))
     (h : ∀ c ∈ p.toList ++ [blockObj _ B], c ∈ seen.flatMap Model.Obj.parts) :
-    Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+    Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E)
         seen
         (forwardObj _ x t p B) = true ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E).dependencies.ready
         (Model.closure seen) (forwardObj _ x t p B) = true := by
   exact forwardObj_release_guards S hn seen x t p B h
 
@@ -38,7 +40,8 @@ theorem release_forward_batch
     (Model.releaseAll _ rho.hash x nd cs).2 = cs ∧
       (Model.releaseAll _ rho.hash x nd cs).1.seen =
         @HAppend.hAppend _
-            (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+            (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+                E).Object)
           _ _ nd.seen cs := by
   apply releaseAll_of_prefix_guards
   intro i o hi
@@ -57,7 +60,8 @@ theorem release_forward_suffix
     (hc : ∀ o ∈ cs, ∃ t p B, o = forwardObj (S.params (pubOf E) hn) x t p B) :
     (Model.releaseAll _ rho.hash x nd (pre ++ cs)).2 =
       @HAppend.hAppend _
-          (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
+          (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+              E).Object)
         _ _ (Model.releaseAll _ rho.hash x nd pre).2 cs := by
   rw (config := { transparency := .default }) [Model.releaseAll_append]
   have hr' : PendingReady (Model.releaseAll _ rho.hash x nd pre).1.seen cs := by
@@ -99,7 +103,8 @@ theorem signedCandidate_poll_pending (v : V)
   rw [ha]
   unfold Model.Run.signedCandidate
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   change ∃ pre post, List.filterMap _
     ((AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2.map
@@ -114,7 +119,8 @@ theorem signedCandidate_poll_pending (v : V)
   apply List.filterMap_eq_map_iff_forall_eq_some.mpr
   rintro ⟨τ, cs⟩ _
   dsimp only [Function.comp]
-  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
+  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).candidateRole
       (.poll t) (.data (.forward τ)) = .poll :=
     VoteBinding.candidateRole_poll_nonvote S.vote _ t (.forward τ)
       (fun _ _ h => by cases h)
@@ -138,7 +144,8 @@ theorem dutyStep_poll_pending (v : V)
   intro o ho
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role
+        (.poll t)) from
         hsel)]
   dsimp only
   rw (config := { transparency := .default }) [he]

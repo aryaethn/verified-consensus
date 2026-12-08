@@ -391,7 +391,8 @@ private theorem act_heldInventory
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : HeldInventory S epochOf hn st) :
     HeldInventory S epochOf hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+            d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [HeldInventory, protoOf, compiled, compile, withMempool,
@@ -417,14 +418,17 @@ private theorem act_heldInventory
 /-- Native wrapper sources survive all engine events, including recursive
 receipts, own releases, queue draining and restart clock transport. -/
 theorem step_wrappersHeld
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v :
+            V)
     (h : WrappersHeld ((w v).st.1 hn).fg.tree ((w v).st.1 hn).envelope) :
     WrappersHeld ((rho.step w e v).st.1 hn).fg.tree
       ((rho.step w e v).st.1 hn).envelope := by
   have hr : ∀ st o hs, HeldInventory S epochOf hn st → HeldInventory S epochOf hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o hs) :=
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
+          hs) :=
           by
     intro st o hs h
     exact wrappersHeld_recordOwn (st.1 hn) _ hs h
@@ -474,7 +478,8 @@ theorem step_wrappersHeld
 /-- Every header in a durable or pending native carrier comes from the actual
 held tree, without validity, honesty, synchrony or collision assumptions. -/
 theorem stateAt_wrappersHeld (v : V) (i : Nat) :
-    WrappersHeld (stateAt S epochOf rho hn v i).fg.tree (stateAt S epochOf rho hn v i).envelope := by
+    WrappersHeld (stateAt S epochOf rho hn v i).fg.tree
+        (stateAt S epochOf rho hn v i).envelope := by
   have init : ∀ v, HeldInventory S epochOf hn (rho.initWorld v).st := by
     intro v
     constructor
@@ -487,7 +492,8 @@ theorem stateAt_wrappersHeld (v : V) (i : Nat) :
       exact False.elim (List.not_mem_nil ho)
   have fold : ∀ (es : List (Model.Event V
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+          E)),
       (∀ v, HeldInventory S epochOf hn (w v).st) →
       ∀ v, HeldInventory S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es
