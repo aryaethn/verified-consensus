@@ -8566,7 +8566,9 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee",
 reason = "The weighted selected-evidence kernels are stated over captured weights, which live in the\ndynamic specification, so they sit in the dynasty lemma layer; they keep their imports of the\nshared Growing healing, AC and Sleepy kernels. Exact sources and targets only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalProgress"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalProgress",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LockWriter",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Healing.Proposal"]
 reason = "The native post-drain proposal kernel reuses the shared healed-family compatibility, optimistic source compatibility, fast-lock writer provenance and optimistic first-proposal ancestry, without a stock run map."
