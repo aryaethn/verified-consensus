@@ -83,7 +83,8 @@ theorem projectedTrace_unlock_of_vote_compat (hv : rho.ExecutionValid)
     AC.unlockTarget (S.params (pubOf E) hn) ell.frame
       (AC.unlockView ((projectedTrace S epochOf rho hn).projAC.state y k) ell.frame
         ((projectedTrace S epochOf rho hn).time k) ell.call)
-      (((S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time k) : Int) - 1) B = B := by
+      (((S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time k) : Int) -
+          1) B = B := by
   have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg k)
   have hc' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩

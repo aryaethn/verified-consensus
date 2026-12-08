@@ -38,7 +38,8 @@ private theorem held_window_call
       (fun t => {y | rho.key y ∉ rho.faultyAt t}))
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k →
         facts.LiveBudget cfg ((projectedTrace S epochOf rho hn).time j))
     {z : Fin (Fintype.card V)} {c : Nat}
@@ -88,7 +89,8 @@ private theorem held_window_call
           w j (tr.time j) (hr.time_nonneg j) le_rfl
           (fun k hk => hr.time_mono hk.le) hw D C hDC).1)
     (by intro w j hw hBw
-        exact (heldStoreGeometry S epochOf rho hn (max (tr.time c) (tr.time j)) hv hcol).shared_state
+        exact (heldStoreGeometry S epochOf rho hn (max (tr.time c) (tr.time j)) hv
+            hcol).shared_state
           z c (tr.time c) w j (tr.time j)
           (hr.time_nonneg c) (le_max_left _ _) (fun k hk => hr.time_mono hk.le) hz
           (hr.time_nonneg j) (le_max_right _ _) (fun k hk => hr.time_mono hk.le) hw B hB hBw)
@@ -113,7 +115,8 @@ private theorem accepted_window_call
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) lo hi M isTop J)
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (relay : ∀ x a C, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time a) →
       (projectedTrace S epochOf rho hn).AcceptAt x a C →

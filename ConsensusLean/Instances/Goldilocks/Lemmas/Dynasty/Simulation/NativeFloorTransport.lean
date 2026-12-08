@@ -52,11 +52,13 @@ theorem projectedTrace_fast_floor_succ (hv : rho.ExecutionValid)
         AC.unlockTarget (S.params (pubOf E) hn) ell.frame
           (AC.unlockView ((projectedTrace S epochOf rho hn).state y i).ac ell.frame
             ((projectedTrace S epochOf rho hn).time i) ell.call)
-          (((S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time i) : Int) - 1) A = A) :
+          (((S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time i) : Int) -
+              1) A = A) :
     ∃ l ∈ ((projectedTrace S epochOf rho hn).state y (i + 1)).ac.locks,
       l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
       ∃ B ∈ ((projectedTrace S epochOf rho hn).state y (i + 1)).fg.toFrame.tree,
-        B.root = l.block ∧ ((projectedTrace S epochOf rho hn).state y (i + 1)).fg.toFrame.Anc A B := by
+        B.root = l.block ∧ ((projectedTrace S epochOf rho hn).state y
+            (i + 1)).fg.toFrame.Anc A B := by
   classical
   have hold : ∃ l ∈ ((projectedTrace S epochOf rho hn).state y (i + 1)).ac.locks,
       l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧

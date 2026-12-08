@@ -25,7 +25,8 @@ theorem projectedTrace_report_of_renewals_at (hv : rho.ExecutionValid)
     (hc : (projectedTrace S epochOf rho hn).projAC.CallAt y i ell)
     (hcall : ell.call = .toFG)
     (hjoin : AC.joined (S.params (pubOf E) hn)
-      ((projectedTrace S epochOf rho hn).projAC.state y i) ((projectedTrace S epochOf rho hn).time i))
+      ((projectedTrace S epochOf rho hn).projAC.state y
+          i) ((projectedTrace S epochOf rho hn).time i))
     {A : Blk (S.params (pubOf E) hn)}
     (hlo : (S.params (pubOf E) hn).ts (u + 1 : Nat) +
       2 * (S.params (pubOf E) hn).Δ < (projectedTrace S epochOf rho hn).time i)

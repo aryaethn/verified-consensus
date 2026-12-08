@@ -345,9 +345,11 @@ private theorem proposal_views_agree
     (hS : AC.HealthyBaseUpTo (voteK S epochOf rho)
       ((projectedTrace S epochOf rho hn).projAC.upTo ((projectedTrace S epochOf rho hn).time i))
       {x | rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i)}
-      (((projectedTrace S epochOf rho hn).upTo ((projectedTrace S epochOf rho hn).time i)).HonestBlocks
+      (((projectedTrace S epochOf rho hn).upTo
+          ((projectedTrace S epochOf rho hn).time i)).HonestBlocks
         {x | rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i)})
-      (NodeAsChainShape.CanonicalTrace.runProposer rho hn) g ((projectedTrace S epochOf rho hn).time i)) :
+      (NodeAsChainShape.CanonicalTrace.runProposer rho hn) g ((projectedTrace S epochOf rho hn).time
+          i)) :
     AC.equivocators (AC.View.ofLists pay).votes =
         AC.equivocators
           (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
@@ -427,7 +429,8 @@ private theorem viable_head_transfer
       (fun t => {x | rho.key x ∉ rho.faultyAt t}))
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k →
         facts.LiveBudget cfg ((projectedTrace S epochOf rho hn).time j))
     {x w : Fin (Fintype.card V)} {j q : Nat}
@@ -482,7 +485,8 @@ private theorem viable_head_transfer
           y i (tr.time i) (hr.time_nonneg i) le_rfl
           (fun k hk => hr.time_mono hk.le) hy B C hBC).1)
     (by intro y i hy hWy
-        exact (heldStoreGeometry S epochOf rho hn (max (tr.time q) (tr.time i)) hv hcol).shared_state
+        exact (heldStoreGeometry S epochOf rho hn (max (tr.time q) (tr.time i)) hv
+            hcol).shared_state
           w q (tr.time q) y i (tr.time i)
           (hr.time_nonneg q) (le_max_left _ _) (fun k hk => hr.time_mono hk.le) hw
           (hr.time_nonneg i) (le_max_right _ _) (fun k hk => hr.time_mono hk.le) hy W hWw hWy)
@@ -554,7 +558,8 @@ private theorem frozen_competitor_reflect
       (fun t => {x | rho.key x ∉ rho.faultyAt t}))
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k →
         facts.LiveBudget cfg ((projectedTrace S epochOf rho hn).time j))
     {s : Nat} {z y : Fin (Fintype.card V)} {q a ip i : Nat}
@@ -1069,7 +1074,8 @@ theorem projectedTrace_warm_vote_heads_eq
   have hsn := nativeACTrace_syncACAt S epochOf rho hn hv hcol hnet
   rw [← projectedTrace_projAC] at hsn
   have hcatch := fun {w kw} {B : Blk sp} => fun hw hacc ht y i ell hy hc hti hF =>
-    projectedTrace_historical_ac_catch S epochOf rho hn hv hcol hnet hboot (x := w) (i := kw) (B := B)
+    projectedTrace_historical_ac_catch S epochOf rho hn hv hcol hnet hboot (x := w) (i :=
+        kw) (B := B)
       hw hacc ht (y := y) (j := i) (ell := ell) hy hc hti hF
   have hvt : ∀ x j ev, rho.key x ∉ rho.faultyAt (tr.time j) → AC.VoteAt tr.projAC x j ev →
       tr.time j ≤ sp.ts ev.msg.slot + sp.Δ := by
@@ -1112,8 +1118,8 @@ theorem projectedTrace_warm_vote_heads_eq
   | _ i ih =>
   intro y e hy hvote hes
   by_cases hearly : tr.time i < sp.ts (s + 1 : Nat) + sp.Δ
-  · exact projectedTrace_early_vote_head_eq S epochOf rho hn hv hcol hu ho hta hBs hz hdes hy hvote hes
-      hearly
+  · exact projectedTrace_early_vote_head_eq S epochOf rho hn hv hcol hu ho hta hBs hz hdes hy hvote
+      hes hearly
   have hdeadline : tr.time i = sp.ts (s + 1 : Nat) + sp.Δ :=
     le_antisymm (hes ▸ hvt y i e hy hvote) (not_lt.mp hearly)
   obtain ⟨ell, hc0, hemit⟩ := hvote

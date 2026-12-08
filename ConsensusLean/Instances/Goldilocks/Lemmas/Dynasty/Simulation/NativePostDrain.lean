@@ -56,7 +56,8 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
     (hc : (projectedTrace S epochOf rho hn).projAC.CallAt z i ℓp)
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
       ℓp.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay))
     (hti : (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts u)
     (hPQ : B.parent = some d.head.root)
@@ -91,7 +92,8 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
         ∀ C, AC.IsBest (S.params (pubOf E) hn)
             (AC.headScore (S.params (pubOf E) hn) ℓp.frame (AC.View.ofLists pay) ((u : Int) - 1))
             {C' | C' ∈ ℓp.frame.viableTree ℓp.frame.tree ∧ C'.parent = some X.root ∧
-              AC.headEligible (S.params (pubOf E) hn) ℓp.frame ((projectedTrace S epochOf rho hn).time i)
+              AC.headEligible (S.params (pubOf E)
+                  hn) ℓp.frame ((projectedTrace S epochOf rho hn).time i)
                 (AC.View.ofLists pay) ((u : Int) - 1) C'} C →
           AC.IsBest (S.params (pubOf E) hn)
             (AC.headScore (S.params (pubOf E) hn) ℓy.frame
@@ -99,7 +101,8 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
             {C' | C' ∈ ℓy.frame.viableTree
                 (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u) ∧
               C'.parent = some X.root ∧
-              AC.headEligible (S.params (pubOf E) hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
+              AC.headEligible (S.params (pubOf E)
+                  hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
                 (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u)
                 ((u : Int) - 1) C'} C)
     (hvt : ∀ y j ℓy e, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
@@ -115,7 +118,8 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
         (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ →
       ∀ C ∈ ℓy.frame.viableTree (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u),
         C.parent = some d.head.root → C.slot < u →
-        ¬ AC.headEligible (S.params (pubOf E) hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
+        ¬ AC.headEligible (S.params (pubOf E)
+            hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
           (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u)
           ((u : Int) - 1) C) :
     ∀ x j e, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
@@ -138,7 +142,8 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
     hFt).1
   intro x j e hx hvote hes hjb
   exact SleepyKernel.honest_votes_eq_proposal_kernel hrun hac hgen hz hBp hBs hc hd hti hPQ hsD
-    hDQ (fun y j e hw hes _ hearly => projectedTrace_early_vote_head_eq S epochOf rho hn hv hcol hu ho
+    hDQ (fun y j e hw hes _ hearly => projectedTrace_early_vote_head_eq S epochOf rho hn hv hcol
+        hu ho
       hta hBs hz hdes (hVoteAt_iff.1 hw).1 (hVoteAt_iff.1 hw).2 hes hearly)
     hvot hsuf hvt hold x j e (hVoteAt_iff.2 ⟨hx, hvote⟩) hes hjb
 
@@ -167,7 +172,8 @@ theorem projectedTrace_suffix_agree_after_gst (hv : rho.ExecutionValid)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
     (hc : (projectedTrace S epochOf rho hn).projAC.CallAt z i ℓp) (hcall : ℓp.call = .proposal)
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
       ℓp.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay))
     (hti : (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts u)
     (hpay : B.acPayload = pay) (hPQ : B.parent = some d.head.root)
@@ -190,7 +196,8 @@ theorem projectedTrace_suffix_agree_after_gst (hv : rho.ExecutionValid)
       ∀ C, AC.IsBest (S.params (pubOf E) hn)
           (AC.headScore (S.params (pubOf E) hn) ℓp.frame (AC.View.ofLists pay) ((u : Int) - 1))
           {C' | C' ∈ ℓp.frame.viableTree ℓp.frame.tree ∧ C'.parent = some X.root ∧
-            AC.headEligible (S.params (pubOf E) hn) ℓp.frame ((projectedTrace S epochOf rho hn).time i)
+            AC.headEligible (S.params (pubOf E)
+                hn) ℓp.frame ((projectedTrace S epochOf rho hn).time i)
               (AC.View.ofLists pay) ((u : Int) - 1) C'} C →
         AC.IsBest (S.params (pubOf E) hn)
           (AC.headScore (S.params (pubOf E) hn) ℓy.frame
@@ -198,7 +205,8 @@ theorem projectedTrace_suffix_agree_after_gst (hv : rho.ExecutionValid)
           {C' | C' ∈ ℓy.frame.viableTree
               (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u) ∧
             C'.parent = some X.root ∧
-            AC.headEligible (S.params (pubOf E) hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
+            AC.headEligible (S.params (pubOf E)
+                hn) ℓy.frame ((projectedTrace S epochOf rho hn).time j)
               (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u)
               ((u : Int) - 1) C'} C := by
   let sp := S.params (pubOf E) hn
@@ -351,7 +359,8 @@ theorem projectedTrace_old_child_ineligible_after_gst (hv : rho.ExecutionValid)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
     (hc : (projectedTrace S epochOf rho hn).projAC.CallAt z i ℓp) (hcall : ℓp.call = .proposal)
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z i)
       ℓp.frame ((projectedTrace S epochOf rho hn).time i)).2 = some (d, pay))
     (hti : (projectedTrace S epochOf rho hn).time i = (S.params (pubOf E) hn).ts u)
     (hpay : B.acPayload = pay) (hPQ : B.parent = some d.head.root)

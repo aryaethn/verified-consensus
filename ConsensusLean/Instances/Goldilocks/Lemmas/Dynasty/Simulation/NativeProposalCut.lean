@@ -147,7 +147,8 @@ theorem projectedTrace_proposal_cut_lt (hv : rho.ExecutionValid) (hcol : ¬ rho.
         rho.faultyAt ((nativeTrace S epochOf rho hn).time j) := by
       rw [← projectedTrace_time]
       exact hac.localRun.antitone (hac.localRun.time_mono hji.le) hz
-    exact (proposal_before_native_block_call S epochOf rho hn hv hcp hp htp hj hBs hBp hzj).trans hji
+    exact (proposal_before_native_block_call S epochOf rho hn hv hcp hp htp hj hBs hBp
+        hzj).trans hji
   · by_contra! h
     have hm := hac.localRun.time_mono h
     change tr.time i ≤ tr.time ip at hm

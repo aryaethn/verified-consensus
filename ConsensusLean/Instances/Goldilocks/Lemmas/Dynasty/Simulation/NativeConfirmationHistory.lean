@@ -54,7 +54,8 @@ private theorem healthy_prefix {k : Nat} (hkb : (projectedTrace S epochOf rho hn
     AC.HealthyBaseUpTo (voteK S epochOf rho)
       ((projectedTrace S epochOf rho hn).projAC.upTo ((projectedTrace S epochOf rho hn).time k))
       {x | rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k)}
-      (((projectedTrace S epochOf rho hn).upTo ((projectedTrace S epochOf rho hn).time k)).HonestBlocks
+      (((projectedTrace S epochOf rho hn).upTo
+          ((projectedTrace S epochOf rho hn).time k)).HonestBlocks
         {x | rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k)})
       (NodeAsChainShape.CanonicalTrace.runProposer rho hn) g
       ((projectedTrace S epochOf rho hn).time k) := by
@@ -78,7 +79,8 @@ private theorem early_pool {y : Fin (Fintype.card V)} {k : Nat}
         v.val = x ∧ v.head = B.root ∧
         AC.resolutionTime ((projectedTrace S epochOf rho hn).projAC.state y k) ell.frame v <
           AC.ETime.of ((S.params (pubOf E) hn).ts u + 2 * (S.params (pubOf E) hn).Δ) ∧
-        ∀ v' ∈ ((projectedTrace S epochOf rho hn).projAC.state y k).pool u, v'.val = x → v' = v := by
+        ∀ v' ∈ ((projectedTrace S epochOf rho hn).projAC.state y
+            k).pool u, v'.val = x → v' = v := by
   have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hS := healthy_prefix S epochOf rho hn hv hcol hnet hb hboot hawake hf hcs hkb
   have hΔ := (S.params (pubOf E) hn).toParams.hΔ

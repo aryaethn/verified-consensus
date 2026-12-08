@@ -121,7 +121,8 @@ theorem projectedTrace_lock_roots_compatible_at_update
       AC.getConfirmation (S.params (pubOf E) hn)
         ((projectedTrace S epochOf rho hn).projAC.state y r) lr.frame u = some B)
     (hun : ∀ x j e, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e → e.msg.slot = u → e.msg.head = B.root)
+      AC.VoteAt (projectedTrace S epochOf rho
+          hn).projAC x j e → e.msg.slot = u → e.msg.head = B.root)
     (hnext : ∀ x j e, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
       AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e →
       (projectedTrace S epochOf rho hn).time j ≤ (projectedTrace S epochOf rho hn).time k →

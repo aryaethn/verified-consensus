@@ -136,7 +136,8 @@ theorem projectedTrace_vote_head_early_receipt
     change (projectedTrace S epochOf rho hn).time i ≤ _ at hit
     rw [← hslot, hes] at hit
     have hkt := hac.localRun.time_mono hki
-    change (projectedTrace S epochOf rho hn).time k ≤ (projectedTrace S epochOf rho hn).time i at hkt
+    change (projectedTrace S epochOf rho hn).time k ≤ (projectedTrace S epochOf rho
+        hn).time i at hkt
     have hΔ := (S.params (pubOf E) hn).toParams.hΔ
     exact ⟨B, hB, hBr, Or.inr ⟨k, hki, hac.localRun.antitone hkt hx, hk, by linarith⟩⟩
 
@@ -316,7 +317,8 @@ theorem projectedTrace_heldAtProposal_of_vote
         (fun t => {x | rho.key x ∉ rho.faultyAt t}), head.root = e.msg.head →
         Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
           (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F head →
-        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i) ell.frame m e.msg := by
+        AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y
+            i) ell.frame m e.msg := by
   intro x hx j e hvote hji hes head hhead hroot hanc
   have hac := Dynasty.projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hxj := hac.localRun.antitone hji hx
@@ -391,7 +393,8 @@ theorem projectedTrace_proposal_receiving_services
         (fun t => {x | rho.key x ∉ rho.faultyAt t}), head.root = e.msg.head →
       Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F head →
-      AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y i) ell.frame m e.msg) := by
+      AC.HeldAtProposal ((projectedTrace S epochOf rho hn).projAC.state y
+          i) ell.frame m e.msg) := by
   let sp := S.params (pubOf E) hn
   let tr := projectedTrace S epochOf rho hn
   let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
@@ -401,8 +404,8 @@ theorem projectedTrace_proposal_receiving_services
   have ht0 : 0 ≤ tr.time i := hac.localRun.time_nonneg i
   have hnext := AC.ts_succ m (sp := sp)
   have hhalf := hcs _ ht0 hib m (by linarith) (by change tr.time i = _ at hti; rw [hti]; linarith)
-  have hbatch' := projectedTrace_warm_vote_batch S epochOf rho hn hv hcol hnet hb hboot hawake hf hcs
-    hnr hgm (by change tr.time i = _ at hti; rw [hti]; linarith) hib
+  have hbatch' := projectedTrace_warm_vote_batch S epochOf rho hn hv hcol hnet hb hboot hawake hf
+    hcs hnr hgm (by change tr.time i = _ at hti; rw [hti]; linarith) hib
   refine ⟨?_, ?_, ?_⟩
   · have hsub : (voteK S epochOf rho).committee m ∩ H (tr.time i) ⊆
         {z | z ∈ H (tr.time i) ∧ ∃ j e,
@@ -479,7 +482,8 @@ theorem projectedTrace_later_heads_of_early_call
       (fun t => {y | rho.key y ∉ rho.faultyAt t}))
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hg : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s)
     (hN : (S.params (pubOf E) hn).ts N ≤ hi)

@@ -60,7 +60,8 @@ theorem projectedTrace_finalized_anc_head_at_cast
       (fun t => {x | rho.key x ∉ rho.faultyAt t}) lo hi M isTop J)
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ x j, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted x j cfg Q root k → facts.LiveBudget cfg hi)
     {z y : Fin (Fintype.card V)} {c i : Nat}
     (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time c))
@@ -78,9 +79,11 @@ theorem projectedTrace_finalized_anc_head_at_cast
     (haF : Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
       (fun t => {x | rho.key x ∉ rho.faultyAt t}))
       (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
-        ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho hn).state z c).fg.F) :
+        ((projectedTrace S epochOf rho hn).time i)) ((projectedTrace S epochOf rho
+            hn).state z c).fg.F) :
     Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
-      (fun t => {x | rho.key x ∉ rho.faultyAt t})) ((projectedTrace S epochOf rho hn).state z c).fg.F
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) ((projectedTrace S epochOf rho
+          hn).state z c).fg.F
       (AC.getHead (S.params (pubOf E) hn) e.readPoint ell.frame
         ((projectedTrace S epochOf rho hn).time i)
         (ell.frame.viableTree

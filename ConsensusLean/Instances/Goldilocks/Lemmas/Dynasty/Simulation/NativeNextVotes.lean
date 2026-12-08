@@ -79,7 +79,8 @@ theorem projectedTrace_next_votes_of_early_call
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) lo hi M top J)
     (hhorizon : ∀ horizon ∈ (projectedTrace S epochOf rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
-      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho hn).time j ≤ hi →
+      lo ≤ (projectedTrace S epochOf rho hn).time j → (projectedTrace S epochOf rho
+          hn).time j ≤ hi →
       ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hg : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s)
     (hs1 : (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ hi)
@@ -365,9 +366,11 @@ theorem projectedTrace_regular_later_heads_of_lock_origin
     hcs hnr hm hN
   exact Dynasty.regular_later_heads_of_lock_origin_window S epochOf rho hn hv (fun _ _ h => h)
     facts crossing (projectedTrace_goldilocksRun S epochOf rho hn hv hcol)
-    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho hn hv hcol)
+    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho
+        hn hv hcol)
     (projectedTrace_committeeT S epochOf rho hn hv hcol) (voteK_ncard S epochOf rho hn hv)
-    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv hcol)
+    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv
+        hcol)
     hhorizon hbudget
     svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
     hxa hahi horigin hjwarm hjN
@@ -443,9 +446,11 @@ theorem projectedTrace_optimistic_later_heads_of_lock_origin
     hcs hnr hm hN
   exact Dynasty.optimistic_later_heads_of_lock_origin_window S epochOf rho hn hv
     facts crossing (projectedTrace_goldilocksRun S epochOf rho hn hv hcol)
-    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho hn hv hcol)
+    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho
+        hn hv hcol)
     (projectedTrace_committeeT S epochOf rho hn hv hcol) (voteK_ncard S epochOf rho hn hv)
-    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv hcol)
+    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv
+        hcol)
     hhorizon hbudget
     svc.sync svc.catchUp hm hN svc.half svc.faultBound svc.batch svc.proposal
     hx hopt hXD hXQ hjwarm hjN hw halo hahi ha hat hvi
@@ -502,7 +507,8 @@ theorem projectedTrace_toFG_later_proposal_head
     (hti : (projectedTrace S epochOf rho hn).time c = (S.params (pubOf E) hn).ts r)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))}
     {pay : AC.Payload (Fintype.card V)}
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
       ellp.frame ((projectedTrace S epochOf rho hn).time c)).2 = some (d, pay)) :
     Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
       (fun t => {y | rho.key y ∉ rho.faultyAt t})) R d.head := by
@@ -510,9 +516,11 @@ theorem projectedTrace_toFG_later_proposal_head
     hcs hnr hm hN
   exact Dynasty.toFG_later_proposal_head_of_window S epochOf rho hn hv (fun _ _ h => h)
     facts crossing (projectedTrace_goldilocksRun S epochOf rho hn hv hcol)
-    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho hn hv hcol)
+    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho
+        hn hv hcol)
     (projectedTrace_committeeT S epochOf rho hn hv hcol) (voteK_ncard S epochOf rho hn hv)
-    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv hcol)
+    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv
+        hcol)
     hhorizon hbudget svc.sync svc.catchUp hm hwarm hN hawake hnr svc.half
     svc.faultBound svc.batch svc.proposal hy hto hBs hBR hihi ht hrN hz hcp hcall hti hd
 
@@ -576,7 +584,8 @@ theorem projectedTrace_later_proposal_head_of_lock_origin
     (hti : (projectedTrace S epochOf rho hn).time c = (S.params (pubOf E) hn).ts r)
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))}
     {pay : AC.Payload (Fintype.card V)}
-    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
+    (hd :
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S epochOf rho hn).projAC.state z c)
       ellp.frame ((projectedTrace S epochOf rho hn).time c)).2 = some (d, pay)) :
     Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
       (fun t => {y | rho.key y ∉ rho.faultyAt t})) X d.head := by
@@ -584,9 +593,11 @@ theorem projectedTrace_later_proposal_head_of_lock_origin
     hcs hnr hm hN
   exact Dynasty.later_proposal_head_of_lock_origin_window S epochOf rho hn hv (fun _ _ h => h)
     facts crossing (projectedTrace_goldilocksRun S epochOf rho hn hv hcol)
-    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho hn hv hcol)
+    (projectedTrace_acRun S epochOf rho hn hv rfl hcol) (projectedTrace_committeePAt S epochOf rho
+        hn hv hcol)
     (projectedTrace_committeeT S epochOf rho hn hv hcol) (voteK_ncard S epochOf rho hn hv)
-    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv hcol)
+    (projectedTrace_attest_input S epochOf rho hn) hframe (heldStoreGeometry S epochOf rho hn hi hv
+        hcol)
     hhorizon hbudget
     svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
     hxa hahi hat hrN horigin hz hcp hcall hti hd

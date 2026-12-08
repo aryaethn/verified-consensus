@@ -24,15 +24,19 @@ private theorem row_service_at_processing_cut (hv : rho.ExecutionValid)
     (step : ∀ j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
       (projectedTrace S epochOf rho hn).IsCall y j →
       (projectedTrace S epochOf rho hn).time j ≤ T →
-      (projectedTrace S epochOf rho hn).deadline y j τ Δ ≤ (projectedTrace S epochOf rho hn).time j →
+      (projectedTrace S epochOf rho hn).deadline y j τ Δ ≤ (projectedTrace S epochOf rho
+          hn).time j →
       ∃ k < j, (projectedTrace S epochOf rho hn).ProcessAttAt y k a ∧
-        (projectedTrace S epochOf rho hn).time k < (projectedTrace S epochOf rho hn).deadline y j τ Δ)
+        (projectedTrace S epochOf rho hn).time k < (projectedTrace S epochOf rho
+            hn).deadline y j τ Δ)
     {j : Nat} (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j))
     (hj : (projectedTrace S epochOf rho hn).IsCall y j)
     (hb : (projectedTrace S epochOf rho hn).time j ≤ T)
-    (hd : (projectedTrace S epochOf rho hn).deadline y j τ Δ ≤ (projectedTrace S epochOf rho hn).time j) :
+    (hd : (projectedTrace S epochOf rho hn).deadline y j τ Δ ≤
+        (projectedTrace S epochOf rho hn).time j) :
     ∃ k ≤ j, (projectedTrace S epochOf rho hn).ProcessAttAt y k a ∧
-      (projectedTrace S epochOf rho hn).time k < (projectedTrace S epochOf rho hn).deadline y k τ Δ := by
+      (projectedTrace S epochOf rho hn).time k < (projectedTrace S epochOf rho
+          hn).deadline y k τ Δ := by
   induction j using Nat.strong_induction_on with
   | h j ih =>
     obtain ⟨k, hkj, hp, ht⟩ := step j hy hj hb hd
