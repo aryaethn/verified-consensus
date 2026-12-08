@@ -19,13 +19,15 @@ theorem native_mem_voteK_iff_selected {V : Type} [Fintype V] [DecidableEq V] {E 
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) {t : Time} (ht : 0 ≤ t)
     (x : Fin (Fintype.card V)) :
     x ∈ (voteK S P rho).committee ((S.params (Model.pubOf E) hn).slot t) ↔
-      rho.key x ∈ (Model.sysExternal _ (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).selected E
+      rho.key x ∈ (Model.sysExternal _
+        (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).selected E
         (rho.key, rho.sel) t := by
   have hslot : (t / (4 * (S.params (Model.pubOf E) hn).Δ)).toNat =
       (S.params (Model.pubOf E) hn).slot t := by
     have h := AC.slot_eq (S.params (Model.pubOf E) hn) ht
     omega
-  have hrole : (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).participationRole t =
+  have hrole : (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P)))
+      E).participationRole t =
       S.vote.participationKind.map
         (fun k => ShapeRole.duty ((S.params (Model.pubOf E) hn).slot t) k) := by
     rw [← hslot]

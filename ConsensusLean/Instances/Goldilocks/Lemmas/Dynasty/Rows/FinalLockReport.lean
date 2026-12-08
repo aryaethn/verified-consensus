@@ -13,7 +13,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedLowFinal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Supply.Fields
 import ConsensusLean.Lemmas.Tactic.Linarith
 
