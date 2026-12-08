@@ -51,7 +51,7 @@ theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- An unvetoed resolved extending selection becomes an actual extending fast update: the
 selection kernel of `final_renewal_fast_update`, with no live lock conflicting with `B`. -/
-theorem final_renewal_fast_update_unvetoed (Q : FinalQueryAt S A V cfg M)
+theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}

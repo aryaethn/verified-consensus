@@ -30,14 +30,14 @@ The reset seed places every descendant of a unanimous post-drain head above `H_z
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Descendants of a unanimous post-drain head are high.** In quarantine or under the
 high-source cover, every block above the head `P` of a unanimous honest slot `u` after the
 drain of the reset, held by a node honest at a bounded cut, has height above `H_z`: the reset
 seed is a high origin below `P`. -/
-theorem final_high_above_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_above_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -100,7 +100,7 @@ bounded cut `j` of a node honest at it, a block `Z` compatible with the finalize
 it, or a node honest at the horizon reports a block above `Z` before `j`, held in its store and
 strictly higher than `Z` there: a finalized block strictly above `Z` is the target of an honest
 finalization row, whose signer reported higher first. -/
-theorem final_finality_below_or_higher_report_of_compatible (Q : FinalQueryAt S A V cfg M)
+theorem final_finality_below_or_higher_report_of_compatible (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     (hjd : Q.trace.time j ≤ Q.deadline)
@@ -168,7 +168,7 @@ above it.** At a bounded cut `j` of a node honest at it, in quarantine or under 
 high-source cover, the finalized block is below every block `Z` under a bounded high origin `O`
 written by `j`, or a node honest at the horizon reports a block above `Z` before `j`, held in
 its store and strictly higher than `Z` there. Finality compares with `O`, hence with `Z`. -/
-theorem final_finality_below_or_higher_report_of_origin_anc (Q : FinalQueryAt S A V cfg M)
+theorem final_finality_below_or_higher_report_of_origin_anc (Q : HealthyQueryAt S A V cfg M cap)
     {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
@@ -223,7 +223,7 @@ theorem final_finality_below_or_higher_report_of_origin_anc (Q : FinalQueryAt S 
 
 /-- **Finality is below a high origin, or an earlier report is strictly higher above it**:
 the instance `Z = O` of `final_finality_below_or_higher_report_of_origin_anc`. -/
-theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_finality_below_origin_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)

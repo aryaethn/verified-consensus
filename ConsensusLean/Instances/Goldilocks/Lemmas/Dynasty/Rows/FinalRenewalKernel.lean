@@ -48,7 +48,7 @@ before the write, of a slot whose votes already extend `P`. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A held high target is viable, or an earlier strictly higher report extends it.** At a
@@ -58,7 +58,7 @@ optimistic write labelled at most the cut's slot, is viable in the store, or a n
 the horizon reported before the cut a held block above it, strictly higher in its store. A
 lower target is below a held entry of height `hmax - 1`, a tight one below `J`; either entry is
 the target of an honest row, whose signer reported higher first. -/
-theorem final_held_viable_or_higher_report (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -191,7 +191,7 @@ theorem final_held_viable_or_higher_report (Q : FinalQueryAt S A V cfg M) {a : T
     exact Or.inr (report hJm hBj hEJB hJT hJlt h he)
 
 /-- An honest vote is cast by one delay into its slot. -/
-private theorem final_vote_time_le (Q : FinalQueryAt S A V cfg M)
+private theorem final_vote_time_le (Q : HealthyQueryAt S A V cfg M cap)
     {x : Fin (Fintype.card V)} {q : Nat} {e : AC.Em Q.params (List (FG.Att (Fintype.card V)))}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q))
     (hv : AC.VoteAt Q.trace.projAC x q e) :
@@ -209,7 +209,7 @@ private theorem final_vote_time_le (Q : FinalQueryAt S A V cfg M)
   rwa [hsl]
 
 /-- Two blocks extended by one honest vote compare. -/
-private theorem final_compatible_of_vote (Q : FinalQueryAt S A V cfg M)
+private theorem final_compatible_of_vote (Q : HealthyQueryAt S A V cfg M cap)
     {e : AC.Em Q.params (List (FG.Att (Fintype.card V)))} {X Y : Blk Q.params}
     (hX : AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg X)
@@ -231,7 +231,7 @@ slot `m + 1` before `c` extend the unanimous post-drain head `P`, every high ori
 `c` and, under the cover, every healed member below a result or optimistic write before `c`
 labelled at most the cut's slot compares with `P`. A write labelled up to `u` is below `P`; a later
 one has an honest supporting vote of its label extending its block, cast before the write. -/
-private theorem final_renewal_compare (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -399,7 +399,7 @@ private theorem final_renewal_compare (Q : FinalQueryAt S A V cfg M) {a : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- A low finalized cache of a bounded honest cut is below the head of a unanimous post-drain
 slot: it is below the reset seed, a high origin of a label at most `u`. -/
-private theorem final_renewal_low (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -473,7 +473,7 @@ higher report extends `P` by the horizon: at an honest slot-`(m + 1)` cast by `T
 when the honest votes of the slots `u + 1 … m` by `T` and the earlier slot-`(m + 1)` votes extend
 the unanimous post-drain head `P`. Finality compares with `P` by the earlier writes; a held `P`
 is viable or a higher report exists; the caster accepted `P` before the freeze. -/
-theorem final_renewal_cast_viable_or_escape (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_renewal_cast_viable_or_escape (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -580,7 +580,7 @@ exists.** After a unanimous post-drain slot `u` with head `P`, every honest vote
 `c_z` reports a strictly higher descendant of `P` by `T`. The slot-`(u + 1)` votes by
 `final_post_drain_next_votes_extend`; each later slot by `extend_next_votes_core_atWith`, with
 the casts by `final_renewal_cast_viable_or_escape`. -/
-theorem final_renewal_votes_extend (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_renewal_votes_extend (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -716,7 +716,7 @@ a unanimous post-drain slot `u` with head `P`, an honest update of a slot `r > u
 at `c_z` reports a strictly higher descendant of `P` by `T`. The honest votes of slots `r` and
 `r + 1` by `T` extend `P` (`final_renewal_votes_extend`); the update's finality is below `P`; every
 live lock compares with `P` by its source. -/
-theorem final_renewal_fast_supply (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_renewal_fast_supply (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -826,7 +826,7 @@ set_option backward.isDefEq.respectTransparency false in
 `T ≤ Q.deadline` is, for every `c ≥ T`, a report by `c` of a node honest at `max(c_z, t_r)`,
 held in its store, above `B` and strictly higher than `B` there: the second disjunct of
 `final_report_row_by_sign_gap` and `final_report_cover_by_sign_gap`. -/
-theorem final_higher_report_of_escape (Q : FinalQueryAt S A V cfg M) {B : Blk Q.params}
+theorem final_higher_report_of_escape (Q : HealthyQueryAt S A V cfg M cap) {B : Blk Q.params}
     {T c : Time} (hTd : T ≤ Q.deadline) (hTc : T ≤ c)
     (h : Healing.Growing.HigherReportBy Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst B T) :
@@ -861,7 +861,7 @@ post-drain slot `u` with head `P`, by a horizon `T ≤ Q.deadline`: every update
 higher descendant of `P` by `T` (`final_higher_report_of_escape` turns that into a held higher
 report). These are the `r > u` cases of `hsupply` and `hext` of
 `final_report_row_by_sign_gap`. -/
-theorem final_renewal_inputs (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

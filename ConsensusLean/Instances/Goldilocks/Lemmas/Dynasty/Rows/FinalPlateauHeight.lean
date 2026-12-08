@@ -58,7 +58,7 @@ theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
 
 /-- The frame of an honest AC call has a nonempty viable tree: the maximum-height viable head
 above cached finality (`final_full_frame`) is in it. -/
-theorem final_call_viableTree_nonempty (Q : FinalQueryAt S A V cfg M)
+theorem final_call_viableTree_nonempty (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y j ell) :

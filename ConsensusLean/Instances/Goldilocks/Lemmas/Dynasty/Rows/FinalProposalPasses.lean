@@ -283,7 +283,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Store-level viability of a held high target.** At a bounded honest cut, a held high target
 compatible with every bounded high origin and healed member has a
 viable descendant in the store. No call or frame is involved. -/
-theorem final_held_viable_descendant (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)

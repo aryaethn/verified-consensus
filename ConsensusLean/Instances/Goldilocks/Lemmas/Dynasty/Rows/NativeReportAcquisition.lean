@@ -47,11 +47,11 @@ The cut obligation is that `Φ.F` is compatible with `X`, split into two cases:
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An AC `toFG` return at a projected call is a report of the run. -/
-private theorem final_reportAt_of_toFGAt (Q : FinalQueryAt S A V cfg M)
+private theorem final_reportAt_of_toFGAt (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat} {ell : ACLabel (goldilocksNode Q.params)}
     {R : Blk Q.params} (hR : AC.ToFGAt Q.trace.projAC y j ell R) :
     Generic.ReportAt Q.trace y j R := by
@@ -67,7 +67,7 @@ lock on `X`, a block `B ⪯ X` lies below the cut's report when the finalized bl
 frame is compatible with `X`: either `X` is in the frame and `B` is a held candidate of
 `viable_ancestor` (the disjunction `final_held_origin_viable` supplies), or `X` is at or below the
 frame's finalized block and the cut has some live candidate. -/
-theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
+theorem final_report_of_recent_fast_lock (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}
@@ -130,7 +130,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- `final_report_of_recent_fast_lock` in the case `Φ.F ⪯ X`, with the candidate status of `B`
 from `final_held_origin_viable`: a held high target `B ⪯ X`, compatible with every bounded high
 origin and healed member, lies below the report of a bounded cut whose frame holds `X`. -/
-theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_of_recent_fast_lock_held (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -173,7 +173,7 @@ set_option backward.isDefEq.respectTransparency false in
 extends the reader's finalized block. With `Kernel.Provenance.held_locks_on_chain`, which gives
 every held lock a held block, this reduces `X ∈ Φ.tree` in `final_report_of_recent_fast_lock` to
 `Φ.F ⪯ X`. -/
-theorem final_toFG_frame_mem (Q : FinalQueryAt S A V cfg M)
+theorem final_toFG_frame_mem (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y j ell)
@@ -208,7 +208,7 @@ above `B` by `c` (honest at its report, the report held) or some report by `c` o
 at `max(c_z, t_r)` is held, above `B` and strictly higher than `B` in its store, then the report
 cover of `final_seed_height_native` holds: every honest node reports above `B`, or such a
 strictly higher report exists. -/
-theorem final_report_cover_of_acquisition (Q : FinalQueryAt S A V cfg M)
+theorem final_report_cover_of_acquisition (Q : HealthyQueryAt S A V cfg M cap)
     {B : Blk Q.params} {c d : Time}
     (hrow : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
       (∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
@@ -243,7 +243,7 @@ theorem final_report_cover_of_acquisition (Q : FinalQueryAt S A V cfg M)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest store holds every honest-block ancestor of a block it holds. -/
-private theorem final_held_of_anc (Q : FinalQueryAt S A V cfg M)
+private theorem final_held_of_anc (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {B X : Blk Q.params} (hX : X ∈ (Q.trace.state y j).fg.tree)
@@ -270,7 +270,7 @@ private theorem final_held_of_anc (Q : FinalQueryAt S A V cfg M)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Heights in an honest store are monotone along honest-block ancestry into a held block. -/
-private theorem final_height_le_of_anc (Q : FinalQueryAt S A V cfg M)
+private theorem final_height_le_of_anc (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {B X : Blk Q.params} (hX : X ∈ (Q.trace.state y j).fg.tree)
@@ -299,7 +299,7 @@ block, a held-or-finalized high target `B ⪯ X`, compatible with every bounded 
 healed member, lies below the cut's held report. The finalized block is compared with `B`: below
 it the report extends the finalized block, above it `final_held_origin_viable` makes `B` a
 candidate. -/
-theorem final_report_row_of_finality_below (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_row_of_finality_below (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -353,7 +353,7 @@ strictly higher than `B` in its store. The split is
 report (`final_report_row_of_finality_below`); the earlier report above `X` is strictly higher
 than `X`, hence than `B`. This row is the input of `final_report_cover_of_acquisition` and of the
 anchor rows' report premise. -/
-theorem final_report_row (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_row (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -420,7 +420,7 @@ extension, still an explicit input). If at every cut `q ∈ [j, i]` the finalize
 by `c`, or such a strictly higher report exists by `c`. The finalized block below `B` at every cut
 keeps `B` in each frame, viable by `final_held_viable_descendant`, so the fast lock stays above
 `B` (`native_floor_of_fast_update`). -/
-theorem final_report_row_of_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -560,7 +560,7 @@ theorem final_report_row_of_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest update is joined in the run's restart sense at its own time. -/
-private theorem final_joinedAt_of_update (Q : FinalQueryAt S A V cfg M)
+private theorem final_joinedAt_of_update (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j r : Nat} {ell : ACLabel (goldilocksNode Q.params)}
     (hu : AC.UpdateAt Q.trace.projAC y j r ell) :
     Q.trace.JoinedAt y (Q.trace.time j) := by
@@ -587,7 +587,7 @@ set_option backward.isDefEq.respectTransparency false in
 `final_finality_below_or_higher_report_of_origin_anc` (`Z = B`) at the high origin that the fast
 update itself writes: the update's lock block `O = viable_ancestor(Φ_j, D)`, above `B` because `B`
 is viable at the update, and high because `B` is. Requires the update after `c_z`. -/
-theorem final_report_row_of_fast_update_origin (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -709,7 +709,7 @@ above `B` (for `r = u`, `final_post_drain_update_selection` with `final_renewal_
 `r > u`, the renewal selection); `hext`, every honest slot-`r + 1` vote by the window end extends
 `B` (for `r = u`, `final_post_drain_next_votes_extend`; for `r > u`, open); `hO1`/`hO2`/`hhigh`,
 the anchor target's compatibility and height. -/
-theorem final_report_row_by_sign_gap (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -835,7 +835,7 @@ at `d` after the signing window of a post-drain slot `u`: each such node reports
 or some strictly higher held report above `B` exists by `c`. Rows are
 `final_report_row_by_sign_gap`, assembled by `final_report_cover_of_acquisition`; the inputs are
 those of the row, `hsupply` and `hhigh` for every validator. -/
-theorem final_report_cover_by_sign_gap (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_cover_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -897,7 +897,7 @@ post-drain unanimous slot `u` (the designated proposer's own block `B` of slot `
 update on a block above `B`: `final_post_drain_update_selection` selects `B` raw and fast with no
 conflicting live lock, so the deepest unvetoed fast block extends it. This is the `r = u` case of
 `final_report_row_by_sign_gap`'s `hsupply`. -/
-theorem final_post_drain_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_post_drain_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -933,7 +933,7 @@ end (`final_renewal_inputs`, escape case, through `final_higher_report_of_escape
 updates of slots `r > u` are fast above `B` and the votes of slots `> u + 1` extend it; slot `u`
 itself is `final_post_drain_fast_update` and `final_post_drain_next_votes_extend`. The conclusion
 is the report cover of `final_seed_height_native`. -/
-theorem final_report_cover_post_drain (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_report_cover_post_drain (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
