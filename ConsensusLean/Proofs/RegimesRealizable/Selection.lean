@@ -409,6 +409,23 @@ theorem committee_of_constant_awake {V : Type} [Fintype V] [DecidableEq V]
       exact_mod_cast hn
     exact lt_of_le_of_lt (mul_le_mul_of_nonneg_left hnq hθ) hcount
 
+/-- A committee holding at most the one faulty validator is healthy when either the fault is
+outside it or one fault is below `βK` of it. -/
+theorem committeeHealthy_of_fault_margin {V : Type} [DecidableEq V]
+    (p : EnvPoint V) (C : Finset V) (f : V) {βK : ℚ} (hβK : 0 < βK)
+    (a b : Time) (hf : p.faultyAt b ⊆ {f}) (hgood : f ∉ C ∨ 1 < βK * C.card) :
+    p.CommitteeHealthyOn (fun _ => C) βK a b := by
+  intro _ _ _ hC
+  change ((p.faultyAt b ∩ C).card : ℚ) < βK * C.card
+  have hle := Finset.card_le_card (Finset.inter_subset_inter hf (Finset.Subset.refl C))
+  rcases hgood with hfC | hmargin
+  · rw [Finset.singleton_inter_of_notMem hfC, Finset.card_empty] at hle
+    rw [Nat.eq_zero_of_le_zero hle, Nat.cast_zero]
+    exact mul_pos hβK (by exact_mod_cast hC.card_pos)
+  · have h1 : ({f} ∩ C).card ≤ 1 := (Finset.card_le_card Finset.inter_subset_left).trans (by simp)
+    have hF : ((p.faultyAt b ∩ C).card : ℚ) ≤ 1 := by exact_mod_cast hle.trans h1
+    exact hF.trans_lt hmargin
+
 /-- The room bound controls a selected committee with at most one fault. -/
 theorem committeeHealthy_of_one_fault {V : Type} [Fintype V] [DecidableEq V]
     (hn : 3 ≤ Fintype.card V) (p : EnvPoint V) (C : Finset V) (f : V) {βK : ℚ}
@@ -416,22 +433,14 @@ theorem committeeHealthy_of_one_fault {V : Type} [Fintype V] [DecidableEq V]
     (a b : Time) (hf : p.faultyAt b ⊆ {f})
     (hgood : f ∉ C ∨ Fintype.card V - 1 ≤ C.card) :
     p.CommitteeHealthyOn (fun _ => C) βK a b := by
-  intro _ _ _ hC
-  change ((p.faultyAt b ∩ C).card : ℚ) < βK * C.card
-  have hle := Finset.card_le_card (Finset.inter_subset_inter hf (Finset.Subset.refl C))
-  rcases hgood with hfC | hlarge
-  · rw [Finset.singleton_inter_of_notMem hfC, Finset.card_empty] at hle
-    rw [Nat.eq_zero_of_le_zero hle, Nat.cast_zero]
-    exact mul_pos hβK (by exact_mod_cast hC.card_pos)
-  · have h1 : ({f} ∩ C).card ≤ 1 := (Finset.card_le_card Finset.inter_subset_left).trans (by simp)
-    have hn1 : Fintype.card V - 1 + 1 = Fintype.card V := by omega
-    have hsize : (Fintype.card V : ℚ) - 1 ≤ C.card := by
-      have hq : ((Fintype.card V - 1 : Nat) : ℚ) + 1 = Fintype.card V := by
-        exact_mod_cast hn1
-      have hq' : ((Fintype.card V - 1 : Nat) : ℚ) ≤ C.card := by exact_mod_cast hlarge
-      linarith only [hq, hq']
-    have hF : ((p.faultyAt b ∩ C).card : ℚ) ≤ 1 := by exact_mod_cast hle.trans h1
-    exact hF.trans_lt (hroom.trans_le (mul_le_mul_of_nonneg_left hsize hβK.le))
+  refine committeeHealthy_of_fault_margin p C f hβK a b hf (hgood.imp_right fun hlarge => ?_)
+  have hn1 : Fintype.card V - 1 + 1 = Fintype.card V := by omega
+  have hsize : (Fintype.card V : ℚ) - 1 ≤ C.card := by
+    have hq : ((Fintype.card V - 1 : Nat) : ℚ) + 1 = Fintype.card V := by
+      exact_mod_cast hn1
+    have hq' : ((Fintype.card V - 1 : Nat) : ℚ) ≤ C.card := by exact_mod_cast hlarge
+    linarith only [hq, hq']
+  exact hroom.trans_le (mul_le_mul_of_nonneg_left hsize hβK.le)
 
 /-! ## The bad-slot selection -/
 
