@@ -477,6 +477,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EnvelopeInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Evidence
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldInput
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldTick

@@ -148,14 +148,14 @@ theorem deliver_state_mempool {rho : Model.Run (compiled F) E} (hv : rho.Executi
         · simpa [Model.Run.step, Function.update_of_ne hw] using ih
   exact key i hji le_rfl
 
-/-- The payload of an honest proposal is the proposer's mempool at the release
-time `τ` (whatever the release filter or a restart before the tick did). A
-proposal released at a delivery at `τ` carries the mempool of the node's tick
-at `τ`, which in a valid run precedes the delivery (`deliver_state_mempool`). -/
-theorem honestProposal_payload {rho : Model.Run (compiled F) E} (hv : rho.ExecutionValid)
-    {τ : Time} {k : Fin (Fintype.card V)} {h : Header Info} (hp : HonestProposal rho τ k h) :
-    h.input = encodeTxs (Model.mempool rho.inbox (rho.key k) τ) := by
-  obtain ⟨-, r, cs, -, hr⟩ := hp
+/-- **A released signed item carries its releaser's mempool.** Gossip releases are unsigned, so a
+signed item released by `v` at `τ` is a duty or delivery-duty candidate, whose payload is `v`'s
+mempool at `τ` (at a delivery, the mempool of `v`'s tick at `τ`, `deliver_state_mempool`). -/
+theorem released_item_payload {rho : Model.Run (compiled F) E} (hv : rho.ExecutionValid)
+    {τ : Time} {v : V} {k : Fin (Fintype.card V)} {r : ShapeRole (F (pubOf E)).skel.Kind}
+    {h : Header Info} {cs : List (protoOf (compiled F) E).Object}
+    (hr : rho.releases v (Obj.mk (.signed k r) (.item h) cs) τ) :
+    h.input = encodeTxs (Model.mempool rho.inbox v τ) := by
   rcases rho.releases_provenance hr with ⟨i, -, hd | hc⟩ | ⟨i, q, hi, hd | hc⟩
   · obtain ⟨d, -, st', hst', hc⟩ := (rho.dutyCandidate_iff).mp hd
     obtain ⟨m, cs', hact, -, -, he⟩ := (rho.mem_signedCandidate).mp hc
@@ -175,6 +175,16 @@ theorem honestProposal_payload {rho : Model.Run (compiled F) E} (hv : rho.Execut
   · obtain ⟨mc, -, he⟩ := Model.mem_gossipCandidates.mp hc
     injection he with ha
     cases ha
+
+/-- The payload of an honest proposal is the proposer's mempool at the release
+time `τ` (whatever the release filter or a restart before the tick did). A
+proposal released at a delivery at `τ` carries the mempool of the node's tick
+at `τ`, which in a valid run precedes the delivery (`deliver_state_mempool`). -/
+theorem honestProposal_payload {rho : Model.Run (compiled F) E} (hv : rho.ExecutionValid)
+    {τ : Time} {k : Fin (Fintype.card V)} {h : Header Info} (hp : HonestProposal rho τ k h) :
+    h.input = encodeTxs (Model.mempool rho.inbox (rho.key k) τ) := by
+  obtain ⟨-, r, cs, -, hr⟩ := hp
+  exact released_item_payload hv hr
 
 end Consensus.Shape
 
