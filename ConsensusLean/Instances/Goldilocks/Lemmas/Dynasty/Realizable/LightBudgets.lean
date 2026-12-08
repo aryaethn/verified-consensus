@@ -12,7 +12,9 @@ and slot `z` keep `z` below a third of every table captured from a log whose req
 `x`. On a clean, causal run with the eager relay whose every submission is `x` and whose faults
 are only the validator of `z`, every governing, read-path and test table of an honest node is such
 a table (`authentic_request_submitted`), so the run meets the FG observation budget and the pair
-budget at every look-ahead (`light_budgets`). -/
+budget at every look-ahead (`light_budgets`). A *witness fit* (`WitnessFit`) asks for such a
+transaction and slot at every public parameter set, with the slot outside a small fixed
+participation committee. -/
 
 namespace Consensus.Goldilocks.Dynasty.Realizable
 open Consensus Shape Goldilocks.AsChainShape
@@ -30,6 +32,21 @@ theorem lightWitnessTx_iff (M : Valset.Policy (Valset.Slot V)) (x : Tx) (z : Val
     LightWitnessTx M x z ↔ ∀ L : Valset.CommittedLog,
       (∀ y t, Valset.Entry.request y t ∈ L → y = x) →
         3 * (M.snapshot L).2 z < total (M.snapshot L).2 := Iff.rfl
+
+/-- At every public parameter set, some transaction `x` and slot `z` keep `z` light in every
+table captured on an `x`-only log, and a fixed participation committee avoids `z` or has at
+least three keys. -/
+def WitnessFit (S : Setup) (M : Valset.Policy (Valset.Slot V)) : Prop :=
+  ∀ (pub : Model.Public) (h : pub.n = Fintype.card V), ∃ (x : Tx) (z : Valset.Slot V),
+    LightWitnessTx M x z ∧ ∀ k T, S.vote.participationKind = some k →
+      S.vote.kindSel pub k = .fixed T → Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card
+
+omit [DecidableEq V] in
+theorem witnessFit_iff (S : Setup) (M : Valset.Policy (Valset.Slot V)) :
+    WitnessFit S M ↔ ∀ (pub : Model.Public) (h : pub.n = Fintype.card V),
+      ∃ (x : Tx) (z : Valset.Slot V), LightWitnessTx M x z ∧ ∀ k T,
+        S.vote.participationKind = some k → S.vote.kindSel pub k = .fixed T →
+          Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card := Iff.rfl
 
 /-- A bound authentic table on such a run is light at `z`. -/
 private theorem bound_below (S : Setup) (cfg : AsChainShape.AdapterConfig V)
