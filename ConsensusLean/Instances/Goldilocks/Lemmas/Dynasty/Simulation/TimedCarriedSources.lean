@@ -96,7 +96,8 @@ omit [DecidableEq V] in
 /-- Own block calls carry only rows already in the duty's causal store,
 including calls refused by the dynasty handler. -/
 private theorem dutyCuts_carried_seen (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        d
     {B : Blk (S.params (pubOf E) hn)} {acc : Bool}
     (hc : .fg (.block B acc) ∈ dutyCuts S epochOf rho hn v nd d)
     {a : FG.Att (Fintype.card V)} (ha : a ∈ B.fgPayload) :
@@ -108,7 +109,8 @@ private theorem dutyCuts_carried_seen (v : V)
 the duty's first native cut, not merely before the end of its event. -/
 theorem engine_carried_att_nativeSignAt (hv : rho.ExecutionValid) {v u : V}
     {i p : Nat}
-        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)}
+        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E)}
     (hc : Guard.EngineDutyCut S epochOf rho v i p nd)
     (hu : u ∉ rho.faultyAt (rho.cutTime (i + 1)))
     {d} {B : Blk (S.params (pubOf E) hn)} {acc : Bool}

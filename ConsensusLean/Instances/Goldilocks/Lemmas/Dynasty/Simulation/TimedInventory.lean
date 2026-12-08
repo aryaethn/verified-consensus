@@ -86,7 +86,8 @@ theorem native_micro_attInventory (v : V) (i k : Nat)
     (hc : ∀ tc ∈ (timedCutsAt S epochOf rho hn v i).take k, CutAttAvailable available tc.2) :
     AttInventory available (timedMicroState S epochOf rho hn v i k).fg := by
   rw [timedMicroState_eq, timedNativeState_eq]
-  exact attInventory_timedFold _ _ _ (native_prefix_attInventory S epochOf rho hn v i available hp) hc
+  exact attInventory_timedFold _ _ _ (native_prefix_attInventory S epochOf rho hn v i available hp)
+      hc
 
 omit [DecidableEq V] in
 /-- A selected duty's actual admission fold supplies the inventory at its next boundary. -/

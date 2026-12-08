@@ -19,7 +19,8 @@ omit [DecidableEq V] in
 the first. -/
 theorem dutiesCuts_append (v : V)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (xs ys : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    (xs ys : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty) :
     dutiesCuts S epochOf rho hn v nd (xs ++ ys) = dutiesCuts S epochOf rho hn v nd xs ++
       dutiesCuts S epochOf rho hn v (rho.runDuties v nd xs).1 ys := by
   induction xs generalizing nd with

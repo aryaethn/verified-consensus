@@ -19,7 +19,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
 omit [DecidableEq V] in
 private theorem dutiesGossipCuts_block_origin (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds
     {q : Nat} {B : Blk (S.params (pubOf E) hn)} {acc : Bool}
     (hq : (dutiesGossipCuts S epochOf rho hn v t nd ds)[q]? = some (.fg (.block B acc))) :
     ∃ p d r, ds[p]? = some d ∧

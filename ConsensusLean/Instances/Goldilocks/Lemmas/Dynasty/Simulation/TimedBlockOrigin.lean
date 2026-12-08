@@ -116,14 +116,16 @@ private theorem actCuts_no_block
 omit [DecidableEq V] in
 theorem dutyCuts_block_proposal_origin
     (v : V)
-        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hc : Cut.ac l ∈ dutyCuts S epochOf rho hn v nd d)
     (b : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block b) :
     ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
       Cut.ac l ∈ releaseCuts S epochOf rho hn (rho.ownKey v)
-        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).1,
+        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
+            d).1,
             nd.seen⟩
         (rho.signedCandidate v d
           ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
@@ -145,7 +147,8 @@ theorem dutyCuts_block_proposal_origin
 omit [DecidableEq V] in
 theorem dutiesCuts_block_proposal_origin
     (v : V)
-        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E))
     (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hc : Cut.ac l ∈ dutiesCuts S epochOf rho hn v nd ds)
@@ -174,7 +177,8 @@ theorem dutiesCuts_block_proposal_origin
 
 omit [DecidableEq V] in
 theorem scheduled_proposal_prefix_unique (t : Time) (ht : 0 ≤ t)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E).Duty)
     (s : Nat) (hs : 0 < s)
     (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       pre ++ .propose s hs :: post) :

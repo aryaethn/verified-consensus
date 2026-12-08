@@ -34,7 +34,8 @@ private theorem clock_of_between (v : V) (t : Time) (j : Nat)
 /-- A valid delivery runs after the receiver's tick at the same time. This uses
 only the schedule, not an FG replay or the registry's quorum predicate. -/
 theorem lastClock_of_deliver (hv : rho.ExecutionValid) (v : V) {i : Nat}
-    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object} {t : Time}
+    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
+        {t : Time}
     (he : rho.events[i]? = some (.deliver v o t)) : lastClock S epochOf rho v i = t := by
   have hm := List.mem_of_getElem? he
   have hh := hv.honest_only _ hm

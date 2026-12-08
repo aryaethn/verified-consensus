@@ -65,7 +65,8 @@ theorem projectedTrace_cutStepWith {y : Fin (Fintype.card V)} {k : Nat}
       (OnBlockLaw.dynasty (canonicalRegistry (Fintype.card V) epochOf)
         (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)))
       y ((projectedTrace S epochOf rho hn).time k)
-      ((projectedTrace S epochOf rho hn).state y k) c ((projectedTrace S epochOf rho hn).post k) := by
+      ((projectedTrace S epochOf rho hn).state y k) c ((projectedTrace S epochOf rho hn).post k) :=
+          by
   have hcn := (projectedTrace_callAt S epochOf rho hn y k c).mp hc
   have h := nativeTrace_cutStepWith S epochOf rho hn hcn.2
   rw [hcn.1] at h

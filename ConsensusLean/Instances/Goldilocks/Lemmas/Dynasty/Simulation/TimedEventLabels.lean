@@ -29,10 +29,12 @@ def NativeEventQuery (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
     match rho.events[i]? with
     | some (.restart v u) => v = rho.key y ∧ u = t ∧ tag = .restart
     | some (.deliver v _ u) => v = rho.key y ∧ u = t ∧
-        deliveryTag (nativeSegmentLabels S epochOf rho hn i (j - nativeCutMap S epochOf rho hn i)) = some tag
+        deliveryTag (nativeSegmentLabels S epochOf rho hn i (j - nativeCutMap S epochOf rho hn i)) =
+            some tag
     | some (.tick v u) => v = rho.key y ∧ u = t ∧
         ¬ (S.params (pubOf E) hn).toParams.IsPublic u ∧
-        deliveryTag (nativeSegmentLabels S epochOf rho hn i (j - nativeCutMap S epochOf rho hn i)) = some tag
+        deliveryTag (nativeSegmentLabels S epochOf rho hn i (j - nativeCutMap S epochOf rho hn i)) =
+            some tag
     | _ => False
 
 theorem nativeEventQuery_iff (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
@@ -133,7 +135,8 @@ theorem nativeEventLabels_eventPairing
   constructor
   · intro y j t tag k B hc
     cases tag with
-    | tick x due => exact nativeTickLabels_accept_next S epochOf rho hn tr proposer dg y j t x due k B hc
+    | tick x due =>
+      exact nativeTickLabels_accept_next S epochOf rho hn tr proposer dg y j t x due k B hc
     | _ =>
       change (nativeNonTickLabels S epochOf rho hn y j t _)[k]? = _ at hc
       change ∃ l, (nativeNonTickLabels S epochOf rho hn y j t _)[k + 1]? = _ ∧ _

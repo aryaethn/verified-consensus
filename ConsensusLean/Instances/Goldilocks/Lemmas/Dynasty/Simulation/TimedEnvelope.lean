@@ -24,7 +24,8 @@ theorem act_envelope_identity
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     let post :=
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1 hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1
+            hn
     (post.envelope.self, post.envelope.now) =
       ((st.1 hn).envelope.self, (st.1 hn).envelope.now) := by
   cases d with

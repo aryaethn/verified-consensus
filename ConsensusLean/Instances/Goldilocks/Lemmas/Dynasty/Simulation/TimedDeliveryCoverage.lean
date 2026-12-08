@@ -147,7 +147,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
 omit [DecidableEq V] in
 theorem releaseCuts_eq_nil_of_no_admission (k : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs
     (h : deliveryTag (releaseCuts S epochOf rho hn k nd cs) = none) :
     releaseCuts S epochOf rho hn k nd cs = [] := by
   induction cs generalizing nd with
@@ -165,7 +166,8 @@ theorem releaseCuts_eq_nil_of_no_admission (k : Model.Key (pubOf E))
 
 omit [DecidableEq V] in
 theorem dutyCuts_poll_eq_nil_of_no_admission (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        t
     (hd : (nd.st.1 hn).envelope.fgDue = false)
     (h : deliveryTag (dutyCuts S epochOf rho hn v nd (.poll t)) = none) :
     dutyCuts S epochOf rho hn v nd (.poll t) = [] := by
@@ -183,7 +185,8 @@ theorem dutyCuts_poll_eq_nil_of_no_admission (v : V)
 
 omit [DecidableEq V] in
 theorem engineDeliveryCuts_eq_nil_of_no_admission (v : V) t
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        o
     (ht : 0 ≤ t) (hd : (nd.st.1 hn).envelope.fgDue = false)
     (h : deliveryTag (engineDeliveryCuts S epochOf rho hn v t nd o) = none) :
     engineDeliveryCuts S epochOf rho hn v t nd o = [] := by
@@ -194,7 +197,8 @@ theorem engineDeliveryCuts_eq_nil_of_no_admission (v : V) t
   dsimp only at hdut ⊢
   obtain ⟨hds, hg⟩ := no_admission_append hdut
   rw [releaseCuts_eq_nil_of_no_admission S epochOf rho hn _ _ _ hg, List.append_nil]
-  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
+  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+      E).deliverDuties
       t =
       [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
   rw (config := { transparency := .default })

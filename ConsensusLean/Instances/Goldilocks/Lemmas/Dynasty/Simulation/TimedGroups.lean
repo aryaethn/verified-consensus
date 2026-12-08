@@ -94,7 +94,8 @@ theorem nativeTrace_groupAt
     constructor <;> omega
 
 theorem engineEventCuts_accept_next (v : V)
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v)
@@ -108,7 +109,8 @@ theorem engineEventCuts_accept_next (v : V)
   refine ⟨_, hnext, rfl⟩
 
 theorem engineEventCuts_block_prev (v : V)
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+        E))
     (e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v)
@@ -179,7 +181,8 @@ theorem nativeSegmentLabels_block_prev {i a k : Nat}
   have hprev : ∀ k (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) B,
       ((timedCutsAt S epochOf rho hn e.node i).map Prod.snd)[k]? = some (.ac l) →
       l.call = .block B → ∃ j, k = j + 1 ∧
-        ((timedCutsAt S epochOf rho hn e.node i).map Prod.snd)[j]? = some (.fg (.block B true)) := by
+        ((timedCutsAt S epochOf rho hn e.node i).map Prod.snd)[j]? = some (.fg (.block B true)) :=
+            by
     have hl : (timedCutsAt S epochOf rho hn e.node i).map Prod.snd =
         engineEventCuts S epochOf rho hn e.node (rho.stateBefore i) e := by
       rw [timedCutsAt_eq S epochOf rho hn _ he, List.map_map]

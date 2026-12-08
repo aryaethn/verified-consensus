@@ -209,7 +209,8 @@ theorem nativeTrace_tick_groupAt (hv : rho.ExecutionValid)
     cases due <;> simp [Compose.calendarCalls_eq] at hc
   have hg := nativeTrace_groupAt S epochOf rho hn hv tr hnodes htimes hevents hpositions hlabels
     (nativeEventLabels S epochOf rho hn tr proposer dg) he
-    (a := 0) (List.length_pos_iff.mpr hne) (nativeSegmentStart_zero S epochOf rho hn i) (.tick x due)
+    (a := 0) (List.length_pos_iff.mpr hne) (nativeSegmentStart_zero S epochOf rho hn i)
+        (.tick x due)
     (by simpa only [nativeEventLabels_tick, Model.Run.ownKey,
       rho.key.symm_apply_apply, Model.Event.node, Model.Event.time, Nat.add_zero, ← hj,
       nativeSegmentLabels_eq, he, nativeSegmentLength_eq,

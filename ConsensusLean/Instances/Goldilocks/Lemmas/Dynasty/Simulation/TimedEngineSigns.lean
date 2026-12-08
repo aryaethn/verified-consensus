@@ -49,7 +49,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 omit [DecidableEq V] in
 private theorem dutiesCuts_member_of_getElem
     (v : V)
-        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E))
     (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     {p : Nat} {d} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
     (hp : ds[p]? = some d)

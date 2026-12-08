@@ -69,7 +69,8 @@ theorem nativeTrace_grouped (hv : rho.ExecutionValid)
   let a := nativeSegmentStart S epochOf rho hn i q
   have ha : a < (timedCutsAt S epochOf rho hn e.node i).length :=
     lt_of_le_of_lt (nativeSegmentStart_le S epochOf rho hn i q) (List.getElem?_eq_some_iff.mp hq).1
-  have hs : nativeSegmentStart S epochOf rho hn i a = a := nativeSegmentStart_idem S epochOf rho hn i q
+  have hs : nativeSegmentStart S epochOf rho hn i a = a := nativeSegmentStart_idem S epochOf rho hn
+      i q
   have ht : (nativeTrace S epochOf rho hn).time k = e.time :=
     timedCutsAt_clock S epochOf rho hn hv he rfl (List.mem_of_getElem? hq)
   have hn' : y = rho.ownKey e.node := hc.1.symm.trans ((hnodes k).trans hy)

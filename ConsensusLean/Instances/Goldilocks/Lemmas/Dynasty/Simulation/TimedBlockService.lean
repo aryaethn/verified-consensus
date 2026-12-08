@@ -105,7 +105,8 @@ theorem received_forward_block_between (hv : rho.ExecutionValid)
     dsimp only [Model.Event.node]
     have := (List.getElem?_eq_some_iff.mp hcut).1
     omega
-  have htime : (projectedTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i + q) = u := by
+  have htime : (projectedTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i + q) = u :=
+      by
     rw [projectedTrace_time]
     exact hat.2.1
   refine ⟨_, hlen.trans_le (nativeCutMap_mono S epochOf rho hn hir),

@@ -53,7 +53,8 @@ private theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
     rw (config := { transparency := .default }) [actCuts_poll]
     exact hpoll
   have hds : (∃ t, rho.events[i]? = some (.tick v t) ∧
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]? = some
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]? =
+          some
           (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
         ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
@@ -70,7 +71,8 @@ private theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
     | tick he hw hp => exact ⟨_, he, rfl⟩
     | deliver he hp => exact ⟨_, he, rfl⟩
   obtain ⟨e, he, hv⟩ := hev
-  have ht' : (timedCutsAt S epochOf rho hn e.node i)[(engineDutyPrefix S epochOf rho hn v i p).length + q]? =
+  have ht' : (timedCutsAt S epochOf rho hn e.node
+      i)[(engineDutyPrefix S epochOf rho hn v i p).length + q]? =
       some (t, .fg (.attest C (some a))) := by
     rw [hv]
     exact ht
@@ -101,7 +103,8 @@ including a held row flushed before the current update signs anything. -/
 private theorem engine_poll_att_nativeSignAt {v : V} {i p : Nat} {nd} {n}
     (hc : EngineDutyCut S epochOf rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]? =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]?
+            =
             some (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
         ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
@@ -128,12 +131,14 @@ private theorem engine_poll_att_nativeSignAt {v : V} {i p : Nat} {nd} {n}
       cases hc with
       | tick he hw hp => exact ⟨_, he, rfl⟩
       | deliver he hp => exact ⟨_, he, rfl⟩
-    have ht' : (timedCutsAt S epochOf rho hn e.node i)[(engineDutyPrefix S epochOf rho hn v i p).length + r]? =
+    have ht' : (timedCutsAt S epochOf rho hn e.node
+        i)[(engineDutyPrefix S epochOf rho hn v i p).length + r]? =
         some (t, .fg (.attest B (some a))) := by
       rw [hv]
       exact ht
     have hat := nativeTrace_at S epochOf rho hn he ht'
-    refine ⟨nativeCutMap S epochOf rho hn i + ((engineDutyPrefix S epochOf rho hn v i p).length + r),
+    refine ⟨nativeCutMap S epochOf rho hn i +
+        ((engineDutyPrefix S epochOf rho hn v i p).length + r),
       by omega, B, ?_⟩
     apply (projectedTrace_callAt S epochOf rho hn _ _ _).mpr
     exact ⟨hat.1.trans (congrArg rho.ownKey hv), hat.2.2.2.2.1⟩
@@ -143,7 +148,8 @@ identity. No honesty premise is needed for this local-client case. -/
 theorem engine_poll_att_native_unforgeable {v : V} {i p : Nat} {nd} {n}
     (hc : EngineDutyCut S epochOf rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]? =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)[p]?
+            =
             some (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
         ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
@@ -162,7 +168,8 @@ theorem engine_poll_att_native_unforgeable {v : V} {i p : Nat} {nd} {n}
 strictly before the duty, even if its release was earlier in this event. -/
 theorem engine_seen_att_nativeSignAt (hv : rho.ExecutionValid) {v u : V}
     {i p : Nat}
-        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)}
+        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf)))
+            E)}
     (hc : EngineDutyCut S epochOf rho v i p nd)
     (hu : u ∉ rho.faultyAt (rho.cutTime (i + 1)))
     {a : FG.Att (Fintype.card V)} (ha : a.val = rho.ownKey u)
