@@ -959,7 +959,8 @@ reason = "The native pivot instantiates the selected sleepy pivot kernel on the 
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAncestor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
