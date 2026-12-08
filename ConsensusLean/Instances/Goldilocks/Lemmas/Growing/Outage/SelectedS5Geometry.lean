@@ -17,13 +17,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
@@ -72,11 +72,12 @@ theorem above_of_hi_height_with {i : Nat} (hinv : OutageLockInvWith D i)
     rcases hJe with ⟨_, hzero⟩ | h
     · omega
     · exact h
-  have hrows := rows_sourced_with D ht0 hth ht hy
+  have hrows := rows_sourced_signed_with D y hth ht
     (fun x c hc hx => hinv.sources x c (hc.trans_le hk) hx)
-  obtain ⟨E, hE, hEX, hEh, hET, S, hSP, hsource⟩ :=
+  obtain ⟨E, hE, hEX, hEh, hET, s, hs0, hst, S, hSP, hsource⟩ :=
     crossing_source_with D ht0 hth ht hy hrows hX hj1 (by omega)
-  obtain ⟨E', hE'U, hEr, hEP⟩ := source_entry_compatible_with D ht0 hth hsource hSP
+  obtain ⟨E', hE'U, hEr, hEP⟩ :=
+    source_entry_compatible_with D hs0 (hst.trans hth) hsource hSP
   have hsame : E' = E := D.coherent.1 hE'U (hsub hE) hEr
   rw [hsame] at hEP
   have hnot : ¬ Anc (tr.HonestBlocksAt H) E D.P := by

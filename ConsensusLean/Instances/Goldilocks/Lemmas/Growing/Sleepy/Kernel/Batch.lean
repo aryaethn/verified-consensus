@@ -12,8 +12,9 @@ namespace Consensus.Goldilocks.Compose.Growing.SleepyKernel
 open AC (ACParams Payload)
 
 /-- Selected and stock executions transport an honest vote to an update through
-the same AC window theorem, retaining the original historical block universe. -/
-theorem honest_vote_at_update_from
+the same AC window theorem, retaining the original historical block universe. The update itself
+may be after the service bound `b`; only the slot's vote delivery `t_s + 2Δ` must be within it. -/
+theorem honest_vote_at_update_by
     {sp : ACParams} {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
     {law : OnBlockLaw sp.toParams (Payload sp.n)}
     {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
@@ -24,7 +25,7 @@ theorem honest_vote_at_update_from
     (hsync : SleepyServiceFrom tr H ΔF a κ b)
     {y : Fin sp.n} {i s : Nat} {ℓ : ACLabel (goldilocksNode sp)}
     (hy : y ∈ H (tr.time i)) (hu : AC.UpdateAt tr.projAC y i s ℓ)
-    (hb : tr.time i ≤ b) (ha : a ≤ sp.ts s) (hκ : a + κ ≤ sp.ts s + 2 * sp.Δ)
+    (hsb : sp.ts s + 2 * sp.Δ ≤ b) (ha : a ≤ sp.ts s) (hκ : a + κ ≤ sp.ts s + 2 * sp.Δ)
     {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hQU : Q ∈ tr.HonestBlocksAt H)
     (hFQ : Anc (tr.HonestBlocksAt H) ℓ.frame.F Q) {x : Fin sp.n} {j : Nat}
     {e : AC.Em sp (List (FG.Att sp.n))} (hv : HVoteAt tr H x j e)
@@ -72,6 +73,31 @@ theorem honest_vote_at_update_from
     ((AC.upTo_updateAt run.time_mono).mpr ⟨le_rfl, hu⟩) hQU hFQ hxd
     (AC.upTo_voteAt.mpr ⟨hjt, ℓx, hcx, hex⟩) hes hhead
   rwa [Trace.upTo_state tr.projAC y (fun k hk => run.time_mono hk.le)] at h
+
+/-- `honest_vote_at_update_by` for an update within the service bound. -/
+theorem honest_vote_at_update_from
+    {sp : ACParams} {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State} {ΔF a κ b : Time}
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (hsync : SleepyServiceFrom tr H ΔF a κ b)
+    {y : Fin sp.n} {i s : Nat} {ℓ : ACLabel (goldilocksNode sp)}
+    (hy : y ∈ H (tr.time i)) (hu : AC.UpdateAt tr.projAC y i s ℓ)
+    (hb : tr.time i ≤ b) (ha : a ≤ sp.ts s) (hκ : a + κ ≤ sp.ts s + 2 * sp.Δ)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hQU : Q ∈ tr.HonestBlocksAt H)
+    (hFQ : Anc (tr.HonestBlocksAt H) ℓ.frame.F Q) {x : Fin sp.n} {j : Nat}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hv : HVoteAt tr H x j e)
+    (hxd : x ∈ H (tr.time i)) (hes : e.msg.slot = s) (hhead : e.msg.head = Q.root) :
+    Q ∈ ℓ.frame.tree ∧ e.msg ∈ (tr.projAC.state y i).pool s ∧
+      AC.resolutionTime (tr.projAC.state y i) ℓ.frame e.msg <
+        AC.ETime.of (sp.ts s + 2 * sp.Δ) := by
+  have hΔ := sp.toParams.hΔ
+  have ht : tr.time i = sp.ts s + 6 * sp.Δ := hu.2.2.1
+  exact honest_vote_at_update_by run acRun hsync hy hu (by linarith) ha hκ hQU hFQ hv hxd hes
+    hhead
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end

@@ -29,10 +29,94 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Four accepted finality anchors at the final gap, each proposed by its slot's
-designated proposer, which stays honest one delay after the slot start. -/
-theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
-    ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+/-- A positive duty slot with an honest ready designated proposer and publication slack before
+the reader cut has an accepted own proposal of that slot, by its designated proposer, which stays
+honest one delay after the slot start and releases it at the slot start. -/
+theorem final_designated_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+    {s : Nat} (hs : 0 < s)
+    (hb : Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline)
+    (hd : HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
+      Q.duration (Q.grid.slotTime s) Q.run.1.ΔAC) :
+    ∃ B q,
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace B.proposer q (q + 1) B ∧
+      B.slot = s ∧
+      Q.trace.time (q + 1) = Q.params.toParams.slotTime B.slot ∧
+      Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer
+        (Q.trace.time (q + 1)) ∧
+      Q.trace.AcceptAt B.proposer (q + 1) B ∧
+      Generic.HonestProposal Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+        B.slot B.proposer (q + 1) B ∧
+      Q.run.2.releases (Q.run.2.key B.proposer) (blockObj Q.params B) (Q.params.ts B.slot) := by
+  classical
+  obtain ⟨hnon, hr⟩ := hd
+  let y := (Q.run.2.sel (.proposer s)).min' hnon
+  have hy : y ∈ Q.run.2.sel (.proposer s) := Finset.min'_mem _ hnon
+  have hdes : y = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn s := by
+    rw [NodeAsChainShape.CanonicalTrace.runProposer_eq]
+    simp only [y, hnon, dite_true]
+  have hτ : Q.grid.slotTime s = Q.params.toParams.slotTime s := by
+    change (_ : Time) * (4 * Q.run.1.ΔAC) = 4 * Q.run.1.ΔAC * _
+    ring
+  have hbd : Q.grid.slotTime s + Q.params.Δ ≤ Q.run.2.horizon := hb.trans Q.deadline_bounded
+  obtain ⟨B, q, ho, hslot, hp, ht, hready, hpos, hrel⟩ := final_duty_own_released Q hs
+    ((le_add_of_nonneg_right Q.params.toParams.hΔ.le).trans hbd) hy (hr y hy).1
+  have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
+  have hacc : Q.trace.AcceptAt B.proposer (q + 1) B := hp ▸ hcall
+  have hprop : Q.trace.ProposesAt B.proposer (q + 1) B :=
+    ⟨⟨⟨true, hacc⟩, hpos⟩, rfl, by rwa [hslot]⟩
+  have hhon : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.params.toParams.slotTime s + Q.params.Δ) := by
+    have h := (hr y hy).2
+    change Q.run.2.key y ∉ Q.run.2.faultyAt
+      (min (Q.grid.slotTime _ + Q.run.1.ΔAC) Q.run.2.horizon) at h
+    rw [min_eq_left hbd] at h
+    rwa [hτ] at h
+  refine ⟨B, q, hp ▸ ho, hslot, ?_, hp ▸ hready, hacc, ⟨?_, ?_, hprop, rfl⟩, ?_⟩
+  · rw [ht, hslot]
+  · rw [hslot, hp]
+    exact hhon
+  · rw [hslot, hp]
+    exact hdes
+  · rw [hp, hslot]
+    exact hrel
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A positive duty slot with an honest ready designated proposer has an accepted own
+proposal of that slot (`final_designated_own_released` without the release). -/
+theorem final_designated_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+    {s : Nat} (hs : 0 < s)
+    (hb : Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline)
+    (hd : HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
+      Q.duration (Q.grid.slotTime s) Q.run.1.ΔAC) :
+    ∃ B q,
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace B.proposer q (q + 1) B ∧
+      B.slot = s ∧
+      Q.trace.time (q + 1) = Q.params.toParams.slotTime B.slot ∧
+      Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration B.proposer
+        (Q.trace.time (q + 1)) ∧
+      Q.trace.AcceptAt B.proposer (q + 1) B ∧
+      Generic.HonestProposal Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+        B.slot B.proposer (q + 1) B := by
+  obtain ⟨B, q, ho, hslot, ht, hready, hacc, hprop, -⟩ := final_designated_own_released Q hs hb hd
+  exact ⟨B, q, ho, hslot, ht, hready, hacc, hprop⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Four accepted finality anchors at the given duty slots, the shape of
+`final_window_duties` at `start`, each proposed by its slot's designated
+proposer, which stays honest one delay after the slot start and releases it at the slot start. -/
+theorem final_four_designated_released_of_duties (Q : FinalQueryAt S A V cfg M) {start : Nat}
+    (hd : ∀ a : Fin 4,
+      let s := start + a.val * A.finalSlots
+      0 < s ∧ Q.query < Q.grid.slotTime s ∧
+      Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline ∧
+      HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
+        Q.duration (Q.grid.slotTime s) Q.run.1.ΔAC) :
+    ∃ (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
       StrictMono (fun a => q a + 1) ∧ ∀ a,
         Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
           Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
@@ -46,9 +130,10 @@ theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
         Generic.HonestProposal Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
           (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
-          (B a).slot (B a).proposer (q a + 1) (B a) := by
+          (B a).slot (B a).proposer (q a + 1) (B a) ∧
+        Q.run.2.releases (Q.run.2.key (B a).proposer) (blockObj Q.params (B a))
+          (Q.params.ts (B a).slot) := by
   classical
-  obtain ⟨start, hd⟩ := final_window_duties Q
   have one (a : Fin 4) : ∃ B q,
       Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
         Q.trace B.proposer q (q + 1) B ∧
@@ -62,45 +147,20 @@ theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
       Generic.HonestProposal Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
         (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
-        B.slot B.proposer (q + 1) B := by
-    obtain ⟨hs, hf, hb, hnon, hr⟩ := hd a
-    let y := (Q.run.2.sel (.proposer (start + a.val * A.finalSlots))).min' hnon
-    have hy : y ∈ Q.run.2.sel (.proposer (start + a.val * A.finalSlots)) :=
-      Finset.min'_mem _ hnon
-    have hdes : y = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
-        (start + a.val * A.finalSlots) := by
-      rw [NodeAsChainShape.CanonicalTrace.runProposer_eq]
-      simp only [y, hnon, dite_true]
+        B.slot B.proposer (q + 1) B ∧
+      Q.run.2.releases (Q.run.2.key B.proposer) (blockObj Q.params B) (Q.params.ts B.slot) := by
+    obtain ⟨hs, hf, hb, hr⟩ := hd a
+    obtain ⟨B, q, ho, hslot, ht, hready, hacc, hprop, hrel⟩ :=
+      final_designated_own_released Q.toHealthyQueryAt hs hb hr
     have hτ : Q.grid.slotTime (start + a.val * A.finalSlots) =
         Q.params.toParams.slotTime (start + a.val * A.finalSlots) := by
       change (_ : Time) * (4 * Q.run.1.ΔAC) = 4 * Q.run.1.ΔAC * _
       ring
-    have hbd : Q.grid.slotTime (start + a.val * A.finalSlots) + Q.params.Δ ≤
-        Q.run.2.horizon := hb.trans Q.deadline_bounded
-    obtain ⟨B, q, ho, hslot, hp, ht, hready, hpos⟩ := final_duty_own Q hs
-      ((le_add_of_nonneg_right Q.params.toParams.hΔ.le).trans hbd) hy (hr y hy).1
-    have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
-    have hacc : Q.trace.AcceptAt B.proposer (q + 1) B := hp ▸ hcall
-    have hprop : Q.trace.ProposesAt B.proposer (q + 1) B :=
-      ⟨⟨⟨true, hacc⟩, hpos⟩, rfl, by rwa [hslot]⟩
-    have hhon : Q.run.2.key y ∉ Q.run.2.faultyAt
-        (Q.params.toParams.slotTime (start + a.val * A.finalSlots) + Q.params.Δ) := by
-      have h := (hr y hy).2
-      change Q.run.2.key y ∉ Q.run.2.faultyAt
-        (min (Q.grid.slotTime _ + Q.run.1.ΔAC) Q.run.2.horizon) at h
-      rw [min_eq_left hbd] at h
-      rwa [hτ] at h
-    refine ⟨B, q, hp ▸ ho, hslot, hslot ▸ hs, ?_, ?_, ?_, hp ▸ hready, hacc,
-      ⟨?_, ?_, hprop, rfl⟩⟩
-    · rwa [ht, ← hτ]
-    · rwa [ht, ← hτ]
-    · rwa [hslot]
-    · rw [hslot, hp]
-      exact hhon
-    · rw [hslot, hp]
-      exact hdes
+    refine ⟨B, q, ho, hslot, hslot ▸ hs, ?_, ?_, ht, hready, hacc, hprop, hrel⟩
+    · rwa [ht, hslot, ← hτ]
+    · rwa [ht, hslot, ← hτ]
   choose B q h using one
-  refine ⟨start, B, q, ?_, h⟩
+  refine ⟨B, q, ?_, h⟩
   intro a b hab
   have hg : 0 < A.finalSlots := by
     have := A.two_le_fgSlots
@@ -120,6 +180,58 @@ theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
       (Nat.le_of_not_gt hn))) ht
 
+set_option backward.isDefEq.respectTransparency false in
+/-- Four accepted finality anchors at the given duty slots
+(`final_four_designated_released_of_duties` without the releases). -/
+theorem final_four_designated_of_duties (Q : FinalQueryAt S A V cfg M) {start : Nat}
+    (hd : ∀ a : Fin 4,
+      let s := start + a.val * A.finalSlots
+      0 < s ∧ Q.query < Q.grid.slotTime s ∧
+      Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline ∧
+      HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
+        Q.duration (Q.grid.slotTime s) Q.run.1.ΔAC) :
+    ∃ (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+      StrictMono (fun a => q a + 1) ∧ ∀ a,
+        Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+          Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
+        (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
+        Q.query < Q.trace.time (q a + 1) ∧
+        Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
+        Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+          (Q.trace.time (q a + 1)) ∧
+        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
+        Generic.HonestProposal Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+          (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+          (B a).slot (B a).proposer (q a + 1) (B a) := by
+  obtain ⟨B, q, hmono, h⟩ := final_four_designated_released_of_duties Q hd
+  exact ⟨B, q, hmono, fun a =>
+    let ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ := h a
+    ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Four accepted finality anchors at the final gap, each proposed by its slot's
+designated proposer, which stays honest one delay after the slot start. -/
+theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
+    ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+      StrictMono (fun a => q a + 1) ∧ ∀ a,
+        Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+          Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
+        (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
+        Q.query < Q.trace.time (q a + 1) ∧
+        Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
+        Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+          (Q.trace.time (q a + 1)) ∧
+        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
+        Generic.HonestProposal Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+          (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+          (B a).slot (B a).proposer (q a + 1) (B a) := by
+  obtain ⟨start, hd⟩ := final_window_duties Q
+  exact ⟨start, final_four_designated_of_duties Q hd⟩
+
 /-- The final anchors span at most the timeout `δt` slots. -/
 theorem final_anchor_span {start : Nat} :
     start + 3 * A.finalSlots ≤ start + S.δt := by
@@ -128,7 +240,7 @@ theorem final_anchor_span {start : Nat} :
 
 /-- A post-drain high origin above `B` that the later proposal call passes
 places `B` below the call's duty head. -/
-private theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg M)
+theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg M)
     {x : Nat} {p : Fin (Fintype.card V)} {kX : Nat} {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -221,7 +333,7 @@ theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg M)
           rw [Q.params.slotTime_eq]
           exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
   obtain ⟨_, _, _, _, _, hacc, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  have hpar := final_warm_parent_ancestry Q hpX ho ht
+  have hpar := final_warm_parent_ancestry Q.toHealthyQueryAt hpX ho ht
     (fun ell d pay hc hcall hd => duty_head_of_cover Q hpX hcut hR hpass hcover
       (hpX.designated ▸ hc) hcall (hpX.designated ▸ hd)
       (htime.trans ht))
@@ -331,7 +443,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
   have h0 := hr.localRun.time_nonneg (q + 1)
   have htd : Q.trace.time (q + 1) ≤ Q.deadline := by rw [ht]; linarith
   have hgx : AC.gbar Q.gst ≤ Q.params.ts x := by
-    have h1 := final_query_after_ready Q
+    have h1 := final_query_after_ready Q.toHealthyQueryAt
     have h2 := Q.run.1.ΔAC_pos
     change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at h1
     have h3 := le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0
@@ -344,7 +456,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
       refine ⟨4 * (x : Int) + 1, ?_⟩
       simp only [AC.ACParams.ts]
       ring
-    have haw := (final_native_regime Q hcut).2.2.2.1 p _ hpΔ (by linarith) le_rfl
+    have haw := (final_native_regime Q.toHealthyQueryAt hcut).2.2.2.1 p _ hpΔ (by linarith) le_rfl
     have hwn : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).awake p
         (Q.params.ts x + Q.params.Δ) := by
       rw [Simulation.nativeACTrace_awake_iff]
@@ -365,7 +477,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hXpar : X.parent = some d.head.root := by rw [hX, Goldilocks.Node.mkBlock]
   have hcut' : Q.params.ts x ≤ Q.deadline := by linarith
-  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q hpX ho ht
+  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q.toHealthyQueryAt hpX ho ht
     (fun ell d pay hc hcall hd => duty_head_of_cover Q hpX hcut' hR hpass hcover
       (hpX.designated ▸ hc) hcall (hpX.designated ▸ hd)
       (htime.trans ht)) d.head.root hXpar

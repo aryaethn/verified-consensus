@@ -22,13 +22,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
@@ -340,7 +340,7 @@ theorem state_of_sources_with {y : Fin sp.n} {i : Nat} {t : Time}
       Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.J D.P) ∧
     (D.P ∈ (Node.frame (tr.state y i)).tree →
       (Node.frame (tr.state y i)).AncestorCandidate D.P) := by
-  have hrows := rows_sourced_with D ht0 hth ht hy hsrc
+  have hrows := rows_sourced_signed_with D y hth ht hsrc
   refine ⟨caches_compatible_with D ht0 hth ht hy ?_ hrows (fun _ h => h), ?_⟩
   · intro X hX hroot
     have hcache := D.geometry.cache y i t ht0 hth ht hy

@@ -35,54 +35,65 @@ theorem mem_outageOpponents {η c z : Time} {x : Fin sp.n} :
     x ∈ outageOpponents p η c z ↔
       x ∈ (p.retain z).awakeIn (max 0 (z - η)) z \ (p.retain z).readyAt c z := by rfl
 
-theorem outageHolders_subset (hb : RunPointBinding tr H p) {c z : Time} :
-    outageHolders p c z ⊆ H z := by
+section Keyed
+
+variable {V : Type} [Fintype V] [DecidableEq V] (q : EnvPoint V) (key : Fin sp.n ≃ V)
+  {H : Time → Set (Fin sp.n)}
+
+omit [DecidableEq V] in
+/-- The keys of the validators ready at `z` on the view retained through `z` are honest at `z`,
+for any point and key bijection. -/
+theorem keyed_holders_subset {c z : Time} (hH : ∀ x, key x ∉ q.faultyAt z → x ∈ H z) :
+    key ⁻¹' ↑((q.retain z).readyAt c z) ⊆ H z := by
   classical
   intro x hx
-  exact (hb.2.1 x z).2 (Finset.mem_filter.mp (mem_outageHolders.mp hx)).2.1
+  exact hH x (Finset.mem_filter.mp hx).2.1
 
-theorem outageOpponents_subset (hb : RunPointBinding tr H p) {η c z : Time} :
-    outageOpponents p η c z ⊆ H z := by
+/-- The keys of the other validators awake in the retained look-back window are honest at `z`. -/
+theorem keyed_opponents_subset {η c z : Time} (hH : ∀ x, key x ∉ q.faultyAt z → x ∈ H z) :
+    key ⁻¹' ↑((q.retain z).awakeIn (max 0 (z - η)) z \ (q.retain z).readyAt c z) ⊆ H z := by
   classical
   intro x hx
-  obtain ⟨_, u, _, _, hh, _⟩ :=
-    Finset.mem_filter.mp (Finset.mem_sdiff.mp (mem_outageOpponents.mp hx)).1
-  exact (hb.2.1 x z).2 hh
+  obtain ⟨_, u, _, _, hh, _⟩ := Finset.mem_filter.mp (Finset.mem_sdiff.mp hx).1
+  exact hH x hh
 
-theorem outageHolders_disjoint {η c z : Time} :
-    Disjoint (outageHolders p c z) (outageOpponents p η c z) :=
-  Set.disjoint_left.2 fun _ h₁ h₂ =>
-    (Finset.mem_sdiff.mp (mem_outageOpponents.mp h₂)).2 (mem_outageHolders.mp h₁)
+theorem keyed_holders_disjoint {η c z : Time} :
+    Disjoint (key ⁻¹' ↑((q.retain z).readyAt c z))
+      (key ⁻¹' ↑((q.retain z).awakeIn (max 0 (z - η)) z \ (q.retain z).readyAt c z)) :=
+  Set.disjoint_left.2 fun _ h₁ h₂ => (Finset.mem_sdiff.mp h₂).2 h₁
 
 open Classical in
-theorem outage_classify (hb : RunPointBinding tr H p) {η c z a : Time}
-    (ha : max 0 (z - η) ≤ a) {x : Fin sp.n} {t : Time}
-    (hat : a ≤ t) (htz : t ≤ z) (hx : x ∈ H z) (haw : tr.awake x t) :
-    x ∈ outageHolders p c z ∪ outageOpponents p η c z := by
-  by_cases hr : x ∈ (p.retain z).readyAt c z
-  · exact Or.inl (mem_outageHolders.mpr hr)
-  · exact Or.inr (mem_outageOpponents.mpr (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, t, ha.trans hat, htz, (hb.2.1 x z).1 hx,
-        (hb.2.2.1 x t).1 haw⟩, hr⟩))
+/-- A key honest at `z` and awake in the look-back window is a holder or an opponent. -/
+theorem keyed_classify {η c z a : Time} (ha : max 0 (z - η) ≤ a) {x : Fin sp.n} {t : Time}
+    (hat : a ≤ t) (htz : t ≤ z) (hx : key x ∉ q.faultyAt z)
+    (haw : q.env.awake (key x) t = true) :
+    x ∈ key ⁻¹' ↑((q.retain z).readyAt c z) ∪
+      key ⁻¹' ↑((q.retain z).awakeIn (max 0 (z - η)) z \ (q.retain z).readyAt c z) := by
+  by_cases hr : key x ∈ (q.retain z).readyAt c z
+  · exact Or.inl hr
+  · exact Or.inr (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, t, ha.trans hat, htz, hx, haw⟩, hr⟩)
 
-theorem outage_holder_awake (hb : RunPointBinding tr H p) {c z a : Time}
-    (ha : max 0 (z - c - 1) ≤ a) {x : Fin sp.n} (hx : x ∈ outageHolders p c z)
-    {t : Time} (hat : a ≤ t) (htz : t ≤ z) : tr.awake x t := by
+omit [DecidableEq V] in
+/-- A holder is awake throughout the catch-up window before `z`. -/
+theorem keyed_holder_awake {c z a : Time} (ha : max 0 (z - c - 1) ≤ a) {x : Fin sp.n}
+    (hx : x ∈ key ⁻¹' ↑((q.retain z).readyAt c z)) {t : Time} (hat : a ≤ t) (htz : t ≤ z) :
+    q.env.awake (key x) t = true := by
   classical
-  obtain ⟨-, -, hr⟩ := Finset.mem_filter.mp (mem_outageHolders.mp hx)
-  exact (hb.2.2.1 x t).2 (hr t (ha.trans hat) htz)
+  exact (Finset.mem_filter.mp hx).2.2 t (ha.trans hat) htz
 
-/-- A shifted count at the window end reads the selection at its specified earlier time. -/
-theorem outage_opponents_lt_at (hb : RunPointBinding tr H p)
-    {cm : Time → Finset (Fin sp.n)} {η c L z : Time} (hη : 0 < η) (hL : 0 ≤ L)
-    (hz : 0 ≤ z) (hzh : z ≤ p.horizon)
+/-- A shifted count at the window end reads the selection at its specified earlier time, through
+the key bijection: fewer selected keys are dishonest at `z` or opponents than holders. -/
+theorem keyed_opponents_lt_at {cm : Time → Finset V} {η c L z : Time}
+    (hH : ∀ x, x ∈ H z ↔ key x ∉ q.faultyAt z) (hη : 0 < η) (hL : 0 ≤ L)
+    (hz : 0 ≤ z) (hzh : z ≤ q.horizon)
     (hc : ∀ δ, 0 ≤ δ → δ ≤ η →
-      p.CommitteeSleepyOn (fun t => cm (max 0 (t - δ))) (1 / 2) η c L 0 p.horizon)
+      q.CommitteeSleepyOn (fun t => cm (max 0 (t - δ))) (1 / 2) η c L 0 q.horizon)
     {t : Time} (hne : (cm t).Nonempty)
     (ha : max 0 (z - η) ≤ t) (htz : t ≤ z) :
-    ((cm t : Set (Fin sp.n)) ∩
-      ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
-      ((cm t : Set (Fin sp.n)) ∩ outageHolders p c z).ncard := by
+    (key ⁻¹' ↑(cm t) ∩ ((H z)ᶜ ∪
+      key ⁻¹' ↑((q.retain z).awakeIn (max 0 (z - η)) z \ (q.retain z).readyAt c z))).ncard <
+      (key ⁻¹' ↑(cm t) ∩ key ⁻¹' ↑((q.retain z).readyAt c z)).ncard := by
   classical
   have ht0 := (le_max_left 0 (z - η)).trans ha
   have hsel : max 0 (z - (z - t)) = t := by
@@ -92,19 +103,60 @@ theorem outage_opponents_lt_at (hb : RunPointBinding tr H p)
     (by simpa only [hsel] using hne)
   dsimp only at hcnt
   rw [ite_eq_right (not_le.mpr hη), hsel] at hcnt
-  have h := EnvPoint.opponents_inter_lt_of_retain (p := p)
-    (η := η) (c := c) (t := z) (d := z) (e := p.lookAhead L z) (cm t)
+  have h := EnvPoint.opponents_inter_lt_of_retain (p := q)
+    (η := η) (c := c) (t := z) (d := z) (e := q.lookAhead L z) (cm t)
     (le_min (by linarith) hzh) hcnt
-  have hf : (H z)ᶜ = (↑(p.faultyAt z) : Set (Fin sp.n)) := by
+  have hf : (H z)ᶜ = key ⁻¹' ↑(q.faultyAt z) := by
     ext x
-    simp only [Set.mem_compl_iff, Finset.mem_coe, hb.2.1 x z, EnvPoint.HonestAt, not_not]
-  rw [hf]
-  change ((↑(cm t) : Set (Fin sp.n)) ∩
-    (↑(p.faultyAt z) ∪ ↑((p.retain z).awakeIn (max 0 (z - η)) z \
-      (p.retain z).readyAt c z))).ncard <
-    ((↑(cm t) : Set (Fin sp.n)) ∩ ↑((p.retain z).readyAt c z)).ncard
+    simp only [Set.mem_compl_iff, Set.mem_preimage, Finset.mem_coe, hH x, not_not]
+  rw [hf, ← Set.preimage_union, ← Set.preimage_inter, ← Set.preimage_inter,
+    Set.ncard_preimage_of_injective_subset_range key.injective (by simp [key.surjective.range_eq]),
+    Set.ncard_preimage_of_injective_subset_range key.injective (by simp [key.surjective.range_eq])]
+  change ((↑(cm t) : Set V) ∩
+    (↑(q.faultyAt z) ∪ ↑((q.retain z).awakeIn (max 0 (z - η)) z \
+      (q.retain z).readyAt c z))).ncard <
+    ((↑(cm t) : Set V) ∩ ↑((q.retain z).readyAt c z)).ncard
   simpa only [← Finset.coe_union, ← Finset.coe_inter, Set.ncard_coe_finset,
     Finset.inter_comm, Finset.union_comm, EnvPoint.retain] using h
+
+end Keyed
+
+theorem outageHolders_subset (hb : RunPointBinding tr H p) {c z : Time} :
+    outageHolders p c z ⊆ H z :=
+  keyed_holders_subset p (Equiv.refl _) fun x h => (hb.2.1 x z).2 h
+
+theorem outageOpponents_subset (hb : RunPointBinding tr H p) {η c z : Time} :
+    outageOpponents p η c z ⊆ H z :=
+  keyed_opponents_subset p (Equiv.refl _) fun x h => (hb.2.1 x z).2 h
+
+theorem outageHolders_disjoint {η c z : Time} :
+    Disjoint (outageHolders p c z) (outageOpponents p η c z) :=
+  keyed_holders_disjoint p (Equiv.refl _)
+
+theorem outage_classify (hb : RunPointBinding tr H p) {η c z a : Time}
+    (ha : max 0 (z - η) ≤ a) {x : Fin sp.n} {t : Time}
+    (hat : a ≤ t) (htz : t ≤ z) (hx : x ∈ H z) (haw : tr.awake x t) :
+    x ∈ outageHolders p c z ∪ outageOpponents p η c z :=
+  keyed_classify p (Equiv.refl _) ha hat htz ((hb.2.1 x z).1 hx) ((hb.2.2.1 x t).1 haw)
+
+theorem outage_holder_awake (hb : RunPointBinding tr H p) {c z a : Time}
+    (ha : max 0 (z - c - 1) ≤ a) {x : Fin sp.n} (hx : x ∈ outageHolders p c z)
+    {t : Time} (hat : a ≤ t) (htz : t ≤ z) : tr.awake x t :=
+  (hb.2.2.1 x t).2 (keyed_holder_awake p (Equiv.refl _) ha hx hat htz)
+
+/-- A shifted count at the window end reads the selection at its specified earlier time
+(`keyed_opponents_lt_at` at the identity key). -/
+theorem outage_opponents_lt_at (hb : RunPointBinding tr H p)
+    {cm : Time → Finset (Fin sp.n)} {η c L z : Time} (hη : 0 < η) (hL : 0 ≤ L)
+    (hz : 0 ≤ z) (hzh : z ≤ p.horizon)
+    (hc : ∀ δ, 0 ≤ δ → δ ≤ η →
+      p.CommitteeSleepyOn (fun t => cm (max 0 (t - δ))) (1 / 2) η c L 0 p.horizon)
+    {t : Time} (hne : (cm t).Nonempty)
+    (ha : max 0 (z - η) ≤ t) (htz : t ≤ z) :
+    ((cm t : Set (Fin sp.n)) ∩
+      ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
+      ((cm t : Set (Fin sp.n)) ∩ outageHolders p c z).ncard :=
+  keyed_opponents_lt_at p (Equiv.refl _) (fun x => hb.2.1 x z) hη hL hz hzh hc hne ha htz
 
 /-- At a slot start the shifted selection is exactly the run dictionary's committee. -/
 theorem outage_opponents_lt_committee (hb : RunPointBinding tr H p)
@@ -119,24 +171,32 @@ theorem outage_opponents_lt_committee (hb : RunPointBinding tr H p)
   have h := outage_opponents_lt_at hb hη hL hz hzh hc hne ha hsz
   simpa only [dictOfTime, sp.slotTime_eq, AC.ACParams.ts] using h
 
-/-- Disjoint holders turn the opponent comparison into a strict half-committee bound. -/
+/-- Holders honest at `z` and disjoint from the opponents turn the opponent comparison into a
+strict half-committee bound, for any holder and opponent sets. -/
+theorem two_mul_opponents_lt_of_disjoint
+    {K : AC.CommitteeDict sp.n} {z : Time} {s : Nat} {A₀ W : Set (Fin sp.n)}
+    (hA₀ : A₀ ⊆ H z) (hdisj : Disjoint A₀ W)
+    (h : (K.committee s ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee s ∩ A₀).ncard) :
+    2 * (K.committee s ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee s).ncard := by
+  have hd : Disjoint (K.committee s ∩ A₀) (K.committee s ∩ ((H z)ᶜ ∪ W)) := by
+    apply Disjoint.mono Set.inter_subset_right Set.inter_subset_right
+    rw [Set.disjoint_union_right]
+    exact ⟨Set.disjoint_left.2 fun _ hx hf => hf (hA₀ hx), hdisj⟩
+  have hsum := Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)
+  have hle : (K.committee s ∩ A₀ ∪ K.committee s ∩ ((H z)ᶜ ∪ W)).ncard ≤
+      (K.committee s).ncard :=
+    Set.ncard_le_ncard (Set.union_subset Set.inter_subset_left Set.inter_subset_left)
+  omega
+
+/-- Disjoint holders turn the opponent comparison into a strict half-committee bound
+(`two_mul_opponents_lt_of_disjoint` for the outage holders and opponents). -/
 theorem outage_two_mul_opponents_lt (hb : RunPointBinding tr H p)
     {K : AC.CommitteeDict sp.n} {η c z : Time} {s : Nat}
     (h : (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
       (K.committee s ∩ outageHolders p c z).ncard) :
     2 * (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
-      (K.committee s).ncard := by
-  have hd : Disjoint (K.committee s ∩ outageHolders p c z)
-      (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)) := by
-    apply Disjoint.mono Set.inter_subset_right Set.inter_subset_right
-    rw [Set.disjoint_union_right]
-    exact ⟨Set.disjoint_left.2 fun _ hx hf => hf (outageHolders_subset hb hx),
-      outageHolders_disjoint⟩
-  have hsum := Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)
-  have hle : (K.committee s ∩ outageHolders p c z ∪
-      K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard ≤ (K.committee s).ncard :=
-    Set.ncard_le_ncard (Set.union_subset Set.inter_subset_left Set.inter_subset_left)
-  omega
+      (K.committee s).ncard :=
+  two_mul_opponents_lt_of_disjoint (outageHolders_subset hb) outageHolders_disjoint h
 
 end
 

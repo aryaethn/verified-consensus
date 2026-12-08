@@ -136,32 +136,6 @@ theorem held_att_signed_at_with {P : Params} {A : NodeAC P}
       (h.antitone (hle k hk) hav)
     exact ⟨k', hk'.trans hk, hs⟩
 
-private theorem record_step_with {P : Params} {A : NodeAC P}
-    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
-    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
-    {y : Fin P.n} (i : Nat) (hy : y ∈ H (tr.time i)) :
-    (tr.state y (i + 1)).record = (tr.state y i).record ∨
-      ∃ att, tr.SignAt y i att ∧
-        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att := by
-  by_cases hc : ∃ c, tr.CallAt y i c
-  · obtain ⟨c, hc⟩ := hc
-    have hlaw := hrun.cutLaw y i c hc hy
-    have hsucc := tr.state_succ_of_call hc
-    cases c with
-    | ac ℓ => exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
-    | fg ℓ =>
-      rcases ℓ with ⟨B, _ | _⟩ | a' | ⟨C, _ | a'⟩
-      · exact Or.inl (by rw [hsucc, hlaw.2])
-      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
-      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2)
-      · exact Or.inl (by rw [hsucc, hlaw.2])
-      · exact Or.inr ⟨a', ⟨C, hc⟩,
-          hsucc ▸ (FG.Record.createAtt_some hlaw.1).2.1⟩
-  · exact Or.inl (by rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩])
-
 /-- Selected admission does not change client-record provenance: each recorded
 target, timeout or lock comes from an actual earlier signing in this run. -/
 theorem client_record_origin_with {P : Params} {A : NodeAC P}
@@ -175,58 +149,11 @@ theorem client_record_origin_with {P : Params} {A : NodeAC P}
     ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
       ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
     ((tr.state y i).record.lock h = some r →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) := by
-  induction i with
-  | zero =>
-    rw [Trace.state, hrun.init y (hrun.antitone ht hy)]
-    refine ⟨fun hx => ?_, fun hx => ?_⟩ <;>
-      simp [Node.initWith, FG.Record.empty] at hx
-  | succ i ih =>
-    obtain ⟨ih₁, ih₂⟩ := ih (fun q hq => hle q (by omega))
-    rcases record_step_with hrun i (hrun.antitone (hle i (by omega)) hy) with
-      he | ⟨a', hs, he⟩ <;> rw [he]
-    · exact ⟨fun hx => let ⟨k, hk, att, h'⟩ := ih₁ hx; ⟨k, by omega, att, h'⟩,
-        fun hx => let ⟨k, hk, att, h'⟩ := ih₂ hx; ⟨k, by omega, att, h'⟩⟩
-    · refine ⟨fun hx => ?_, fun hx => ?_⟩
-      · have key : (tr.state y i).record.target h = some r ∨
-            r ∈ (tr.state y i).record.timeout h ∨ (a'.h = h ∧ a'.T = r) := by
-          rcases hx with hx | hx
-          · dsimp only [FG.Record.recordAtt] at hx
-            split_ifs at hx
-            · rw [Function.update_apply] at hx
-              split_ifs at hx with hh
-              · exact Or.inr (Or.inr ⟨hh.symm, Option.some.inj hx⟩)
-              · exact Or.inl hx
-            · exact Or.inl hx
-          · dsimp only [FG.Record.recordAtt] at hx
-            split_ifs at hx
-            · rw [Function.update_apply] at hx
-              split_ifs at hx with hh
-              · rcases Finset.mem_insert.1 hx with rfl | hx
-                · exact Or.inr (Or.inr ⟨hh.symm, rfl⟩)
-                · exact Or.inr (Or.inl (by rw [hh]; exact hx))
-              · exact Or.inr (Or.inl hx)
-            · exact Or.inr (Or.inl hx)
-        rcases key with hx | hx | ⟨h₁, h₂⟩
-        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inl hx)
-          exact ⟨k, by omega, att, h'⟩
-        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inr hx)
-          exact ⟨k, by omega, att, h'⟩
-        · exact ⟨i, by omega, a', hs, h₁, h₂⟩
-      · dsimp only [FG.Record.recordAtt] at hx
-        rcases hf : a'.fin with _ | ⟨p₁, p₂⟩
-        · rw [hf] at hx
-          dsimp only at hx
-          obtain ⟨k, hk, att, h'⟩ := ih₂ hx
-          exact ⟨k, by omega, att, h'⟩
-        · rw [hf] at hx
-          dsimp only at hx
-          rw [Function.update_apply] at hx
-          split_ifs at hx with hh
-          · cases Option.some.inj hx
-            exact ⟨i, by omega, a', hs, by rw [hf, hh]⟩
-          · obtain ⟨k, hk, att, h'⟩ := ih₂ hx
-            exact ⟨k, by omega, att, h'⟩
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
+  Healing.client_record_origin_of_steps y h r
+    (by rw [Trace.state, hrun.init y (hrun.antitone ht hy)]; rfl) i
+    fun j hj => Healing.record_step_of_cutLaw y j fun c hc =>
+      hrun.cutLaw y j c hc (hrun.antitone (hle j hj) hy)
 
 /-- Selected-law store invariants are available at any honest observation
 horizon; concrete replay and cache invariants remain separate suppliers. -/

@@ -69,7 +69,7 @@ theorem outage_witness_l9_premises (S : Setup) (A : ContractAssumptions S) :
   obtain ⟨-, -, -, ⟨u, hu⟩, -, w, t, hwt, htH, hw⟩ := hact
   have hΔ : (Y.pt ⟨_, rho⟩).env.ΔAC = 2 := by
     change rho.point.env.ΔAC = 2
-    rw [hp, realPoint_env]
+    rw [hp, realPoint_env_eq]
   have hrec : Y.recoveryAt K b₁ ⟨_, rho⟩ = H := by
     simp only [System.recoveryAt, hΔ, H]
   obtain ⟨hη, hcs⟩ := OutageTransport.participation_of_outage K hwit.1 0 b₀ b₁ ho

@@ -11,6 +11,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 
 public section
 
@@ -25,11 +27,11 @@ while honest.
 * `EffectiveRecordIntervalAt`: the interval contract of one earlier output, each step a guarded
   write with candidates compatible with the output and a compatible floor, or a replacement
   record extending it;
-* `effective_record_frame_of_run_at`: a fixed record survives a floor change of the node;
 * `effectiveRecordInterval_of_candidates_before_at`: the node's results and optimistic
   selections in the interval, compatible with the output, and compatible floors give the
   interval;
-* `effective_record_of_interval_at`: the interval preserves the effective record;
+* `effective_record_of_interval_atWith`: the interval preserves the effective record over any
+  bounded held-store geometry; `effective_record_of_interval_at` is its stock instance;
 * `effective_record_after_ac_call_at`: an AC call's effective post-record is the node's next
   effective record (a node honest at its call). -/
 
@@ -55,37 +57,6 @@ structure EffectiveRecordIntervalAt (tr : GoldilocksTrace sp) (H : Time → Set 
     Anc (tr.HonestBlocksAt H) O
       ((AC.lookup (Node.frame (tr.state y (q + 1)))
         (tr.state y (q + 1)).ac.latestConfirmed).getD (tr.state y (q + 1)).fg.F)
-
-/-- **A fixed record survives the node's floor change**, for a node honest at `t`, every cut
-before `j` at a time `≤ t`: a record looked up at `i ≤ j` that extends `O` still extends it at
-`j` when the new floor is compatible with `O`. -/
-private theorem effective_record_frame_of_run_at
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {y : Fin sp.n} {i j r : Nat} {t : Time} (ht0 : 0 ≤ t)
-    (hjt : ∀ k < j, tr.time k ≤ t) (hy : y ∈ H t) (hij : i ≤ j)
-    {O : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hFO : Compatible (tr.HonestBlocksAt H) (tr.state y j).fg.F O)
-    (hO : Anc (tr.HonestBlocksAt H) O
-      ((AC.lookup (Node.frame (tr.state y i)) r).getD (tr.state y i).fg.F)) :
-    Anc (tr.HonestBlocksAt H) O
-      ((AC.lookup (Node.frame (tr.state y j)) r).getD (tr.state y j).fg.F) := by
-  have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  have hit : ∀ k < i, tr.time k ≤ t := fun k hk => hjt k (by omega)
-  have hreach := Healing.Growing.fg_reachable_at hrun ht0 hjt hy
-  have hΨ := Store.frame_realization _ _ _ _ hreach
-  have hFF := Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
-    hrun.toLocalRun ht0 hy hij hjt
-  apply effective_record_frame_of_compatible hU (Φ := Node.frame (tr.state y i)) hΨ
-    (fun X hX => Compose.Growing.tree_subset_at ht0 hit hy hX.1)
-    (fun X hX => Compose.Growing.tree_subset_at ht0 hjt hy hX.1) hFF hFO ?_ hO
-  intro C hC hFC
-  have hCj : C ∈ (tr.state y j).fg.tree := by
-    have h := Compose.tree_mono (hrun.upTo ht0).toLocalRun hy hij
-    rw [Trace.upTo_state tr y hit, Trace.upTo_state tr y hjt] at h
-    exact h hC.1
-  exact ⟨hCj, Store.anc_of_anc_universe hreach hU
-    (fun _ hX => Compose.Growing.tree_subset_at ht0 hjt hy hX) hFC hCj⟩
 
 /-- **The node's own candidates supply the interval**, for a node honest at `t`, every cut
 before `j` at a time `≤ t`: when its results and optimistic selections at the cuts of `[i, j)`
@@ -136,6 +107,46 @@ theorem effectiveRecordInterval_of_candidates_before_at
   · rw [RunTrace.upTo_projAC] at h
     exact ⟨s, CV, Or.inr ((AC.upTo_optimisticLockAt hrun.time_mono).mp h).2⟩
 
+/-- **The interval preserves the effective record** over any bounded held-store
+geometry, for a node honest at `t ≤ horizon`, every cut before `j` at a time `≤ t`.
+Guarded writes and retained frames suffice; no FG handler is used. -/
+theorem effective_record_of_interval_atWith {horizon : Time}
+    (G : Generic.HeldStoreGeometry horizon tr H) (hU : Coherent (tr.HonestBlocksAt H))
+    {y : Fin sp.n} {i j : Nat} {t : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < j, tr.time q ≤ t)
+    (hy : y ∈ H t) (hij : i ≤ j)
+    {O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hint : EffectiveRecordIntervalAt tr H y i j O)
+    (hO : Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y i))
+      (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F)) :
+    Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y j))
+      (tr.state y j).ac.latestConfirmed).getD (tr.state y j).fg.F) := by
+  have sub : ∀ q ≤ j, (Node.frame (tr.state y q)).tree ⊆ tr.HonestBlocksAt H := by
+    intro q hq W hW
+    exact ⟨y, q, t, ht, fun k hk => hle k (by omega), hy, hW.1⟩
+  have step : ∀ q, i ≤ q → q ≤ j → Anc (tr.HonestBlocksAt H) O
+      ((AC.lookup (Node.frame (tr.state y q)) (tr.state y q).ac.latestConfirmed).getD
+        (tr.state y q).fg.F) := by
+    intro q hiq
+    induction q, hiq using Nat.le_induction with
+    | base => exact fun _ => hO
+    | succ q hiq ih =>
+      intro hqj
+      have hq : q ≤ j := by omega
+      have hpre : ∀ k < q, tr.time k ≤ t := fun k hk => hle k (by omega)
+      have hpost : ∀ k < q + 1, tr.time k ≤ t := fun k hk => hle k (by omega)
+      rcases hint.step q hiq (by omega) with ⟨New, hw, hnew, hF⟩ | hreset
+      · have hwritten := effective_record_writes_of_compatible hU
+          (G.frameOK y q t ht htb hpre hy) (sub q hq) hw hnew (ih hq)
+        apply effective_record_frame_of_compatible hU
+          (G.frameOK y (q + 1) t ht htb hpost hy) (sub q hq) (sub (q + 1) hqj)
+          (G.F_mono y (q + 1) t ht htb hpost hy q (Nat.le_succ q)) hF ?_ hwritten
+        intro C hC hFC
+        have hC' := G.tree_mono y (q + 1) t ht htb hpost hy q (Nat.le_succ q) hC.1
+        exact ⟨hC', G.lift_anc y (q + 1) t ht htb hpost hy _ C hFC hC'⟩
+      · exact hreset
+  exact step j hij le_rfl
+
 /-- **The interval preserves the effective record**, for a node honest at `t`, every cut before
 `j` at a time `≤ t`. -/
 theorem effective_record_of_interval_at
@@ -148,28 +159,9 @@ theorem effective_record_of_interval_at
     (hO : Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y i))
       (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F)) :
     Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y j))
-      (tr.state y j).ac.latestConfirmed).getD (tr.state y j).fg.F) := by
-  have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  have hr := hrun.upTo ht0
-  have step : ∀ q, i ≤ q → q ≤ j → Anc (tr.HonestBlocksAt H) O
-      ((AC.lookup (Node.frame (tr.state y q)) (tr.state y q).ac.latestConfirmed).getD
-        (tr.state y q).fg.F) := by
-    intro q hiq
-    induction q, hiq using Nat.le_induction with
-    | base => exact fun _ => hO
-    | succ q hiq ih =>
-      intro hqj
-      have hq0 : ∀ k < q, tr.time k ≤ t := fun k hk => hjt k (by omega)
-      have hq1 : ∀ k < q + 1, tr.time k ≤ t := fun k hk => hjt k (by omega)
-      rcases hint.step q hiq (by omega) with ⟨New, hw, hnew, hF⟩ | hreset
-      · have hΦ : FrameOK (Node.frame (tr.state y q)) := by
-          have h := Compose.frameOK_state hr.toLocalRun hy q
-          rwa [Trace.upTo_state tr y hq0] at h
-        have hwritten := effective_record_writes_of_compatible hU hΦ
-          (fun X hX => Compose.Growing.tree_subset_at ht0 hq0 hy hX.1) hw hnew (ih (by omega))
-        exact effective_record_frame_of_run_at hrun hnc ht0 hq1 hy (Nat.le_succ q) hF hwritten
-      · exact hreset
-  exact step j hij le_rfl
+      (tr.state y j).ac.latestConfirmed).getD (tr.state y j).fg.F) :=
+  effective_record_of_interval_atWith (Compose.Growing.SleepyKernel.stock_geometry hrun hnc t)
+    (Compose.Growing.honestBlocksAt_coherent hrun hnc) ht0 le_rfl hjt hy hij hint hO
 
 /-- **An AC call's effective post-record is the node's next effective record**, for a node
 honest at its call: AC execution changes neither FG nor its frame. -/

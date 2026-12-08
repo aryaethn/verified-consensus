@@ -25,12 +25,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A clean raw lock write of a label before `u` is written before the time of
 slot `u`. -/
-private theorem clean_write_before (Q : FinalQueryAt S A V cfg M)
+private theorem clean_write_before (Q : HealthyQueryAt S A V cfg M cap)
     {x : Fin (Fintype.card V)} {r s u : Nat} {B : Blk Q.params}
     (hsource : (∃ CV, AC.FastLockAt Q.trace.projAC x r s B CV) ∨
       AC.SlowLockAt Q.trace.projAC x r s B)
@@ -68,7 +68,7 @@ and before a bounded honest proposal of slot `u` after the drain, is below the
 proposal head. The write is a healed source compatible with the reset seed: below the
 seed it passes with the seed; above it, it passes the shared batch and walk with the
 deadline-scoped healed votes and, at the adjacent label, its own optimistic write. -/
-private theorem clean_lock_below_head (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem clean_lock_below_head (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
@@ -184,7 +184,7 @@ call of slot `u` after the drain and an honest slot-`u` cast, both by
 ancestor below the proposal's duty head. Under the high-source cover the
 voter's clean source is a healed lock source written before the proposal, in
 quarantine and under the high-source cover alike. -/
-theorem final_vote_old_live_lock_below_parent (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_vote_old_live_lock_below_parent (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)

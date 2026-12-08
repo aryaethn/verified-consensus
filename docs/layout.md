@@ -72,7 +72,7 @@ classes without the attribute; the checker does not flag those (today `Trace.Agr
 failure kind) runs in check.sh step 2. Today's deviations from the matrix are reviewed
 `[[exception]]` entries, each with its reason. An exception lets the modules under its `from` depend on the modules
 under its `to` (and so on what those reach), never the importers of the `from` modules; none starts in a
-trusted layer, and every `from` and `to` entry must be used.
+trusted layer, and every `from` and `to` entry, and every (`from`, `to`) pair of an entry, must be used.
 
 The trusted layers' closure holds only trusted modules and the pinned base set: it cannot reach proofs,
 instances, the solution, tests or fixtures (`CheckFixtures`, `CheckDeclsTest`, `Challenge`).

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Proofs.RegimesRealizable.Growth
+public import ConsensusLean.Proofs.RegimesRealizable.Placement
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -26,8 +27,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
     fun cap ho Δ ΔF g hΔ1 hΔF1 hr hg => ?_, ?_, ?_, ?_⟩
   · obtain ⟨rho, -, hw, hs, hp, hpa, ht⟩ := sleepy_witness key hn3 (zero_lt_one.trans hΔ1)
       (zero_lt_one.trans hΔF1) _ ha hn hΔ1 hΔF1 hf cap i le_rfl
-    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
-      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env]⟩, ⟨hs, hp, ht⟩, hpa⟩
+    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env_eq],
+      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env_eq]⟩, ⟨hs, hp, ht⟩, hpa⟩
   · have hΔ : 0 < Δ := zero_lt_one.trans hΔ1
     have hΔF : 0 < ΔF := zero_lt_one.trans hΔF1
     have hL := progLen_nonneg F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V)
@@ -44,8 +45,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
         progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) + Δ + 2) ha hn hΔ1 hΔF1 hf cap i g hr
       (by linarith only [hheal, hrdy, hlat, hL, hΔ]) (by linarith only [hheal, hrdy, hlat, hL, hΔ])
       (by linarith only [hheal, hrdy, hlat, hL, hΔ])
-    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
-      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env]⟩,
+    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env_eq],
+      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env_eq]⟩,
       ⟨he, hs, hp, ht⟩, hsa, hpa⟩
   · obtain ⟨i, hi⟩ := ht cap ho (Fintype.card V)
     let m := min k (Fintype.card V - 1)
@@ -64,8 +65,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
       sleepyStress_witness key hn3 (zero_lt_one.trans hΔ1) (zero_lt_one.trans hΔF1) _ ha
         m hm hmn hmargin hΔ1 hΔF1
         hf cap i hi le_rfl
-    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
-      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env]⟩, ⟨hs, hp, hl⟩,
+    exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env_eq],
+      by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env_eq]⟩, ⟨hs, hp, hl⟩,
       fun t ht hH => (hb t ht hH).trans hmk, hpa⟩
   · have hΔ : 0 < Δ := zero_lt_one.trans hΔ1
     have hΔF : 0 < ΔF := zero_lt_one.trans hΔF1
@@ -80,8 +81,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
     obtain ⟨rho, -, hw, ho, hoa⟩ := outage_witness (F := F) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 hT
       (by linarith only [hl, hΔ]) le_rfl le_rfl
     exact ⟨⟨_, rho⟩, _, _, _,
-      ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
-        by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env]⟩, ho, hoa, le_rfl⟩
+      ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env_eq],
+        by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env_eq]⟩, ho, hoa, le_rfl⟩
   · have hΔ : 0 < Δ := zero_lt_one.trans hΔ1
     have hΔF : 0 < ΔF := zero_lt_one.trans hΔF1
     obtain ⟨i, hi⟩ := ht cap ho (Fintype.card V)
@@ -95,15 +96,17 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
       linarith only [hg, this]
     obtain ⟨key', z, hz, hk1, hgood⟩ :=
       exists_witness_key key hn3 (extremalCommittee F (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V))
-    obtain ⟨sel, hsel, hduty, hprog, hbad⟩ := bad_selection key hn3 hΔ hΔF
+    obtain ⟨sel, hsel, hduty, hprog, hbad⟩ := bad_selection (tx := 42) key hn3 hΔ hΔF
       ((max g 0 + (K.params.heal cap i : Time) * Δ) +
         (max g 0 + (K.params.catchUp : Time) * Δ + 1) + (K.params.latency cap i : Time) * Δ +
         progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) + Δ + 2) allAwake
         (fun _ => allAwake_apply _ _) key' z hz hk1
         hf cap i hi
-    obtain ⟨rho, hpt, hk, hs, hw, he, hs', hp, hpa, ht', -⟩ :=
-      healthy_witness_sel key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 cap i g key' sel hsel hduty
-        (by rw [realPoint_env]; exact hgood) hprog hr
+    obtain ⟨rho, hpt, hk, hs, -, -, hw, he, hs', hp, hpa, ht', -⟩ :=
+      healthy_witness_sel_at (tx := 42) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 cap i g key' sel hsel
+        _ (selected_of_duty F _ key' sel hduty)
+        ((by rw [realPoint_env]; exact hgood :
+          _ ∨ _).imp_right (beta_margin_of_large ha.β_range.2 hn.2.2 _)) hprog hr
         (by linarith only [hheal, hrdy, hlat, hL, hΔ])
         (by linarith only [hheal, hrdy, hlat, hL, hΔ])
         (by linarith only [hheal, hrdy, hlat, hL, hΔ])

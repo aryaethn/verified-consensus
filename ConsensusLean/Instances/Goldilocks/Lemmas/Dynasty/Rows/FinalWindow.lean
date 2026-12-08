@@ -8,27 +8,40 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
-noncomputable abbrev FinalQueryAt.grid (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.grid {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)
     (Model.pubOf Q.run.1)).skel.grid
 
-noncomputable abbrev FinalQueryAt.start (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.start {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).ready
     (goldilocksContract A (contract_coefficients S A)) Q.gst Q.run
 
-noncomputable abbrev FinalQueryAt.duration (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.duration {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
     (goldilocksContract A (contract_coefficients S A)) Q.run
+
+/-- The progress premise is the capability's own pattern recurrence through the window end. -/
+theorem query_recurrence (Q : HealthyQueryAt S A V cfg M cap) :
+    PatternRecurrence Q.run.2.point Q.run.2.key
+      (fun s => Q.run.2.sel (.proposer s)) Q.grid
+      ⟨if cap = .final then finalWindow A else Pattern.single, Q.index, 1⟩
+      Q.duration Q.start Q.stop :=
+  Q.progress
 
 theorem final_query_recurrence (Q : FinalQueryAt S A V cfg M) :
     PatternRecurrence Q.run.2.point Q.run.2.key
       (fun s => Q.run.2.sel (.proposer s)) Q.grid ⟨finalWindow A, Q.index, 1⟩
       Q.duration Q.start Q.run.2.horizon := by
-  exact Q.progress
+  have h := query_recurrence Q.toHealthyQueryAt
+  rw [Q.stop_eq] at h
+  exact h
 
-theorem final_query_after_ready (Q : FinalQueryAt S A V cfg M) : max Q.start 0 ≤ Q.query := by
+theorem final_query_after_ready (Q : HealthyQueryAt S A V cfg M cap) : max Q.start 0 ≤ Q.query := by
   have hm := Q.mature
   have hd := Q.run.1.ΔAC_pos
   have hd1 : (1 : Time) ≤ Q.run.1.ΔAC := hd
@@ -48,7 +61,7 @@ theorem final_pattern_fits (Q : FinalQueryAt S A V cfg M) :
     simp only [Pattern.span, finalWindow, List.foldr_cons, List.foldr_nil]
     omega
   have hr := Q.reserve
-  change Q.query + ((4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1 + 1 : Nat) : Time) *
+  change Q.query + ((4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) *
     Q.run.1.ΔAC ≤ Q.deadline at hr
   rw [Recurrence.len, hspan]
   change Q.query + (((Q.index : Nat) + 3 * A.finalSlots : Nat) : Time) *
@@ -69,7 +82,8 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
   have hΔ := Q.params.toParams.hΔ
   have hD : 0 < Q.params.Δ := hΔ
   have hhor : Q.run.2.point.horizon = Q.run.2.horizon := rfl
-  obtain ⟨start, hq, hend, hds⟩ := final_query_recurrence Q Q.query (final_query_after_ready Q)
+  obtain ⟨start, hq, hend, hds⟩ := final_query_recurrence Q Q.query
+    (final_query_after_ready Q.toHealthyQueryAt)
     (by linarith [Q.deadline_bounded]) (by rw [hhor]; linarith [Q.deadline_bounded])
   have hspan : (finalWindow A).span = 3 * A.finalSlots := by
     simp only [Pattern.span, finalWindow, List.foldr_cons, List.foldr_nil]
@@ -97,7 +111,7 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
   have hafter := hq.trans_le (hmono (Nat.le_add_right start (a.val * A.finalSlots)))
   refine ⟨?_, hafter,
     (add_le_add_left (hmono (Nat.add_le_add_left hoff start)) _).trans hstop, ?_⟩
-  · have hquery := (le_max_right Q.start 0).trans (final_query_after_ready Q)
+  · have hquery := (le_max_right Q.start 0).trans (final_query_after_ready Q.toHealthyQueryAt)
     apply Nat.pos_of_ne_zero
     intro hz
     rw [hz] at hafter
@@ -110,7 +124,7 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
 
 /-- Environmental readiness transports to the projected native history,
 including the finite observation horizon of every awake observation. -/
-theorem final_ready_projected (Q : FinalQueryAt S A V cfg M)
+theorem final_ready_projected (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {t : Time} (ht : t ≤ Q.run.2.horizon)
     (hr : Q.run.2.point.Ready Q.duration (Q.run.2.key y) t) :
     Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y t := by
@@ -124,7 +138,7 @@ theorem final_ready_projected (Q : FinalQueryAt S A V cfg M)
 
 /-- A selected ready duty has a real engine tick. This supplies its engine
 index only; successful AC proposal and own-block admission are separate facts. -/
-theorem final_duty_tick (Q : FinalQueryAt S A V cfg M)
+theorem final_duty_tick (Q : HealthyQueryAt S A V cfg M cap)
     {s : Nat} {y : Fin (Fintype.card V)}
     (ht0 : 0 ≤ Q.grid.slotTime s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
@@ -141,7 +155,7 @@ theorem final_duty_tick (Q : FinalQueryAt S A V cfg M)
 
 /-- A ready selected duty in the extracted finality window returns an actual
 AC proposal, not just a scheduled opportunity. -/
-theorem final_duty_returns (Q : FinalQueryAt S A V cfg M)
+theorem final_duty_returns (Q : HealthyQueryAt S A V cfg M cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))

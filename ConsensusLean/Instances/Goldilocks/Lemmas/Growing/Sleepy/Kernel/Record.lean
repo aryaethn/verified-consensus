@@ -18,34 +18,46 @@ variable {sp : ACParams} {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
 
 private theorem effective_record_on_chain
     (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
-    (hinv : SleepyInvariantUpTo tr H b)
+    {O : (goldilocksNode sp).Blk → Nat → Prop}
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
-    (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
+    (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    (hrecord : ∃ C ∈ (tr.state y i).fg.tree, C.root = (tr.state y i).ac.latestConfirmed ∧
+      (C.root = sp.genesisRoot ∨ ∃ s, O C s))
+    (hF : (tr.state y i).fg.F.root = sp.genesisRoot ∨
+      ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F C) :
     let R := (AC.lookup (Node.frame (tr.state y i))
       (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F
-    R ∈ (Node.frame (tr.state y i)).tree ∧ OnOriginChainWithin tr H R b := by
+    R ∈ (Node.frame (tr.state y i)).tree ∧
+      (R.root = sp.genesisRoot ∨ ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) R C) := by
   dsimp only
   cases hl : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed with
-  | none => exact ⟨(store.frameOK y i t ht htb hi hy).rooted.1,
-      (hinv.caches y i t ht hi htb hy).1⟩
+  | none => exact ⟨(store.frameOK y i t ht htb hi hy).rooted.1, hF⟩
   | some R =>
     obtain ⟨hR, hRr⟩ := AC.lookup_eq_some hl
-    obtain ⟨C, hC, hCr, hgo⟩ := hinv.record y i t ht hi htb hy
+    obtain ⟨C, hC, hCr, hgo⟩ := hrecord
     obtain rfl : R = C := hU.1 ⟨y, i, t, ht, hi, hy, hR.1⟩
       ⟨y, i, t, ht, hi, hy, hC⟩ (hRr.trans hCr.symm)
-    exact ⟨hR, onOriginChainWithin_iff.2
-      (hgo.imp_right fun ⟨s, hs⟩ => ⟨R, s, hs, .refl⟩)⟩
+    exact ⟨hR, hgo.imp_right fun ⟨s, hs⟩ => ⟨R, s, hs, .refl⟩⟩
 
 /-- Guarded AC writes and bounded held-store geometry make the effective record
-monotone for either stock or selected execution. Honesty is charged only at
-the terminal observation, and every comparison uses the original historical universe. -/
-theorem effective_record_mono_at
+monotone over any family of mutually compatible origins covering the reader's writes,
+records and finalized blocks on the interval, for either stock or selected execution.
+Honesty is charged only at the terminal observation. -/
+theorem effective_record_mono_with
     (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
     (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
     (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
-    (hinv : SleepyInvariantUpTo tr H b)
+    {O : (goldilocksNode sp).Blk → Nat → Prop}
+    (hcomp : ∀ C s C' s', O C s → O C' s' → Compatible (tr.HonestBlocksAt H) C C')
     {y : Fin sp.n} {i j : Nat} {t : Time} (hij : i ≤ j)
-    (ht : 0 ≤ t) (hj : ∀ k < j, tr.time k ≤ t) (htb : t ≤ b) (hy : y ∈ H t) :
+    (ht : 0 ≤ t) (hj : ∀ k < j, tr.time k ≤ t) (htb : t ≤ b) (hy : y ∈ H t)
+    (hrecord : ∀ m, i ≤ m → m ≤ j →
+      ∃ C ∈ (tr.state y m).fg.tree, C.root = (tr.state y m).ac.latestConfirmed ∧
+        (C.root = sp.genesisRoot ∨ ∃ s, O C s))
+    (hfin : ∀ m, i ≤ m → m ≤ j → (tr.state y m).fg.F.root = sp.genesisRoot ∨
+      ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F C)
+    (hwrite : ∀ m, i ≤ m → m < j → ∀ C s CV,
+      AC.ResultAt tr.projAC y m s C CV ∨ AC.OptimisticLockAt tr.projAC y m s C CV → O C s) :
     Anc (tr.HonestBlocksAt H)
       ((AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed).getD
         (Node.frame (tr.state y i)).F)
@@ -67,14 +79,15 @@ theorem effective_record_mono_at
       fun X hX => ⟨y, m + 1, t, ht, hj, hy, hX.1⟩
     let R := (AC.lookup (Node.frame (tr.state y m))
       (tr.state y m).ac.latestConfirmed).getD (tr.state y m).fg.F
-    obtain ⟨hR, hcR⟩ := effective_record_on_chain hU store hinv ht htb pre hy
+    obtain ⟨hR, hcR⟩ := effective_record_on_chain hU store ht htb pre hy
+      (hrecord m him (by omega)) (hfin m him (by omega))
     have hgR := genesis_anc_at store ht htb pre hy hR.1
     have compare {C : (goldilocksNode sp).Blk} (hC : C ∈ tr.HonestBlocksAt H)
         (hgC : Anc (tr.HonestBlocksAt H)
           (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) C)
-        (hcC : OnOriginChainWithin tr H C b) : Compatible (tr.HonestBlocksAt H) R C :=
-      chain_compatible hU hinv.origins_compatible (sub hR) hC hgR.1 hgR.2 hgC
-        (onOriginChainWithin_iff.1 hcR) (onOriginChainWithin_iff.1 hcC)
+        (hcC : C.root = sp.genesisRoot ∨ ∃ D s, O D s ∧ Anc (tr.HonestBlocksAt H) C D) :
+        Compatible (tr.HonestBlocksAt H) R C :=
+      chain_compatible hU hcomp (sub hR) hC hgR.1 hgR.2 hgC hcR hcC
     have hw : Writes (Node.frame (tr.state y m))
         (fun C => ∃ s CV, AC.ResultAt tr.projAC y m s C CV ∨
           AC.OptimisticLockAt tr.projAC y m s C CV)
@@ -102,8 +115,7 @@ theorem effective_record_mono_at
             exact ⟨ℓ, hp.1, AC.optimisticSelect_mem_tree hs⟩
         rwa [frame_of_projAC_at run hym hc] at hC
       apply compare (sub hCt) (genesis_anc_at store ht htb pre hy hCt.1).2
-      exact onOriginChainWithin_iff.2 (Or.inr ⟨C, s,
-        originWithin_iff.2 ⟨y, m, CV, hym, hmt.trans htb, hO⟩, .refl⟩)
+      exact Or.inr ⟨C, s, hwrite m him (by omega) C s CV hO, .refl⟩
     have written := Obligations.effective_record_writes_of_compatible hU
       (store.frameOK y m t ht htb pre hy) sub hw hnew
       (show Anc (tr.HonestBlocksAt H) R R from .refl)
@@ -111,13 +123,37 @@ theorem effective_record_mono_at
     have hFR : Compatible (tr.HonestBlocksAt H) (tr.state y (m + 1)).fg.F R := by
       exact (compare (sub' hF.rooted.1)
         (genesis_anc_at store ht htb hj hy hF.rooted.1.1).2
-        (hinv.caches y (m + 1) t ht hj htb hy).1).symm
-    refine (ih pre).trans ?_
+        (hfin (m + 1) (by omega) le_rfl)).symm
+    refine (ih pre (fun m' h₁ h₂ => hrecord m' h₁ (by omega))
+      (fun m' h₁ h₂ => hfin m' h₁ (by omega))
+      (fun m' h₁ h₂ => hwrite m' h₁ (by omega))).trans ?_
     apply Obligations.effective_record_frame_of_compatible hU hF sub sub'
       (store.F_mono y (m + 1) t ht htb hj hy m (Nat.le_succ m)) hFR ?_ written
     intro C hC hFC
     have hC' := store.tree_mono y (m + 1) t ht htb hj hy m (Nat.le_succ m) hC.1
     exact ⟨hC', store.lift_anc y (m + 1) t ht htb hj hy _ _ hFC hC'⟩
+
+/-- Guarded AC writes and bounded held-store geometry make the effective record
+monotone for either stock or selected execution. Honesty is charged only at
+the terminal observation, and every comparison uses the original historical universe. -/
+theorem effective_record_mono_at
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
+    (hinv : SleepyInvariantUpTo tr H b)
+    {y : Fin sp.n} {i j : Nat} {t : Time} (hij : i ≤ j)
+    (ht : 0 ≤ t) (hj : ∀ k < j, tr.time k ≤ t) (htb : t ≤ b) (hy : y ∈ H t) :
+    Anc (tr.HonestBlocksAt H)
+      ((AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed).getD
+        (Node.frame (tr.state y i)).F)
+      ((AC.lookup (Node.frame (tr.state y j)) (tr.state y j).ac.latestConfirmed).getD
+        (Node.frame (tr.state y j)).F) :=
+  effective_record_mono_with run acRun hU store hinv.origins_compatible hij ht hj htb hy
+    (fun m _ hm => hinv.record y m t ht (fun k hk => hj k (by omega)) htb hy)
+    (fun m _ hm => onOriginChainWithin_iff.1
+      (hinv.caches y m t ht (fun k hk => hj k (by omega)) htb hy).1)
+    (fun m _ hm C s CV hO => originWithin_iff.2
+      ⟨y, m, CV, run.antitone (hj m hm) hy, (hj m hm).trans htb, hO⟩)
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end

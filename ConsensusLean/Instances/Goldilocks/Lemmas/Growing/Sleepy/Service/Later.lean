@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.A
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Later
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Adopt
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginAdopt
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 
@@ -16,9 +18,10 @@ proposal `P` of slot `s` (by a proposer honest at `t_s + Δ`), or its `Σ.F` ext
 
 * `update_of_awake_joined_at`: a validator honest, awake and joined at `t_s + 6Δ` runs the update
   of slot `s` there;
-* `update_adopts_origin_at` (`s' > s`, `P` an origin of label `s`): the slot-`s'` voters still
-  honest at `d` extend `P` (S2), are held and resolved at the update, and outnumber the validators
-  compromised by `d` (the slot count at `d`, the double-count channel), so the result extends `P`;
+* `SleepyKernel.update_adopts_origin_at` (`s' > s`, `P` an origin of label `s`, shared with the
+  native execution): the slot-`s'` voters still honest at `d` extend `P` (S2), are held and
+  resolved at the update, and outnumber the validators compromised by `d` (the slot count at `d`,
+  the double-count channel), so the result extends `P`;
 * `later_update_adopts_gt_at`: `P` is an origin, the result of the update of slot `s` of a node
   honest, awake and joined at `t_s + 6Δ = t_{s+1} + 2Δ` (the `2Δ` slot-point count,
   `SleepyBoundsFrom.late`);
@@ -123,53 +126,6 @@ theorem update_adopts_extended_from {ini} (hrun : Growing.GoldilocksRun proposer
     exact SleepyKernel.update_adopts_extended_at hrun (honestBlocksAt_coherent hrun hnc)
       (SleepyKernel.stock_geometry hrun hnc b) hy hu hb (Or.inr hFP) hcount hvot hbatch hone hnv
 
-/-- **A later update adopts an origin within `b`** (`s' > s`), charged at the update's cut
-`d = t_{s'} + 6Δ`: `Σ.F` is compatible with `P` (S1); when `P ⪯ Σ.F`, the second disjunct holds;
-otherwise the slot-`s'` voters still honest at `d` have votes extending `P` (S2), held and resolved
-at the update, so `P` is in the frame with a strict majority, the deepest majority block above
-`Σ.F` extends it, is not vetoed, and the record moves to it or keeps a deeper one. -/
-private theorem update_adopts_origin_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {b : Time} (hb0 : 0 ≤ b) (hinv : SleepyInvariantUpTo tr H b)
-    (hsync : SleepyServiceBefore tr H ΔF b)
-    {P : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} (hPo : OriginWithin tr H P s b)
-    (hPU : P ∈ tr.HonestBlocksAt H) {y : Fin sp.n} {k₀ s' : Nat}
-    {ℓ : ACLabel (goldilocksNode sp)} (hy : y ∈ H (tr.time k₀)) (hss : s < s')
-    (hu : AC.UpdateAt tr.projAC y k₀ s' ℓ) (hb : tr.time k₀ ≤ b)
-    {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
-    (hBK : CommitteeBoundsFrom tr H K 0 b) :
-    ∃ E ∈ tr.HonestBlocksAt H, E.root = (tr.state y (k₀ + 1)).ac.latestConfirmed ∧
-      (Anc (tr.HonestBlocksAt H) P E ∨
-        Anc (tr.HonestBlocksAt H) P (tr.state y (k₀ + 1)).fg.F) := by
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  have hd := hrun.time_nonneg k₀
-  have hcut : ∀ k < k₀ + 1, tr.time k ≤ tr.time k₀ := fun k hk => hrun.time_mono (by omega)
-  have hFU : (tr.state y k₀).fg.F ∈ tr.HonestBlocksAt H := by
-    have hfr := frame_of_projAC_at hrun hy hu.1
-    obtain ⟨hΦ, hHB⟩ := frameIn_at hrun hnc hy hu.1
-    have := hHB hΦ.rooted.1
-    rwa [hfr] at this
-  have hvb : ∀ x j e, HVoteAt tr H x j e → e.msg.slot = s' → tr.time j ≤ b := by
-    intro x j e hv hes
-    obtain ⟨hx, ℓx, hc, he⟩ := hVoteAt_iff.1 hv
-    have h := (cast_head_fcRoot_at hrun hnc hx ⟨hc, he⟩).2
-    have ht : tr.time k₀ = sp.ts s' + 6 * sp.Δ := hu.2.2.1
-    rw [hes] at h
-    linarith
-  rcases update_adopts_extended_from hrun hnc (hsync.toFrom hrun)
-      hKB hBK
-      hy hu hb (Nat.zero_le _)
-      (ts_natCast_nonneg _)
-      (by rw [zero_add]; exact add_nonneg (ts_natCast_nonneg _) (by linarith))
-      (OnOriginChainWithin.compatible hrun hnc hinv.origins_compatible hPU hFU
-        (onOriginChainWithin_iff.2 (Or.inr ⟨P, s, hPo, Relation.ReflTransGen.refl⟩))
-        (hinv.caches_at_cut hrun hb0 hy fun k hk => (hcut k (by omega)).trans hb).1)
-      (fun x j e hv hes => hinv.vote_extends P s hPo x j e hv (hvb x j e hv hes) (by omega))
-      (fun C hC => result_not_vetoed_at hrun hnc hb0 hinv hy hu hb hC) with
-    hPF | ⟨E, hE, hEr, hPE⟩
-  · obtain ⟨E, hE, hEr, -⟩ := hinv.record y (k₀ + 1) (tr.time k₀) hd hcut hb hy
-    exact ⟨E, ⟨y, k₀ + 1, tr.time k₀, hd, hcut, hy, hE⟩, hEr, Or.inr hPF⟩
-  · exact ⟨E, (frameIn_at hrun hnc hy hu.1).2 hE, hEr, Or.inl hPE⟩
-
 /-- **A strictly later update adopts the proposal** (`s < s'`): `P` is the result of the update
 of slot `s` of a node honest, awake and joined at `t_s + 6Δ = t_{s+1} + 2Δ` (the `2Δ` slot-point
 count `SleepyBoundsFrom.late`), hence an origin of label `s`. -/
@@ -206,7 +162,11 @@ theorem later_update_adopts_gt_at {ini} (hrun : Growing.GoldilocksRun proposer d
   have hxb : tr.time kx ≤ b := by linarith
   have hPo : OriginWithin tr H P s b := originWithin_iff.2
     ⟨x, kx, _, hxk, hxb, Or.inl ⟨ℓx, hux, by rw [projAC_state_at hrun hxk]; exact hC, rfl⟩⟩
-  exact update_adopts_origin_at hrun hnc hb0 hinv hsync hPo hPU hy hss hu hb hKB hBK
+  have facts := SleepyKernel.stock_facts hrun hnc (fun d hd hdb => hB.two d hd hdb)
+  exact SleepyKernel.update_adopts_origin_at facts.run facts.calendar facts.acRun
+    facts.coherent facts.store hinv (hsync.toFrom_with facts.run) hKB hBK hPo hPU hy hu hb hss
+    (Nat.zero_le _) (ts_natCast_nonneg _)
+    (by rw [zero_add]; exact add_nonneg (ts_natCast_nonneg _) (by linarith))
 
 /-- **An update of any slot `s' ≥ s` adopts the proposal** of slot `s`, through `b`. -/
 theorem later_update_adopts_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)

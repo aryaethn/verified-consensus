@@ -123,6 +123,57 @@ theorem proposal_duty_released (v : V)
   simp only [Model.releaseAll, hr, hd, Bool.and_self, ite_true]
   rfl
 
+/-- A proposal at its actual duty prefix is released with the prefix's encoded
+transactions as its header input. -/
+theorem proposal_released_of_guards_txs (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t)) (s : Slot) (hs : 0 < s)
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+      pre ++ .propose s hs :: post)
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
+    (hp : let nd := (rho.runDuties v
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1
+      (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
+        (nd.st.1 hn).envelope.voteIO)
+        (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
+        (nd.st.1 hn) s).2 = some (par, info, cs))
+    (hguards : let nd := (rho.runDuties v
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1
+      let o := Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
+        (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs
+      Model.releasable nd.seen o = true ∧
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
+          (Model.closure nd.seen) o = true) :
+    rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
+      (.item ⟨par, s, encodeTxs (rho.runDuties v
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1.st.2, info⟩) cs) t := by
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+      (rho.stateBefore i v).seen⟩
+  let nd := (rho.runDuties v clk pre).1
+  have hduty := proposal_duty_released S P rho hn v nd s hs hsel par info cs hp
+    hguards.1 hguards.2
+  refine ⟨i, Or.inl he, ?_⟩
+  simp only [Model.Run.releasesAt, he]
+  rw (config := { transparency := .default })
+    [rho.tick_of_awake _ v t (hv.tick_awake v t (List.mem_of_getElem? he))]
+  change _ ∈ (rho.runDuties v clk _).2 ++ _
+  apply List.mem_append_left
+  rw [hschedule, rho.runDuties_append]
+  apply List.mem_append_right
+  rw (config := { transparency := .default }) [rho.runDuties_cons]
+  apply List.mem_append_left
+  rw (config := { transparency := .default }) [hduty]
+  exact List.mem_singleton_self _
+
 /-- A proposal at its actual duty prefix is a publication of this run, not merely
 a canonical object in a local store. The two guard premises are inventory obligations. -/
 theorem proposal_released_of_guards (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
@@ -151,25 +202,8 @@ theorem proposal_released_of_guards (hv : rho.ExecutionValid) {v : V} {i : Nat} 
           (Model.closure nd.seen) o = true) :
     ∃ x, rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
       (.item ⟨par, s, x, info⟩) cs) t := by
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
-      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
-      (rho.stateBefore i v).seen⟩
-  let nd := (rho.runDuties v clk pre).1
-  have hduty := proposal_duty_released S P rho hn v nd s hs hsel par info cs hp
-    hguards.1 hguards.2
-  refine ⟨encodeTxs nd.st.2, i, Or.inl he, ?_⟩
-  simp only [Model.Run.releasesAt, he]
-  rw (config := { transparency := .default })
-    [rho.tick_of_awake _ v t (hv.tick_awake v t (List.mem_of_getElem? he))]
-  change _ ∈ (rho.runDuties v clk _).2 ++ _
-  apply List.mem_append_left
-  rw [hschedule, rho.runDuties_append]
-  apply List.mem_append_right
-  rw (config := { transparency := .default }) [rho.runDuties_cons]
-  apply List.mem_append_left
-  rw (config := { transparency := .default }) [hduty]
-  exact List.mem_singleton_self _
+  exact ⟨_, proposal_released_of_guards_txs S P rho hn hv he s hs pre post hschedule hsel
+    par info cs hp hguards⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
