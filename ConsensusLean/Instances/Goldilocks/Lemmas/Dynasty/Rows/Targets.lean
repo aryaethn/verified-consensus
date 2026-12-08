@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -35,8 +36,8 @@ theorem healthy_live : HealthyLive S A V cfg C K := by
 theorem sleepy_safe : SleepySafe S A V cfg C K := by
   sorry
 
-theorem sleepy_live : SleepyLive S A V cfg C K := by
-  sorry
+theorem sleepy_live : SleepyLive S A V cfg C K :=
+  native_sleepy_live S A V cfg C K
 
 theorem healed_safe : HealedSafe S A V cfg C K := by
   sorry
