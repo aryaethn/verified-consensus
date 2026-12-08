@@ -26,7 +26,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A native anchor pair.** For a later honest anchor `X` whose proposal call
@@ -35,7 +35,7 @@ an origin (`hcover`), `B` is an honest ancestor of `X` and the step from `B` to
 `X` holds. The equal-height rows are `final_anchor_rows_native_of_cover`; the
 earlier anchor's height floor and report acquisition (`hrep`, by `c`, with the
 cover time the proposal's slot start) stay inputs. -/
-theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hdd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline)
@@ -186,7 +186,7 @@ proposal-head passage `hpass`, four designated anchors with the facts of
 per pair whose earlier anchor is two heights above it a high origin above that
 anchor and a report cover with delivery slack, the anchors form the chain that
 `final_progress_of_anchor_chain` reads. -/
-theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hpass : ∀ {p : Fin (Fintype.card V)} {i u : Nat},
@@ -378,9 +378,9 @@ two heights above the snapshot, and each consecutive pair whose earlier anchor i
 two heights above it has a high origin above that anchor and a report cover by
 some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
 acquisition stays explicit. -/
-theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (inputs : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
+theorem final_progress_of_native_anchors (K : DynamicContract S A)
+    (inputs : DynamicPremises S A V cfg K →
+      ∀ Q : FinalQueryAt S A V cfg, ∃ a, Healing.Growing.IsReset Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
       (∀ {p : Fin (Fintype.card V)} {i u : Nat},
         Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) →
@@ -444,10 +444,10 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
               (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
             ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
               ((Q.trace.state z r).fg.σ R.root).h)) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  apply final_progress_of_anchor_chain (C := C) (K := K)
-  intro Hd M hM Q
-  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd M hM Q
+    Dynasty.FinalProgress S A V cfg K := by
+  apply final_progress_of_anchor_chain (K := K)
+  intro Hd Q
+  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd Q
   exact ⟨B, q 3 + 1, final_anchor_chain_of_anchors Q ha hpass hd h0 hsteps⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress

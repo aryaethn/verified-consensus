@@ -19,7 +19,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Rows signed for the actual proposal parent's entry have the fields the
@@ -28,7 +28,7 @@ the signer at a high height is a report below the parent
 (`final_report_parent_ancestry`), so earlier same-height sources agree, and the
 record kernel names the parent's justification at its height. This is the
 entry-field input of `final_anchor_rows_of_entry_fields`. -/
-theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -209,7 +209,7 @@ one would raise the parent), so its reporter signs the parent's entry row
 (`final_seed_signatures`), with the counted fields (`final_entry_row_fields`)
 and delivery before the proposal (`final_seed_row_delivery`). Report
 acquisition and the parent's live budget remain explicit. -/
-theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -361,7 +361,7 @@ every reporter reports above the anchor, or some reporter reports strictly
 higher above it. At an equal-height parent the second case is impossible (a
 higher report raises the parent), so the first applies. Report acquisition and
 the parent's live budget remain explicit. -/
-theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace

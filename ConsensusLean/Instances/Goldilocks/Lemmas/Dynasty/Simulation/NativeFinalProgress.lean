@@ -29,7 +29,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The anchor inputs from a seed and the report cover.** For the run's reset,
@@ -39,9 +39,9 @@ cover `gapA` gives the first anchor two heights above the snapshot and, per pair
 whose earlier anchor is two heights above it, the high origin above that anchor
 and its report cover with delivery slack: the inputs of
 `final_anchor_chain_of_anchors`. -/
-theorem final_seed_anchor_inputs (Q : FinalQueryAt S A V cfg M)
-    (gapA : ∀ {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
-      (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+theorem final_seed_anchor_inputs (Q : FinalQueryAt S A V cfg)
+    (gapA : ∀ {cap : Capability}
+      (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -385,9 +385,9 @@ set_option backward.isDefEq.respectTransparency false in
 run's reset, given four designated final anchors and a post-drain seed slot as
 in `final_seed_anchor_inputs`, the first anchor is on the reader's finalized
 chain at the query's cut. -/
-theorem final_anchor_captured_of_seed (Q : FinalQueryAt S A V cfg M)
-    (gapA : ∀ {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
-      (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+theorem final_anchor_captured_of_seed (Q : FinalQueryAt S A V cfg)
+    (gapA : ∀ {cap : Capability}
+      (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -478,9 +478,9 @@ cover above a post-drain designated block whose stores are high through its
 signing window; `gapB` is the post-drain seed slot within the outer index after
 the drain together with the four designated final anchors, the seed at least the
 timeout before them. -/
-theorem final_progress_of_seed_and_cover (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (gapA : ∀ {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
-      (Q : HealthyQueryAt S A V cfg M cap) {a : Time},
+theorem final_progress_of_seed_and_cover (K : DynamicContract S A)
+    (gapA : ∀ {cap : Capability}
+      (Q : HealthyQueryAt S A V cfg cap) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       (Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -522,7 +522,7 @@ theorem final_progress_of_seed_and_cover (C : Valset.Advertisement V) (K : Dynam
         R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
         ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h)
-    (gapB : ∀ {M : Valset.Policy (Valset.Slot V)} (Q : FinalQueryAt S A V cfg M) {a : Time},
+    (gapB : ∀ (Q : FinalQueryAt S A V cfg) {a : Time},
       Healing.Growing.IsReset Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a →
       ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
@@ -553,9 +553,9 @@ theorem final_progress_of_seed_and_cover (C : Valset.Advertisement V) (K : Dynam
           AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u ∧
           Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
           u + S.δt ≤ start) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  apply final_progress_of_native_anchors (C := C) (K := K)
-  intro _ M _ Q
+    Dynasty.FinalProgress S A V cfg K := by
+  apply final_progress_of_native_anchors (K := K)
+  intro _ Q
   obtain ⟨a, ha, -⟩ := final_reset_native Q.toHealthyQueryAt
   obtain ⟨start, B, q, -, hd, u, Bs, zs, qs, hBs, hos, htqs, hdes, hzs, hRu, hux, hgu, hzu,
     hus⟩ := gapB Q ha

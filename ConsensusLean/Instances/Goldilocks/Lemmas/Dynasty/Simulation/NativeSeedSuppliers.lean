@@ -58,12 +58,12 @@ theorem native_seed_parent_maturity
 
 namespace FinalProgress
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies cutoff-scoped wakefulness and the origin-window
 network service. Committee data are charged only through the requested cutoff. -/
-theorem final_high_origin_votes_before (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_high_origin_votes_before (Q : HealthyQueryAt S A V cfg cap)
     {hi : Time} (hdl : hi ≤ Q.deadline)
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
@@ -101,7 +101,7 @@ set_option backward.isDefEq.respectTransparency false in
 the signed row itself supplies the high signing-source witness above its
 target. Selected accountability supplies justified-root agreement; only the
 high target and predecessor floors remain mathematical inputs. -/
-theorem final_high_reset_row_fields (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_high_reset_row_fields (Q : HealthyQueryAt S A V cfg cap)
     {hi : Time} (hdl : hi ≤ Q.deadline)
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
@@ -164,7 +164,7 @@ set_option backward.isDefEq.respectTransparency false in
 fields once the target is two heights above the snapshot. The extra height
 pays the predecessor floor, including when its finality pair is pending;
 the actual signing call and source are recovered from the same signature. -/
-theorem final_high_reset_signed_row_fields (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_high_reset_signed_row_fields (Q : HealthyQueryAt S A V cfg cap)
     {hi : Time} (hdl : hi ≤ Q.deadline)
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
@@ -253,7 +253,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Unanimity covers the first slot; a native high origin covers every later
 slot. The alternative retains the actual higher report rather than assuming
 that the origin branch was selected. -/
-theorem final_post_drain_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_post_drain_votes_extend (Q : HealthyQueryAt S A V cfg cap)
     {hi : Time} (hdl : hi ≤ Q.deadline)
     {c u : Nat} {B : Blk Q.params}
     (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
@@ -298,7 +298,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Acquire each honest reader's report by the unchanged signing deadline.
 Boundary signing uses the actual update and same-tick report placement;
 strict-later signing uses exactly the reset bridge's renewal supplier. -/
-theorem final_reports_of_reader_witnesses (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_reports_of_reader_witnesses (Q : HealthyQueryAt S A V cfg cap)
     {u : Nat} {B : Blk Q.params}
     {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
@@ -366,7 +366,7 @@ set_option backward.isDefEq.respectTransparency false in
 the stock numeric threshold. Row production, exact signing fields and causal
 delivery are independent suppliers, each preserving the same attestation; row
 production is asked only for the acquired reports, those in `Rep`. -/
-theorem final_anchor_rows_of_reporters (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_anchor_rows_of_reporters (Q : HealthyQueryAt S A V cfg cap)
     (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
     (hbudget : selectedBudget Q.run.2
@@ -425,7 +425,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Report rows are selected using the actual parent's installed quorum, not
 the stock numeric threshold. Row production, exact signing fields and causal
 delivery are independent suppliers, each preserving the same attestation. -/
-theorem final_anchor_rows_of_reports (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_anchor_rows_of_reports (Q : HealthyQueryAt S A V cfg cap)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
     (hbudget : selectedBudget Q.run.2
       ((FGExecution.dynasty { Q.params.toParams.fg with
@@ -479,7 +479,7 @@ the signed rows' fields are known at the parent's actual self-naming entry;
 they are transported along equal-height ancestry, including pending
 predecessor finality. Report acquisition (the reports in `Rep`), exact target
 selection and causal delivery remain separate. -/
-theorem final_anchor_rows_of_entry_fields (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_anchor_rows_of_entry_fields (Q : HealthyQueryAt S A V cfg cap)
     (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d hi : Time}
     {t : Time} (ht : 0 ≤ t) (hti : t ≤ hi) (hpre : ∀ i < kX + 1, Q.trace.time i ≤ t)
@@ -573,7 +573,7 @@ set_option backward.isDefEq.respectTransparency false in
 Its fields are derived at the parent's actual self-naming entry and transported
 along equal-height ancestry, including pending predecessor finality. Report
 acquisition, exact target selection and causal delivery remain separate. -/
-theorem final_high_anchor_rows_of_reports (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_high_anchor_rows_of_reports (Q : HealthyQueryAt S A V cfg cap)
     {p : Fin (Fintype.card V)} {kX cZ : Nat} {Pr : Blk Q.params} {c d hi : Time}
     (hdl : hi ≤ Q.deadline)
     (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
@@ -634,7 +634,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native reset signature supplies an actual earlier high origin; no
 origin-existence premise is added to the seed floor. Snapshot and quarantine
 remain the chronological preconditions of the shared reset extraction. -/
-theorem final_reset_high_origin (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_reset_high_origin (Q : HealthyQueryAt S A V cfg cap)
     {a hi : Time} {c : Nat}
     (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
@@ -660,7 +660,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A writing cut after the warm vote deadline contains an honest committee
 member's actual slot vote. This is the native batch producer, charged to the
 writing cut's honest set, not a separate existence argument. -/
-theorem final_warm_vote_exists (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_warm_vote_exists (Q : HealthyQueryAt S A V cfg cap)
     {u c : Nat} {hi : Time} (hdl : hi ≤ Q.deadline)
     (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
     (huc : Q.params.ts u + Q.params.Δ ≤ Q.trace.time c)
@@ -694,7 +694,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A native unanimous slot lifts an earlier high origin to the actual held
 seed. Vote extension is derived from the query's bounded native regime, not
 from a warm frame window or an assumed stock reset execution. -/
-theorem final_seed_floor_of_unanimous (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_seed_floor_of_unanimous (Q : HealthyQueryAt S A V cfg cap)
     {hi t : Time} {c u r k i : Nat} {O B : Blk Q.params}
     {x y : Fin (Fintype.card V)}
     (hdl : hi ≤ Q.deadline)
@@ -744,7 +744,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The reset signature supplies the earlier origin needed by the native
 unanimous-slot floor. No existential origin or vote-extension premise escapes
 this composition, and no warm frame window is required. -/
-theorem final_seed_floor_of_reset (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_seed_floor_of_reset (Q : HealthyQueryAt S A V cfg cap)
     {a hi t : Time} {c u i : Nat} {B : Blk Q.params}
     {y : Fin (Fintype.card V)}
     (hdl : hi ≤ Q.deadline)
