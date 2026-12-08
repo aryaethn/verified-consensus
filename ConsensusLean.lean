@@ -858,6 +858,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ChangeLiveness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
