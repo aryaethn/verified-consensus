@@ -19,7 +19,7 @@ open Consensus.Goldilocks
 
 section
 
-variable {P : Params} {A : NodeAC P}
+variable {P : Goldilocks.Params} {A : NodeAC P}
 
 private theorem mem_of_anc {st : Store P A.Payload} {X Y : NodeBlock P A.Payload}
     (h : st.Anc X Y) (hY : Y ∈ st.tree) : X ∈ st.tree := by

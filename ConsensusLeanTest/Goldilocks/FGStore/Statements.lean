@@ -284,16 +284,17 @@ theorem relay_localRun :
     rcases i with _ | _ | _ | _ | _ | i <;> simp only [tr₂, Option.some.injEq,
       reduceCtorEq] at h <;> subst h
     · exact Or.inl ⟨rfl, onBlock_init_B₂, rfl⟩
-    · change FGLabel.Step v₀ (tr₂.state v₀ 1) _ (stB₂, Λ₂)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₂ Unit) v₀ (tr₂.state v₀ 1) _ (stB₂, Λ₂)
       rw [h1]
       exact ⟨rfl, by rw [attest_stB₂]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₀ (tr₂.state v₀ 2) _ (stBa₂, Λ₂)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₂ Unit) v₀ (tr₂.state v₀ 2) _ (stBa₂, Λ₂)
       rw [h2]
       rfl
-    · change FGLabel.Step v₁ (tr₂.state v₁ 3) _ (stB₂, FG.Record.empty)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₂ Unit) v₁
+        (tr₂.state v₁ 3) _ (stB₂, FG.Record.empty)
       rw [h3]
       exact Or.inl ⟨rfl, onBlock_init_B₂, rfl⟩
-    · change FGLabel.Step v₀ (tr₂.state v₀ 4) _ (stBa₂, Λ₂)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₂ Unit) v₀ (tr₂.state v₀ 4) _ (stBa₂, Λ₂)
       rw [h4]
       exact Or.inr ⟨rfl, onBlock_stBa₂_B₂, rfl⟩
   tree_subset y _ i := by

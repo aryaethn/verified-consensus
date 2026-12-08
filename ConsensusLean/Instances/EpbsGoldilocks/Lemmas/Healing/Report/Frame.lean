@@ -28,7 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
-import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant

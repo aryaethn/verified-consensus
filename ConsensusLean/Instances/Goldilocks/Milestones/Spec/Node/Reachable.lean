@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Trace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 
 @[expose] public section
 
@@ -97,19 +98,23 @@ executes the AC on `𝒜` with the frame `fg_to_ac(Σ)` and changes only `𝒜`;
 the FG call and changes only `Σ` (`fg_on_block`, accepted, of a block not of a future slot;
 `fg_on_attestation`), nothing (`fg_on_block` refused; `fg_attest` that signs nothing) or only
 `Λ` (`fg_attest` that signs). -/
-def CutStep (self : Fin P.n) (t : Time) (st : NodeState A) : Cut A → NodeState A → Prop
+def CutStepWith (law : OnBlockLaw P A.Payload)
+    (self : Fin P.n) (t : Time) (st : NodeState A) : Cut A → NodeState A → Prop
   | .ac ℓ, st' =>
       ℓ.frame = frame st ∧ A.step self st.ac ℓ.frame t ℓ.call = (st'.ac, ℓ.emits) ∧
         st'.fg = st.fg ∧ st'.record = st.record
   | .fg (.block B true), st' =>
-      B.slot ≤ P.slotOf t ∧ st.fg.onBlock B = some st'.fg ∧ st'.ac = st.ac ∧
+      B.slot ≤ P.slotOf t ∧ law.accept st.fg B st'.fg ∧ st'.ac = st.ac ∧
         st'.record = st.record
-  | .fg (.block B false), st' => st.fg.onBlock B = none ∧ st' = st
+  | .fg (.block B false), st' => law.refuse st.fg B ∧ st' = st
   | .fg (.attestation a), st' =>
       st'.fg = st.fg.onAttestation a ∧ st'.ac = st.ac ∧ st'.record = st.record
   | .fg (.attest C none), st' => st.fg.attest st.record self C = none ∧ st' = st
   | .fg (.attest C (some a)), st' =>
       st.fg.attest st.record self C = some (a, st'.record) ∧ st'.fg = st.fg ∧ st'.ac = st.ac
+
+/-- The stock cut law retains the original handler execution. -/
+noncomputable abbrev CutStep := @CutStepWith P A (OnBlockLaw.stock P A.Payload)
 
 /-- The cuts `cs` in order from `st` to `st'`, each by the cut law. -/
 inductive CutChain (self : Fin P.n) (t : Time) : NodeState A → List (Cut A) → NodeState A → Prop

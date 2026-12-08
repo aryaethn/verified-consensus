@@ -14,7 +14,7 @@ open Consensus.Goldilocks
 
 section Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- The block named by a source's `T_h` is held and is the entry of its own state. -/
 theorem source_entry {st : Store P ACP} (hr : st.Reachable acp₀) (src : NodeBlock P ACP) :

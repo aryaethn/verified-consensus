@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Dynamic.Spec.Shape
 public import ConsensusLean.Dynamic.Statements
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -235,5 +237,25 @@ theorem unit_snapshot (L : CommittedLog) : (Policy.unit V).snapshot L = (markers
 
 
 end
+/-- A horizon fault budget gives the pair budget at every look-ahead: both members of
+each test are below one third at the horizon, every look-ahead is clamped to the
+horizon, and faults only grow. -/
+theorem pairBudget_of_horizonBudget {V : Type} [Fintype V] {S : WSystem V}
+    {I : Interface S} {r : S.Run}
+    (h : HorizonBudget S I r) (ahead : Time) : PairBudget S I ahead r := by
+  intro v i hi hv a b hab
+  left
+  obtain ⟨⟨hpos, hlt⟩, -⟩ := h v i hi hv a b hab
+  refine ⟨hpos, ?_⟩
+  have hsub : (S.pt r).faultyAt ((S.pt r).lookAhead ahead ((S.trace r).cutTime i)) ⊆
+      (S.pt r).faultyAt (S.pt r).horizon :=
+    (S.pt r).faultyAt_mono (min_le_right _ _)
+  have hm : (mass a.snapshot.weights
+      ((S.pt r).faultyAt ((S.pt r).lookAhead ahead ((S.trace r).cutTime i))) : ℚ) ≤
+      mass a.snapshot.weights ((S.pt r).faultyAt (S.pt r).horizon) := by
+    exact_mod_cast Finset.sum_le_sum_of_subset hsub
+  have ht : (0 : ℚ) < total a.snapshot.weights := by exact_mod_cast hpos
+  linarith
+
 end Consensus.Valset
 end

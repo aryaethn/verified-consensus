@@ -6,7 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SentForward
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Run
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
-import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DeadlineWake
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OwnReleaseProcessing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 public import ConsensusLean.Lemmas.Model.SysLog

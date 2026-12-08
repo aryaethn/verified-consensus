@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
@@ -159,16 +160,8 @@ theorem proposal_call_restarts {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hd : (AC.acProposal sp (tr.projAC.state p i) ℓp.frame (tr.time i)).2 = some (d, pay)) :
     ∀ c ≤ i, tr.projAC.RestartAt p c →
       tr.projAC.time c ≤ sp.ts ((sp.slot (tr.time i) : Int) - 1) := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hx := hr.exec i ℓp hc.2 (hc.1 ▸ hp)
-  rw [hc.1, hcall] at hx
-  have hpost : tr.projAC.post i =
-      (AC.acProposal sp (tr.projAC.state p i) ℓp.frame (tr.time i)).1 :=
-    (congrArg Prod.fst hx).symm
-  have hj : AC.joined sp (tr.projAC.post i) (tr.projAC.time i) := by
-    rw [hpost]
-    exact (AC.acProposal_joined_post sp _ _ _).2 (AC.acProposal_joined hd)
-  exact ((AC.joined_awakeU sp) _ H _ tr.projAC hr.toU p hp i ℓp hc hj).2
+  exact ServiceKernel.proposal_call_restarts
+    (goldilocks_ac_projection_from hrun hnc).localRun hp hc hcall hd
 
 /-- An AC call with the proposal label is a cut of a tick. -/
 theorem acProposal_in_tick {y : Fin sp.n} {st : NodeState (goldilocksNode sp)}

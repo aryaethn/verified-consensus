@@ -69,7 +69,9 @@ private theorem fg_run {sp : AC.ACParams}
     (hnc : Compose.NoCollRun dg tr) :
     Consensus.Goldilocks.Growing.FGLocalRun (goldilocksNode sp).genesisPayload H
       (tr.HonestBlocksAt H) tr.projFG :=
-  Compose.Growing.fg_projection _ _ dg H _ tr proposer
+  Compose.Growing.fg_projection sp.toParams (goldilocksNode sp) dg H
+    (fun v : AC.Vote sp.n => v.val) tr proposer
+    (ini := fun _ => (goldilocksNode sp).initial)
     (fun y => Compose.requirements_from sp (hrun.vstart y))
     hrun.genesis_root_ok hrun.toLocalRun hnc
 
@@ -79,7 +81,7 @@ private theorem store_eq {sp : AC.ACParams}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) :
     tr.projFG.store y i = (tr.state y i).fg := by
-  have h := Compose.projFG_state (hrun.toLocalRun.upTo (hrun.time_nonneg i)) hy i
+  have h := Compose.projFG_stateWith (hrun.toLocalRun.upTo (hrun.time_nonneg i)) hy i
   rw [RunTrace.upTo_projFG,
     Trace.upTo_state tr.projFG y (i := i) (fun k hk => hrun.time_mono hk.le),
     RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h

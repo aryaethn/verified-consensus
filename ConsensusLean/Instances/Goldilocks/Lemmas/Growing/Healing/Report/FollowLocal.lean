@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AnchorPrefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -103,6 +105,31 @@ theorem toFG_candidates_compatible_at_call_at
 /-- An actual report above a slot-`u` block cannot precede slot `u`: the report is a block of
 the reporter's frame, whose blocks are of slots at most the call's. Only the reporter's honesty
 at the report cut is used. -/
+theorem toFG_time_ge_of_ancestor_slot_atWith
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {y : Fin sp.n} {i u : Nat}
+    (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {P R : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hR : AC.ToFGAt tr.projAC y i ell R) (hPs : P.slot = u)
+    (hPR : Anc (tr.HonestBlocksAt H) P R) :
+    sp.ts u ≤ tr.time i := by
+  have hr := hac.localRun
+  have hd := hr.time_nonneg i
+  have hs := Trace.upTo_state tr.projAC y (d := tr.time i) (i := i)
+    (fun k hk => hr.time_mono hk.le)
+  have hR' : AC.ToFGAt (tr.projAC.upTo (tr.time i)) y i ell R := by
+    refine ⟨?_, hR.2.1, ?_⟩
+    · exact (Trace.upTo_callAt _).mpr ⟨le_rfl, hR.1⟩
+    · simpa only [hs, Trace.upTo_time] using hR.2.2
+  have hp := hac.upTo hd
+  have hRc := (AC.toFG_source (AC.frameIn_of_callAt hp.localRun hy hR'.1).1 hR'.2.2).1.1
+  have hRs : R.slot ≤ sp.slot (tr.time i) := AC.frame_slot_leU sp hp.localRun.toU hy hR'.1 R hRc
+  have hPRs := (Anc.slot_le hr.coherent hPR).1
+  have hi0 : 0 ≤ tr.time i := hd
+  exact (AC.ts_le_iff_le_slot sp hi0 _).2 (by omega)
+
+/-- The stock run supplies the AC contract for the report's slot lower bound. -/
 theorem toFG_time_ge_of_ancestor_slot_at
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : Compose.NoCollRun dg tr) {y : Fin sp.n} {i u : Nat}
@@ -110,23 +137,9 @@ theorem toFG_time_ge_of_ancestor_slot_at
     {ell : ACLabel (goldilocksNode sp)} {P R : AC.Blk sp.n (List (FG.Att sp.n))}
     (hR : AC.ToFGAt tr.projAC y i ell R) (hPs : P.slot = u)
     (hPR : Anc (tr.HonestBlocksAt H) P R) :
-    sp.ts u ≤ tr.time i := by
-  have hr := hrun.toLocalRun
-  have hd := hr.time_nonneg i
-  have hs := Trace.upTo_state tr.projAC y (d := tr.time i) (i := i)
-    (fun k hk => hr.time_mono hk.le)
-  have hR' : AC.ToFGAt (tr.upTo (tr.time i)).projAC y i ell R := by
-    refine ⟨?_, hR.2.1, ?_⟩
-    · rw [RunTrace.upTo_projAC]
-      exact (Trace.upTo_callAt _).mpr ⟨le_rfl, hR.1⟩
-    · simpa only [RunTrace.upTo_projAC, hs, Trace.upTo_time] using hR.2.2
-  have hac := Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hnc.upTo (tr.time i))
-  have hRc := (AC.toFG_source (AC.frameIn_of_callAt hac.localRun hy hR'.1).1 hR'.2.2).1.1
-  have hRs : R.slot ≤ sp.slot (tr.time i) := AC.frame_slot_leU sp hac.localRun.toU hy hR'.1 R hRc
-  have hPR' := RunTrace.anc_upTo_of_right hr hnc hd
-    ((AC.frameIn_of_callAt hac.localRun hy hR'.1).2 hRc) hPR
-  have hPRs := (Anc.slot_le hac.localRun.coherent hPR').1
-  exact (AC.ts_le_iff_le_slot sp hd _).2 (by omega)
+    sp.ts u ≤ tr.time i :=
+  toFG_time_ge_of_ancestor_slot_atWith
+    (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hy hR hPs hPR
 
 end Consensus.Goldilocks.Healing.Growing
 

@@ -157,7 +157,8 @@ theorem operational_update_read_after_at
     rcases hframes J le_rfl with hFP | hPF
     · have hF : ∀ e ≤ J, Anc (tr.HonestBlocksAt H) (tr.state y e).fg.F P := by
         intro e he
-        exact (hrun.toLocalRun.finalized_mono_on_prefix hT0 hy he (hle J le_rfl)).trans hFP
+        exact (Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix hrun.toLocalRun
+          hT0 hy he (hle J le_rfl)).trans hFP
       have hPj : P ∈ (Node.frame (tr.state y j)).tree :=
         (Compose.Growing.frame_of_projAC_at hrun hyj hup.1) ▸ hPt
       have hPU : P ∈ tr.HonestBlocksAt H := hΦjU hPt

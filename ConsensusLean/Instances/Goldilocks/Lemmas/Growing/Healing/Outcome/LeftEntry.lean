@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.RowSource
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Attest
@@ -48,14 +49,16 @@ theorem left_entry_origin_at
       ∃ d < k, tr.SignAt v d att ∧ att.T = E.root ∧
         ∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧
           Anc (tr.HonestBlocksAt H) E O := by
-  have hU := hrun.toLocalRun.coherent hnc
+  have hU := Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc
   obtain ⟨W, hW, att, ha, haT, haHz⟩ := Healing.honest_att_of_left
     (Compose.Growing.reachable_at hrun ht hy hle) hq hET hEC hlt
   have haH := hrun.antitone (le_max_right _ _) haHz
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun ht hle hy hW ha haH
   have hdk := hd.trans hi
   have hv := hrun.antitone (hle d hdk) haH
-  obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+  obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hrun.toLocalRun hv hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, t, ht, hle, hy, h⟩
   have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
@@ -115,49 +118,37 @@ theorem signed_source_lock_after_drain_at
   have hj := hrun.time_nonneg j
   have hr := (Compose.Growing.acRun_upTo hrun hnc hj).localRun
   have hpc := Compose.projAC_callAt.mpr hc
-  obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hvj hpc
+  have hΦ := (Compose.Growing.frameIn_at hrun hnc hvj hpc).1
+  have hΦU : ℓ.frame.tree ⊆ (tr.upTo (tr.time j)).HonestBlocks (H (tr.time j)) := by
+    intro B hB
+    exact ⟨v, hvj, j, by
+      rw [RunTrace.upTo_state_of_le hrun.time_mono le_rfl]
+      exact (frame_tree_subset_at hrun hnc hvj hpc).2 hB⟩
   have hto' : (AC.acToFG sp (tr.state v j).ac ℓ.frame (tr.time j)).2 = some src := hto
-  obtain ⟨hsrc, hlock | ⟨hnone, Dd, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hΦ hto'
-  swap
-  · have heq : src = ℓ.frame.F := hdeep.2.1.antisymm hΦ.coherent (hΦ.rooted.2 _ hsrc.1)
-    have hfr := (hrun.cutLaw v j _ (Compose.projAC_callAt.mp hpc) hvj).1
-    refine ⟨by rw [hfg]; exact (frame_tree_subset_at hrun hnc hvj hpc).2 hsrc.1,
-      Or.inr ⟨j, rfl, ?_, ?_, ?_⟩⟩
-    · simpa only [hfr, Node.frame, Store.toFrame] using heq
-    · simpa only [hfr, Node.frame] using hnone
-    · exact hdeep.2.2.1
-  obtain ⟨A, ⟨hAt, l, hl, hlA⟩, hsA⟩ := hlock
   have hst : (tr.projAC.upTo (tr.time j)).state v j = (tr.state v j).ac := by
     rw [← RunTrace.upTo_projAC, Compose.projAC_state (hrun.upTo hj).toLocalRun hvj j,
       RunTrace.upTo_state_of_le hrun.time_mono le_rfl]
-  have hwf := AC.locksWF_stateU (hr := hr.toU) hrun.vstart hvj j
-  rw [hst] at hwf
-  have hfloor := Healing.drain_live_locks hwf (ht ▸ hk) l hl
-  obtain ⟨l, hl, B, hB, hBr, -, rfl⟩ := hl
-  obtain ⟨hV, hVB⟩ := AC.viableAncestor_anc hΦ hB
-  obtain rfl : A = ℓ.frame.viableAncestor B := hΦ.coherent.1 hAt hV hlA.symm
-  have hl' : l ∈ ((tr.projAC.upTo (tr.time j)).state v j).locks := by rwa [hst]
-  have htree := (frame_tree_subset_at hrun hnc hvj hpc).2
-  have hB' : B ∈ (tr.upTo (tr.time j)).HonestBlocks (H (tr.time j)) :=
-    ⟨v, hvj, j, by rw [RunTrace.upTo_state_of_le hrun.time_mono le_rfl]; exact htree hB⟩
-  have hsub := RunTrace.honestBlocks_upTo_subset hrun.time_mono (H := H) hj
-  have hsrcB := Anc.mono hΦU (hsA.trans hVB)
-  refine ⟨by rw [hfg]; exact htree hsrc.1, Or.inl ?_⟩
-  cases hf : l.fast
-  · obtain ⟨c, hcj, D, ⟨ℓ', C, hu, hC, hD⟩, L, hL, hLr, hLD⟩ :=
-      AC.slow_lock_provenance hr hrun.vstart hvj j l hl' hf
-    obtain rfl : L = B := hr.coherent.1 hL hB' (hLr.trans hBr.symm)
-    obtain ⟨hct, hu⟩ := (AC.upTo_updateAt hrun.time_mono).mp hu
-    have hst' := Compose.Growing.projAC_upTo_state hrun (y := v) hct
-    exact ⟨c, by omega, l.slot, D, hfloor,
-      Or.inr ⟨ℓ', C, hu, by rwa [hst'] at hC, by simpa only [hst', Trace.upTo_time] using hD⟩,
-      hsrcB.trans (hLD.mono hsub)⟩
-  · obtain ⟨c, hcj, D, CV, hfl, L, hL, hLr, hLD⟩ :=
-      AC.fast_lock_provenance hr hrun.vstart hvj j l hl' hf
-    obtain rfl : L = B := hr.coherent.1 hL hB' (hLr.trans hBr.symm)
-    exact ⟨c, by omega, l.slot, D, hfloor,
-      Or.inl ⟨CV, ((AC.upTo_fastLockAt hrun.time_mono).mp hfl).2⟩,
-      hsrcB.trans (hLD.mono hsub)⟩
+  obtain ⟨hsrc, hlock | ⟨heq, hnone, hng⟩⟩ :=
+    Compose.Growing.selected_source_lock_after_drain_at hr hrun.vstart hvj hΦ hΦU
+      (by rw [hst]; exact hto') (ht ▸ hk)
+  · have htree := (frame_tree_subset_at hrun hnc hvj hpc).2
+    have hsub := RunTrace.honestBlocks_upTo_subset hrun.time_mono (H := H) hj
+    obtain ⟨c, hcj, l, D, hfloor, hfl, hDC⟩ := hlock
+    refine ⟨by rw [hfg]; exact htree hsrc, Or.inl
+      ⟨c, by omega, l, D, hfloor, ?_, hDC.mono hsub⟩⟩
+    rcases hfl with hfast | ⟨ℓ', C, hu, hC, hD⟩
+    · exact Or.inl (hfast.imp fun _ h => ((AC.upTo_fastLockAt hrun.time_mono).mp h).2)
+    · obtain ⟨hct, hu⟩ := (AC.upTo_updateAt hrun.time_mono).mp hu
+      have hst' := Compose.Growing.projAC_upTo_state hrun (y := v) hct
+      exact Or.inr ⟨ℓ', C, hu, by rwa [hst'] at hC,
+        by simpa only [hst', Trace.upTo_time] using hD⟩
+  · have hfr := (hrun.cutLaw v j _ (Compose.projAC_callAt.mp hpc) hvj).1
+    refine ⟨by rw [hfg]; exact (frame_tree_subset_at hrun hnc hvj hpc).2 hsrc,
+      Or.inr ⟨j, rfl, ?_, ?_, ?_⟩⟩
+    · simpa only [hfr, Node.frame, Store.toFrame] using heq
+    · rw [hst] at hnone
+      simpa only [Trace.upTo_time, RunTrace.projAC, hfr, Node.frame] using hnone
+    · exact hng
 
 /-- A high signed entry is below a healed member and an honestly written lock of its label,
 strictly before the signing. A finalized fallback inherits the witness through a strictly
@@ -223,11 +214,12 @@ theorem signed_row_lock_member_before_at
     obtain ⟨X, hX, row, hrow, rfl, hrowF⟩ := hQv w hwQ
     have hwj := hrun.antitone (le_max_right _ _) hwH
     obtain ⟨m, hmj, _, k, hkm, hsign⟩ :=
-      hrun.toLocalRun.held_att_signed hj0 hlej hvj hX hrow hwj
+      Consensus.Goldilocks.Growing.LocalRun.held_att_signed hrun.toLocalRun hj0 hlej hvj hX hrow hwj
     have hkj := hkm.trans hmj
     have hkd : k < d := hkj.trans hjd
     have hvk := hrun.antitone (hrun.time_mono hkj.le) hwj
-    obtain ⟨E', hE', hEr', hEh'⟩ := hrun.toLocalRun.signAt_entry hvk hsign
+    obtain ⟨E', hE', hEr', hEh'⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hvk hsign
     have hU := Compose.Growing.honest_blocks_coherent hrun hnc
     have hE'U : E' ∈ tr.HonestBlocksAt H :=
       ⟨row.val, k, tr.time k, hrun.time_nonneg k, fun _ hq => hrun.time_mono hq.le, hvk, hE'⟩
@@ -236,7 +228,8 @@ theorem signed_row_lock_member_before_at
     have hd0 := hrun.time_nonneg d
     have hled : ∀ q < d, tr.time q ≤ tr.time d := fun _ hq => hrun.time_mono hq.le
     obtain ⟨E, hE, hEr, hEC, _, _, _, hFh⟩ := Healing.Store.entry_of_createAtt
-      (hrun.toLocalRun.reachable_at hd0 hled hv) hsrc (hrun.cutLaw v d _ hcall hv).1
+      (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hd0 hled hv)
+      hsrc (hrun.cutLaw v d _ hcall hv).1
     have hFj : src ∈ (tr.state v j).fg.tree := hsrcF ▸ hFm
     have hσ := σ_eq_honest_at hrun hnc hj0 hlej hvj hd0 hled hv hFj hsrc
     have hE'j : E' ∈ (tr.state v j).fg.tree := he ▸ hFm
@@ -259,7 +252,8 @@ theorem signed_row_lock_member_before_at
   have hd := hrun.time_nonneg d
   have hle : ∀ q < d, tr.time q ≤ tr.time d := fun _ hq => hrun.time_mono hq.le
   obtain ⟨E, hE, hEr, hEC, -⟩ := Healing.Store.entry_of_createAtt
-    (hrun.toLocalRun.reachable_at hd hle hv) hsrc (hrun.cutLaw v d _ hcall hv).1
+    (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hd hle hv)
+    hsrc (hrun.cutLaw v d _ hcall hv).1
   exact ⟨E, ⟨v, d, _, hd, hle, hv, hE⟩, hEr, r, hrd, s, D, D,
     healedMemberBefore_iff.2
       (Or.inr (Or.inl ⟨hfloor, v, r, hrd, hvr, (hrun.time_mono hrd.le).trans hdb, hlock⟩)),
@@ -319,14 +313,16 @@ theorem left_entry_covered_before_at
       (H (max (cutZ sp.toParams g) u))ᶜ.ncard < sp.toParams.fg.q) :
     ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload, ∃ v ∈ H (max (cutZ sp.toParams g) t),
       ∃ d < k, tr.SignAt v d att ∧ att.T = E.root ∧ CoveredBefore tr H g a b (sp.slot t) k E := by
-  have hU := hrun.toLocalRun.coherent hnc
+  have hU := Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc
   obtain ⟨W, hW, att, ha, haT, haHz⟩ := Healing.honest_att_of_left
     (Compose.Growing.reachable_at hrun ht hy hle) hq hET hEC hlt
   have haH := hrun.antitone (le_max_right _ _) haHz
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun ht hle hy hW ha haH
   have hdk := hd.trans hi
   have hv := hrun.antitone (hle d hdk) haH
-  obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+  obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hrun.toLocalRun hv hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, t, ht, hle, hy, h⟩
   have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=

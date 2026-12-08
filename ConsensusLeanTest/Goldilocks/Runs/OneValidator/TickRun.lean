@@ -1049,6 +1049,7 @@ theorem tickRun_localRun (h1 : P.n = 1) (hΔ : P.Δ = 1) (sg : A.Msg → Fin P.n
     let t := i / 8
     by_cases hpre : i % 8 < (signingTickCuts A dg t).length
     · refine ⟨8 * t, .tick 0 true, tickRun_groupAt h1 t, by omega, ?_⟩
+      dsimp only [RunTrace.stockLabels]
       rw [tickRun_state_tick h1]
       change i < 8 * t + (signingTickCuts A dg t).length
       dsimp [t] at *; omega

@@ -88,7 +88,7 @@ theorem unlocked_image_below_write_root_at
   have hbound := hLB'.trans (hBA.trans hAw)
   rw [hwframe] at hbound
   rw [hiframe]
-  exact hbound.trans (hrun.toLocalRun.finalized_mono hy hai)
+  exact hbound.trans (Consensus.Goldilocks.Growing.LocalRun.finalized_mono hrun.toLocalRun hy hai)
 
 end Consensus.Goldilocks.Healing.Growing.KernelProof
 

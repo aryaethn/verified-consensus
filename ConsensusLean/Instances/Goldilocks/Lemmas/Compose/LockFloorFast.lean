@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockFloorStep
 
 public section
 
@@ -9,25 +10,6 @@ The lock floor of `AC.exists_step_locks_floor` and `Compose.floor_run_view` with
 of the floor lock kept. Every lock function moves a lock to a block (its viable ancestor or its
 unlock target) and keeps its slot, fast bit and expiry, so a fast floor lock stays fast. This is
 what makes the moved lock a candidate of `ac_to_fg`, which reads fast locks only. -/
-
-namespace Consensus.Goldilocks.AC
-
-variable {FGP : Type} {sp : ACParams} {Φ : Frm sp.n FGP} {t : Time} {j m : Nat}
-  {B₀ : Blk sp.n FGP}
-
-/-- **The fast floor lemma of an AC call**: `exists_step_locks_floor` with the fast bit kept. -/
-theorem exists_step_locks_fastFloor (self : Fin sp.n)
-    {A : ACState sp.n} (c : (goldilocksAC sp FGP).Call) (hΦ : FrameOK Φ) (ht : 0 ≤ t)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (hu : (sp.slot t : Int) - 1 ≤ j ∨
-      unlockTarget sp Φ (unlockView A Φ t c) ((sp.slot t : Int) - 1) B₀ = B₀)
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ ((goldilocksAC sp FGP).step self A Φ t c).1.locks, l.slot = j ∧ l.fast = true ∧
-      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B :=
-  exists_step_locks_floorWith (· = true) self c hΦ ht hB0 hva0 hk hu h
-
-end Consensus.Goldilocks.AC
 
 namespace Consensus.Goldilocks.Compose
 
