@@ -10,7 +10,7 @@ public section
 /-! # The witness rows from a witness fit
 
 `WitnessFit S M`: at every public parameter set some transaction `x` and slot `z` keep `z` light
-in every table captured on an `x`-only log (`LightWitnessTx`), and every fixed vote committee
+in every table captured on an `x`-only log (`LightWitnessTx`), and a fixed participation committee
 avoids `z` or has at least three keys. Under it every row of `DynamicActive` has a witness
 (`dynamicActive_of_fit`, `witness_rows_of_fit`): the stock witness kernels at transaction `x`,
 with the fault at index `z` of the run PKI, the placed selection (`placeSel`) and its committee,
@@ -21,20 +21,6 @@ open Consensus Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V]
-
-/-- At every public parameter set, some transaction `x` and slot `z` keep `z` light in every
-table captured on an `x`-only log, and every fixed vote committee avoids `z` or has at least
-three keys. -/
-def WitnessFit (S : Setup) (M : Valset.Policy (Valset.Slot V)) : Prop :=
-  ∀ (pub : Model.Public) (h : pub.n = Fintype.card V), ∃ (x : Tx) (z : Valset.Slot V),
-    LightWitnessTx M x z ∧ ∀ k T, S.vote.kindSel pub k = .fixed T →
-      Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card
-
-omit [DecidableEq V] in
-theorem witnessFit_iff (S : Setup) (M : Valset.Policy (Valset.Slot V)) :
-    WitnessFit S M ↔ ∀ (pub : Model.Public) (h : pub.n = Fintype.card V),
-      ∃ (x : Tx) (z : Valset.Slot V), LightWitnessTx M x z ∧ ∀ k T,
-        S.vote.kindSel pub k = .fixed T → Fin.cast h.symm z ∉ T ∨ 3 ≤ T.card := Iff.rfl
 
 section Points
 
@@ -120,15 +106,15 @@ private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit S M) (E
           E z ∨
         3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
           E z).card) := by
-  obtain ⟨x, z, hz, hT⟩ := hfit (pubOf E) rfl
+  obtain ⟨x, z, hz, hT⟩ := (witnessFit_iff S M).mp hfit (pubOf E) rfl
   have hpos := fun k => S.vote.committeeSize_pos (pubOf E) k
     (by change 0 < Fintype.card V; omega)
   obtain ⟨hne, hgood⟩ := placedCommittee_fit
     (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) E hn z
-    (fun k T _ (hk : S.vote.kindSel (pubOf E) k = .fixed T) => by
+    (fun k T hpk (hk : S.vote.kindSel (pubOf E) k = .fixed T) => by
       have h := hpos k
       rw [hk] at h
-      exact ⟨h, by simpa only [Fin.cast_eq_self] using hT k T hk⟩)
+      exact ⟨h, by simpa only [Fin.cast_eq_self] using hT k T hpk hk⟩)
     (fun k m _ (hk : S.vote.kindSel (pubOf E) k = .sized m) => by
       have h := hpos k
       rw [hk] at h
