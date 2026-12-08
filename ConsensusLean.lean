@@ -1598,6 +1598,7 @@ public import ConsensusLean.Lemmas.Problem.Facts.Transfer
 public import ConsensusLean.Lemmas.Problem.Valset.Basic
 public import ConsensusLean.Lemmas.Problem.Valset.Targets
 public import ConsensusLean.Lemmas.Shape.Payload
+public import ConsensusLean.Lemmas.Shape.Trace
 public import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Main
 public import ConsensusLean.Proofs.Behaviour.Main
