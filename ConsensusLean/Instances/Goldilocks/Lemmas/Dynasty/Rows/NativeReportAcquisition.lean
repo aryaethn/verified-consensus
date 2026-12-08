@@ -23,6 +23,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 public section
 
 /-! # Native report acquisition from a recent fast lock
@@ -885,6 +887,40 @@ theorem final_report_cover_by_sign_gap (Q : FinalQueryAt S A V cfg M) {a : Time}
   final_report_cover_of_acquisition Q fun z hz =>
     final_report_row_by_sign_gap Q hcover hmargin hzu hpub hbound hwc
       (fun hf => hz (Q.run.2.faultyAt_mono hd hf)) (hsupply z) hext hO1 hO2 (hhigh z)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The post-drain slot-`u` update is fast above its head.** Every honest update of a
+post-drain unanimous slot `u` (the designated proposer's own block `B` of slot `u`) is a fast
+update on a block above `B`: `final_post_drain_update_selection` selects `B` raw and fast with no
+conflicting live lock, so the deepest unvetoed fast block extends it. This is the `r = u` case of
+`final_report_row_by_sign_gap`'s `hsupply`. -/
+theorem final_post_drain_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline)
+    {B : Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell) :
+    ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j u D CV ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D := by
+  obtain ⟨hBt, hconf, hnv, hsel, -⟩ := final_post_drain_update_selection Q hreset hcover hR hgu
+    hTb hBs ho hta hdes hz hy hup
+  obtain ⟨⟨-, hBg, -⟩, hFT⟩ := (AC.deepest_mem hsel).1
+  exact Simulation.projectedTrace_fast_update_of_unvetoed S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision hy hup hconf hBt
+    hBg .refl hnv hFT
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
