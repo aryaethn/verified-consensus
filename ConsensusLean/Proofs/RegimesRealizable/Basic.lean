@@ -185,6 +185,15 @@ theorem realPoint_honest {j : Nat} (hj : j < 3) (h0 : j ≠ 0) {t : Time} :
   simpa only [EnvPoint.HonestAt, realPoint_faulty, Finset.mem_singleton] using
     (kv_ne key hn (hj' := by decide) h0)
 
+/-- The stock point's environment. -/
+theorem realPoint_env_eq :
+    (realPoint key hn Δ hΔ ΔF hΔF awake H).env = ⟨Δ, hΔ, ΔF, hΔF, awake⟩ := by rfl
+
+/-- The stock point's honest keys. -/
+theorem realPoint_honest_eq {j : Nat} (hj : j < 3) (h0 : j ≠ 0) {t : Time} :
+    (realPoint key hn Δ hΔ ΔF hΔF awake H).HonestAt (kv key hn j hj) t :=
+  realPoint_honest (tx := 42) key hn hΔ hΔF awake H hj h0
+
 theorem realPoint_card_honest (t : Time) :
     ((txPoint key hn Δ hΔ ΔF hΔF awake H tx).honestAt t).card + 1 = Fintype.card V := by
   simp only [EnvPoint.honestAt, realPoint_faulty, Finset.sdiff_singleton_eq_erase]
@@ -259,10 +268,33 @@ theorem asleepAlways_committee_margin {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1)
   rw [hset, realPoint_faulty]
   exact outage_committee_margin hθ hroom C _ _ hC hgood
 
-/-- Selected support at the one-fault, everyone-awake point. -/
-theorem allAwake_committee_margin {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1)
+omit [DecidableEq V] in
+/-- A committee missing at most one key leaves a `θ` margin for one fault inside it. -/
+theorem theta_margin_of_large {θ : ℚ} (hθ : 0 ≤ θ)
     (hroom : θ * (Fintype.card V : ℚ) < (Fintype.card V : ℚ) - 2) (C : Finset V)
-    (hgood : kv key hn 0 (by decide) ∉ C ∨ Fintype.card V - 1 ≤ C.card) (d : Time)
+    (hlarge : Fintype.card V - 1 ≤ C.card) : θ * (C.card : ℚ) < C.card - 1 := by
+  have hle : (C.card : ℚ) ≤ Fintype.card V := by exact_mod_cast Finset.card_le_univ C
+  have hlg : (Fintype.card V : ℚ) - 1 ≤ C.card := by
+    have : Fintype.card V ≤ C.card + 1 := by omega
+    have : (Fintype.card V : ℚ) ≤ C.card + 1 := by exact_mod_cast this
+    linarith
+  nlinarith [mul_le_mul_of_nonneg_left hle hθ]
+
+omit [DecidableEq V] in
+/-- A committee missing at most one key leaves a `βK` margin for one fault inside it. -/
+theorem beta_margin_of_large {βK : ℚ} (hβK : 0 < βK)
+    (hroom : 1 < βK * ((Fintype.card V : ℚ) - 1)) (C : Finset V)
+    (hlarge : Fintype.card V - 1 ≤ C.card) : 1 < βK * (C.card : ℚ) := by
+  have hlg : (Fintype.card V : ℚ) - 1 ≤ C.card := by
+    have : Fintype.card V ≤ C.card + 1 := by omega
+    have : (Fintype.card V : ℚ) ≤ C.card + 1 := by exact_mod_cast this
+    linarith
+  exact hroom.trans_le (mul_le_mul_of_nonneg_left hlg hβK.le)
+
+/-- Selected support at the one-fault, everyone-awake point, when the fault is outside the
+committee or one fault inside it leaves a `θ` margin. -/
+theorem allAwake_committee_margin_of {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1) (C : Finset V)
+    (hgood : kv key hn 0 (by decide) ∉ C ∨ θ * (C.card : ℚ) < C.card - 1) (d : Time)
     (hC : C.Nonempty) :
     let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
     θ * (((p.retain d).awakeAt 0 ∩ C).card + (p.faultyAt d ∩ C).card : ℚ) <
@@ -277,29 +309,27 @@ theorem allAwake_committee_margin {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1)
     simp only [Finset.mem_inter, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ,
       Finset.mem_singleton, true_and, allAwake_apply, and_true, Finset.mem_erase]
   rw [hset, realPoint_faulty]
-  rcases hgood with hf | hlarge
+  by_cases hf : kv key hn 0 (by decide) ∈ C
+  · have hm := hgood.resolve_left (not_not.mpr hf)
+    have hpos := Finset.card_pos.mpr ⟨_, hf⟩
+    rw [Finset.card_erase_of_mem hf, Finset.singleton_inter_of_mem hf, Finset.card_singleton,
+      Nat.cast_sub hpos]
+    push_cast
+    linarith only [hm]
   · simp only [Finset.erase_eq_of_notMem hf, Finset.singleton_inter_of_notMem hf,
       Finset.card_empty, Nat.cast_zero, add_zero]
     exact mul_lt_of_lt_one_left (by exact_mod_cast hC.card_pos) hθ.2
-  · have hc : C.card ≤ (C.erase (kv key hn 0 (by decide))).card + 1 := by
-      by_cases hf : kv key hn 0 (by decide) ∈ C
-      · rw [Finset.card_erase_of_mem hf]; omega
-      · rw [Finset.erase_eq_of_notMem hf]; omega
-    have hs : (Fintype.card V : ℚ) ≤ (C.erase (kv key hn 0 (by decide))).card + 2 := by
-      exact_mod_cast (by omega : Fintype.card V ≤ (C.erase (kv key hn 0 (by decide))).card + 2)
-    have hsum : (C.erase (kv key hn 0 (by decide))).card +
-        ({kv key hn 0 (by decide)} ∩ C).card ≤ Fintype.card V := by
-      by_cases hf : kv key hn 0 (by decide) ∈ C
-      · have := Finset.card_pos.mpr ⟨_, hf⟩
-        rw [Finset.card_erase_of_mem hf, Finset.singleton_inter_of_mem hf,
-          Finset.card_singleton]
-        have := Finset.card_le_univ C
-        omega
-      · simpa only [Finset.erase_eq_of_notMem hf, Finset.singleton_inter_of_notMem hf,
-          Finset.card_empty, Nat.add_zero] using Finset.card_le_univ C
-    have hsumq : ((C.erase (kv key hn 0 (by decide))).card : ℚ) +
-        ({kv key hn 0 (by decide)} ∩ C).card ≤ Fintype.card V := by exact_mod_cast hsum
-    exact (mul_le_mul_of_nonneg_left hsumq hθ.1).trans_lt (by linarith only [hroom, hs])
+
+/-- Selected support at the one-fault, everyone-awake point. -/
+theorem allAwake_committee_margin {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1)
+    (hroom : θ * (Fintype.card V : ℚ) < (Fintype.card V : ℚ) - 2) (C : Finset V)
+    (hgood : kv key hn 0 (by decide) ∉ C ∨ Fintype.card V - 1 ≤ C.card) (d : Time)
+    (hC : C.Nonempty) :
+    let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
+    θ * (((p.retain d).awakeAt 0 ∩ C).card + (p.faultyAt d ∩ C).card : ℚ) <
+      ((p.retain d).awakeAt 0 ∩ C).card := by
+  exact allAwake_committee_margin_of key hn hΔ hΔF H hθ C
+    (hgood.imp_right (theta_margin_of_large hθ.1 hroom C)) d hC
 
 omit [DecidableEq V] in
 /-- The room margin covers at most two unavailable validators. -/
@@ -574,6 +604,25 @@ theorem profile_txLiveActive (awake : V → Time → Bool)
     have : kv key hn 2 (by decide) ≠ kv key hn 1 (by decide) := kv_ne key hn (by decide)
     simp only [txPoint_eq, this, false_and, ↓reduceIte, List.not_mem_nil, not_false_eq_true]
 
+/-- The canonical run at a witness point, from GST `g`, with some injective hash, the eager
+relay of the point's submissions and an admissible selection `sel`: valid, no collision, and
+eager from `g`; its point, PKI, selection and relay are the given ones definitionally. -/
+theorem real_run_eager (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ p.horizon)
+    (g : Time) (sel : (protoOf (compiled F) p.env).Role → Finset (Fin (Fintype.card V)))
+    (hsel : (protoOf (compiled F) p.env).SelAdmits sel) :
+    ∃ hash events,
+      let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt p.faultyAt_mono
+          p.horizon events key sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
+          (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
+      rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g := by
+  obtain ⟨hash, hinj⟩ := Countable.exists_injective_nat (protoOf (compiled F) p.env).Item
+  obtain ⟨events, hv, he, -⟩ :=
+    Model.canonical_run_eager O (compiled F) V p.env p.faultyAt p.faultyAt_mono
+      p.horizon hp key sel hsel p.submit hash (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
+      (fun _ => Model.Run.voteVerification_std _ rfl rfl) g
+  exact ⟨hash, events, hv,
+    Model.Run.not_hashCollision_of_injective (Model.Run.injectiveHash_iff.mpr hinj), he⟩
+
 /-- The canonical run at a witness point, from GST `g`, with some injective
 hash and an admissible selection `sel`: valid, no collision, and eager from
 `g`; its point, PKI and selection are the given ones definitionally
@@ -586,13 +635,8 @@ theorem real_run_sel (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ 
           p.horizon events key sel p.submit relay hash
           (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
       rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g := by
-  obtain ⟨hash, hinj⟩ := Countable.exists_injective_nat (protoOf (compiled F) p.env).Item
-  obtain ⟨relay, events, hv, he, -⟩ :=
-    Model.canonical_run_from_causal O (compiled F) V p.env p.faultyAt p.faultyAt_mono
-      p.horizon hp key sel hsel p.submit hash (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
-      (fun _ => Model.Run.voteVerification_std _ rfl rfl) g
-  exact ⟨hash, relay, events, hv,
-    Model.Run.not_hashCollision_of_injective (Model.Run.injectiveHash_iff.mpr hinj), he⟩
+  obtain ⟨hash, events, h⟩ := real_run_eager key F p hp g sel hsel
+  exact ⟨hash, _, events, h⟩
 
 /-- The canonical run at a witness point under the extremal selection. -/
 theorem real_run (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ p.horizon) (g : Time) :
@@ -603,18 +647,27 @@ theorem real_run (F : ChainShapeFamily O Info) (p : EnvPoint V) (hp : 0 ≤ p.ho
       rho.ExecutionValid ∧ ¬ rho.HashCollision ∧ CommLog.EagerFrom rho.point rho.log g :=
   real_run_sel key F p hp g _ (extremalSel_admits F p.env)
 
-/-- The sleepy witness: everyone awake, the synchronous canonical run, horizon
-`H` long enough for one liveness deadline and one progress window. The run PKI keeps key `1` and
-moves the faulty key `0` out of the extremal committee unless that committee misses at most one
-key (`exists_witness_key`), so every selected committee is sleepy too. -/
+/-- The sleepy witness at a run PKI `key'` and an admissible selection `sel` at which the progress
+requirement holds and every selected committee is `C`: everyone awake, the synchronous canonical
+run with the eager relay, horizon `H` long enough for one liveness deadline and one progress
+window. The one fault is outside `C`, or `C` leaves a `θ` margin for it. -/
 theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fintype.card V))
-    (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF)
-    (hf : ProgressFits K F) (cap : Capability)
-    (i : K.Idx)
+    (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF) (cap : Capability) (i : K.Idx)
     (hH : Δ + (K.params.latency cap i : Time) * Δ +
-      progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H) :
+      progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H)
+    (key' : Fin (Fintype.card V) ≃ V)
+    (sel : (protoOf (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).Role →
+      Finset (Fin (Fintype.card V)))
+    (hsel : (protoOf (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).SelAdmits sel)
+    (C : Finset V)
+    (hC : ∀ t, (shapeProgress F V).selected
+      (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env (key', sel) t = C)
+    (hgood : kv key hn 0 (by decide) ∉ C ∨ K.params.θ * (C.card : ℚ) < C.card - 1)
+    (hprog : ∀ c s e, shapeHolds F (K.progress cap i) c s e
+      (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx) (key', sel)) :
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env,
-      rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧
+      rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧ rho.key = key' ∧ rho.sel = sel ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧ (Sys F V).Sleepy (shapeProgress F V).toExternal K ⟨_, rho⟩ ∧
       (Sys F V).prog (shapeProgress F V) K cap i 0 rho.horizon ⟨_, rho⟩ ∧
       ProgressActive F K cap i 0 rho ∧
@@ -624,18 +677,17 @@ theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
   have hlat : 0 ≤ (K.params.latency cap i : Time) * Δ := mul_nonneg (by positivity) hΔ.le
   have hH0 : 0 ≤ H := by linarith only [hH, hL, hlat, hΔ]
   let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
-  obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn (extremalCommittee F p.env)
-  obtain ⟨hash, relay, events, hv, hnc, he⟩ := real_run key' F p hH0 0
+  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
-    (extremalSel F p.env) p.submit relay hash
-    (Model.stdIssue _ _) (Model.stdVerify _ _ (extremalSel F p.env))
-  have hcomm := committee_of_constant_awake p ((extremalCommittee F p.env).map key'.toEmbedding)
+    sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
+    (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
+  have hcomm := committee_of_constant_awake p C
     K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩)
     ha.θ_range.1 (mul_nonneg (by positivity) hΔ.le) (fun _ _ _ => rfl)
-    (allAwake_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 _ hgood)
-  refine ⟨rho, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
+    (allAwake_committee_margin_of key hn hΔ hΔF H ha.θ_range C hgood)
+  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
     ⟨(Model.sysOf_eagerFrom _ he).psync le_rfl hΔ1 hΔF1, ?_, ?_⟩,
-    allAwake_holds key hn hΔ hΔF H key' hk1 hf cap i _ _ _, ?_, ?_⟩
+    hprog _ _ _, ?_, ?_⟩
   · change (p.faultyAt 0).Nonempty
     rw [realPoint_faulty]; exact Finset.singleton_nonempty _
   · exact ⟨_, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _,
@@ -643,9 +695,9 @@ theorem sleepy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
   · intro t _ _
     exact readyAbove_of_card ha.θ_range.1 hroom.1 _ t
       ((allAwake_readyAt key hn hΔ hΔF H _ t).trans (Nat.le_succ _))
-  · change p.CommitteeSleepyOn ((shapeProgress F V).selected p.env (key', extremalSel F p.env))
+  · change p.CommitteeSleepyOn ((shapeProgress F V).selected p.env (key', sel))
       K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩) 0 H
-    rw [funext (selected_of_duty F p.env key' _ fun _ _ => rfl)]
+    rw [funext hC]
     exact hcomm
   · change max 0 0 + progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H
     simp only [max_self, zero_add]; linarith only [hH, hΔ, hlat]
@@ -669,28 +721,31 @@ theorem sleepy_witness (ha : K.params.Admissible) (hroom : K.params.Room (Fintyp
       (Sys F V).prog (shapeProgress F V) K cap i 0 rho.horizon ⟨_, rho⟩ ∧
       ProgressActive F K cap i 0 rho ∧
       rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩) 0
-        ((Sys F V).lat K cap i ⟨_, rho⟩) :=
-  sleepy_witness_at key hn hΔ hΔF H ha hroom hΔ1 hΔF1 hf cap i hH
+        ((Sys F V).lat K cap i ⟨_, rho⟩) := by
+  obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn
+    (extremalCommittee F (realPoint key hn Δ hΔ ΔF hΔF allAwake H).env)
+  obtain ⟨rho, hp, -, -, -, h⟩ := sleepy_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1 hΔF1
+    cap i hH key' _ (extremalSel_admits F _) _
+    (selected_of_duty F _ key' _ fun _ _ => rfl)
+    (hgood.imp_right (theta_margin_of_large ha.θ_range.1 hroom.1 _))
+    (allAwake_holds key hn hΔ hΔF H key' hk1 hf cap i)
+  exact ⟨rho, hp, h⟩
 
-/-- The healthy witness at GST `g` under a run PKI `key'` and an admissible selection `sel`,
-extremal on duty roles, at which the progress requirement holds: everyone awake (full
-participation, one faulty validator, outside the extremal committee unless that committee misses
-at most one key), the canonical run from `g` (no receipt before `g`), horizon `H` long enough for
-one liveness deadline after the heal point, two cuts after it, and one progress window from
-`ready`. -/
+/-- The healthy witness at GST `g` under a run PKI `key'` and an admissible selection `sel` at
+which the progress requirement holds and every selected committee is `C`: everyone awake (full
+participation, one faulty validator, outside `C` or below `βK` of it), the canonical run from `g`
+(no receipt before `g`) with the eager relay, horizon `H` long enough for one liveness deadline
+after the heal point, two cuts after it, and one progress window from `ready`. -/
 theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room (Fintype.card V))
     (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF)
     (cap : Capability) (i : K.Idx) (g : Time) (key' : Fin (Fintype.card V) ≃ V)
     (sel : (protoOf (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).Role →
       Finset (Fin (Fintype.card V)))
     (hsel : (protoOf (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).SelAdmits sel)
-    (hduty : ∀ s k, sel (ShapeRole.duty s k :
-        ShapeRole (F (pubOf (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env)).skel.Kind) =
-      extremalSel F (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env (ShapeRole.duty s k))
-    (hgood : kv key hn 0 (by decide) ∉ (extremalCommittee F
-        (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).map key'.toEmbedding ∨
-      Fintype.card V - 1 ≤ ((extremalCommittee F
-        (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env).map key'.toEmbedding).card)
+    (C : Finset V)
+    (hC : ∀ t, (shapeProgress F V).selected
+      (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env (key', sel) t = C)
+    (hgood : kv key hn 0 (by decide) ∉ C ∨ 1 < K.params.βK * (C.card : ℚ))
     (hprog : ∀ c s e, shapeHolds F (K.progress cap i) c s e
       (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx) (key', sel))
     (hr : ΔF ≤ (K.params.fgDelay : Time) * Δ)
@@ -700,6 +755,7 @@ theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room
       progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H) :
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧ rho.key = key' ∧ rho.sel = sel ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧
       CommLog.EagerFrom ((Sys F V).pt ⟨_, rho⟩)
         ((Sys F V).log ⟨_, rho⟩) g ∧ (Sys F V).Healthy (shapeProgress F V).toExternal K g ⟨_, rho⟩ ∧
@@ -717,11 +773,12 @@ theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room
     have hg := le_max_right g 0; linarith only [hg, hc]
   have hH0 : 0 ≤ H := by linarith only [h2, hheal]
   let p := txPoint key hn Δ hΔ ΔF hΔF allAwake H tx
-  obtain ⟨hash, relay, events, hv, hnc, he⟩ := real_run_sel key' F p hH0 g sel hsel
+  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 g sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
-    sel p.submit relay hash (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
+    sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash (Model.stdIssue _ _)
+    (Model.stdVerify _ _ sel)
   have hse := Model.sysOf_eagerFrom (O := O) rho he
-  refine ⟨rho, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩, hse,
+  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩, hse,
     ⟨hse.psync le_rfl hΔ1 hΔF1, ?_, hr, ?_⟩,
     hprog _ _ _, ?_, ?_,
     allAwake_safeActive key hn hΔ hΔF H _ _ h2⟩
@@ -735,8 +792,8 @@ theorem healthy_witness_sel_at (ha : K.params.Admissible) (hroom : K.params.Room
     exact one_lt_beta_mul_card ha.β_range.1 hroom.2.1
   · change p.CommitteeHealthyOn ((shapeProgress F V).selected p.env (key', sel))
       K.params.βK (max g 0) H
-    rw [funext (selected_of_duty F p.env key' sel hduty)]
-    exact committeeHealthy_of_one_fault hn p _ _ ha.β_range.2 hroom.2.2 _ _
+    rw [funext hC]
+    exact committeeHealthy_of_fault_margin p _ _ ha.β_range.2 _ _
       (subset_of_eq (realPoint_faulty key hn hΔ hΔF allAwake H H)) hgood
   · change max ((max g 0 + (K.params.catchUp : Time) * Δ + 1)) 0 +
       progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H
@@ -782,38 +839,11 @@ theorem healthy_witness_sel (ha : K.params.Admissible) (hroom : K.params.Room (F
       ProgressActive F K cap i ((Sys F V).ready K g ⟨_, rho⟩) rho ∧
       rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩)
         ((Sys F V).heal K cap i g ⟨_, rho⟩) ((Sys F V).lat K cap i ⟨_, rho⟩) ∧
-      SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point :=
-  healthy_witness_sel_at key hn hΔ hΔF H ha hroom hΔ1 hΔF1 cap i g key' sel hsel hduty hgood hprog
-    hr h1 h2 h3
-
-/-- The healthy witness at GST `g` under the extremal selection (key `1`
-proposes every slot) and the run PKI of `exists_witness_key`. -/
-theorem healthy_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fintype.card V))
-    (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF)
-    (hf : ProgressFits K F) (cap : Capability)
-    (i : K.Idx) (g : Time) (hr : ΔF ≤ (K.params.fgDelay : Time) * Δ)
-    (h1 : max g 0 + (K.params.heal cap i : Time) * Δ + Δ + (K.params.latency cap i : Time) * Δ ≤ H)
-    (h2 : max g 0 + (K.params.heal cap i : Time) * Δ + 2 ≤ H)
-    (h3 : max g 0 + (K.params.catchUp : Time) * Δ + 1 +
-      progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) ≤ H) :
-    ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env,
-      rho.point = txPoint key hn Δ hΔ ΔF hΔF allAwake H tx ∧
-      (Sys F V).Witness ⟨_, rho⟩ ∧
-      CommLog.EagerFrom ((Sys F V).pt ⟨_, rho⟩)
-        ((Sys F V).log ⟨_, rho⟩) g ∧ (Sys F V).Healthy (shapeProgress F V).toExternal K g ⟨_, rho⟩ ∧
-      (Sys F V).prog (shapeProgress F V) K cap i ((Sys F V).ready K g ⟨_, rho⟩) rho.horizon
-        ⟨_, rho⟩ ∧
-      ProgressActive F K cap i ((Sys F V).ready K g ⟨_, rho⟩) rho ∧
-      rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩)
-        ((Sys F V).heal K cap i g ⟨_, rho⟩) ((Sys F V).lat K cap i ⟨_, rho⟩) ∧
       SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point := by
-  obtain ⟨key', _, -, hk1, hgood⟩ :=
-    exists_witness_key key hn (extremalCommittee F (txPoint key hn Δ hΔ ΔF hΔF allAwake H tx).env)
-  obtain ⟨rho, hp, -, -, h⟩ :=
-    healthy_witness_sel_at key hn hΔ hΔF H ha hroom hΔ1 hΔF1 cap i g key' _
-    (extremalSel_admits F _) (fun _ _ => rfl) hgood
-    (allAwake_holds key hn hΔ hΔF H key' hk1 hf cap i) hr h1 h2 h3
-  exact ⟨rho, hp, h⟩
+  obtain ⟨rho, hp, hk, hs, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
+    hΔ1 hΔF1 cap i g key' sel hsel _ (selected_of_duty F _ key' sel hduty)
+    (hgood.imp_right (beta_margin_of_large ha.β_range.2 hroom.2.2 _)) hprog hr h1 h2 h3
+  exact ⟨rho, hp, hk, hs, h⟩
 
 /-- The healthy witness at GST `g` under the extremal selection (key `1`
 proposes every slot) and the run PKI of `exists_witness_key`. -/
@@ -835,8 +865,15 @@ theorem healthy_witness (ha : K.params.Admissible) (hroom : K.params.Room (Finty
       ProgressActive F K cap i ((Sys F V).ready K g ⟨_, rho⟩) rho ∧
       rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩)
         ((Sys F V).heal K cap i g ⟨_, rho⟩) ((Sys F V).lat K cap i ⟨_, rho⟩) ∧
-      SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point :=
-  healthy_witness_at key hn hΔ hΔF H ha hroom hΔ1 hΔF1 hf cap i g hr h1 h2 h3
+      SafeActive ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).heal K cap i g ⟨_, rho⟩) rho.point := by
+  obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn
+    (extremalCommittee F (realPoint key hn Δ hΔ ΔF hΔF allAwake H).env)
+  obtain ⟨rho, hp, -, -, -, h⟩ := healthy_witness_sel_at (tx := 42) key hn hΔ hΔF H ha hroom
+    hΔ1 hΔF1 cap i g key' _ (extremalSel_admits F _) _
+    (selected_of_duty F _ key' _ fun _ _ => rfl)
+    (hgood.imp_right (beta_margin_of_large ha.β_range.2 hroom.2.2 _))
+    (allAwake_holds key hn hΔ hΔF H key' hk1 hf cap i) hr h1 h2 h3
+  exact ⟨rho, hp, h⟩
 
 /-- A selection for the bad-proposer witness at index `i` (tolerant of
 `n` validators not ready and of bad slots), on a profile where key `1`
@@ -905,21 +942,40 @@ theorem bad_selection (awake : V → Time → Bool)
     · exact NotReadyOn.of_card_le ht
     · unfold BadProposerEvery; rw [hreq]; trivial
 
-/-- Sleepy stress: honest keys `1` through `m` stay awake, with active
-liveness and progress on the synchronous canonical run. The strict margin
-`θ·(m + 1) < m` covers the single faulty validator.
+/-- Sleepy stress at a run PKI `key'` and an admissible selection `sel` at which the progress
+requirement holds, every selected committee is `C`, and `C` has a `θ` margin over the faults:
+honest keys `1` through `m` stay awake, with active liveness and progress on the synchronous
+canonical run with the eager relay. The strict margin `θ·(m + 1) < m` covers the single faulty
+validator in the population.
 The run PKI puts key `1` at an index of the extremal committee and the faulty key `0`
 outside it, unless the committee is every key (`exists_stress_key`); key `1` proposes every slot
 (`stress_selection`), so every selected committee is sleepy too. -/
 theorem sleepyStress_witness_at (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤ m)
     (hmn : m < Fintype.card V) (hmargin : K.params.θ * ((m : ℚ) + 1) < m)
     (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF)
-    (hf : ProgressFits K F) (cap : Capability)
-    (i : K.Idx) (ht : ProgressReq.Tolerates (Fintype.card V) (K.progress cap i))
+    (cap : Capability) (i : K.Idx)
     (hH : Δ + (K.params.latency cap i : Time) * Δ +
-      progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, (awakeUpTo key m)⟩ : Env V) ≤ H) :
+      progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, (awakeUpTo key m)⟩ : Env V) ≤ H)
+    (key' : Fin (Fintype.card V) ≃ V)
+    (sel : (protoOf (compiled F)
+      (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).env).Role →
+        Finset (Fin (Fintype.card V)))
+    (hsel : (protoOf (compiled F)
+      (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).env).SelAdmits sel)
+    (C : Finset V)
+    (hC : ∀ t, (shapeProgress F V).selected
+      (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).env (key', sel) t = C)
+    (hmarg : ∀ d, C.Nonempty →
+      K.params.θ *
+        ((((txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).retain d).awakeAt 0 ∩ C).card +
+          ((txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).faultyAt d ∩ C).card : ℚ) <
+        (((txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).retain d).awakeAt 0 ∩ C).card)
+    (hprog : ∀ c s e, shapeHolds F (K.progress cap i) c s e
+      (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx) (key', sel)) :
     ∃ rho : Model.Run (compiled F) (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx).env,
-      rho.point = txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx ∧
+      rho.point = txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H tx ∧ rho.key = key' ∧
+      rho.sel = sel ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧ (Sys F V).Sleepy (shapeProgress F V).toExternal K ⟨_, rho⟩ ∧
       (Sys F V).prog (shapeProgress F V) K cap i 0 rho.horizon ⟨_, rho⟩ ∧
       ProgressActive F K cap i 0 rho ∧
@@ -933,23 +989,14 @@ theorem sleepyStress_witness_at (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤
   have ha1 : ∀ t, awakeUpTo key m (kv key hn 1 (by decide)) t = true := by
     intro t; simp only [awakeUpTo_apply, kv_eq, Equiv.symm_apply_apply, decide_eq_true_eq]
     omega
-  obtain ⟨key', q, hq, hgood⟩ := exists_stress_key key hn (extremalCommittee F p.env)
-  obtain ⟨sel, hsel, hduty, hprog⟩ :=
-    stress_selection key hn hΔ hΔF H (awakeUpTo key m) ha1 key' q hq hf cap i ht
-  obtain ⟨hash, relay, events, hv, hnc, he⟩ := real_run_sel key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt monotone_const H events key'
-    sel p.submit relay hash (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
-  have hcomm := committee_of_constant_awake p ((extremalCommittee F p.env).map key'.toEmbedding)
+    sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash (Model.stdIssue _ _)
+    (Model.stdVerify _ _ sel)
+  have hcomm := committee_of_constant_awake p C
     K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩)
-    ha.θ_range.1 (mul_nonneg (by positivity) hΔ.le) (fun _ _ _ => rfl) fun d hC => by
-      refine awakeUpTo_committee_margin key hn hΔ hΔF H _ m hm hmn ha.θ_range.2 hmargin ?_ d
-      rcases hgood (Finset.map_nonempty.mp hC) with hD | ⟨h0, hqD⟩
-      · left; rw [hD]; exact Finset.map_univ_equiv key'
-      · right
-        refine ⟨h0, ?_⟩
-        rw [kv_eq, ← hq]
-        exact Finset.mem_map_of_mem key'.toEmbedding hqD
-  refine ⟨rho, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
+    ha.θ_range.1 (mul_nonneg (by positivity) hΔ.le) (fun _ _ _ => rfl) hmarg
+  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_, ?_⟩,
     ⟨(Model.sysOf_eagerFrom _ he).psync le_rfl hΔ1 hΔF1, ?_, ?_⟩, hprog _ _ _, ?_, ?_, ?_⟩
   · change (p.faultyAt 0).Nonempty
     rw [realPoint_faulty]; exact Finset.singleton_nonempty _
@@ -968,7 +1015,7 @@ theorem sleepyStress_witness_at (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤
     linarith only [hmargin, hmono]
   · change p.CommitteeSleepyOn ((shapeProgress F V).selected p.env (key', sel))
       K.params.θ 0 ((Sys F V).cDur K ⟨_, rho⟩) ((Sys F V).committeeAheadDur K ⟨_, rho⟩) 0 H
-    rw [funext (selected_of_duty F p.env key' sel hduty)]
+    rw [funext hC]
     exact hcomm
   · change max 0 0 + progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, (awakeUpTo key m)⟩ : Env V) ≤ H
     simp only [max_self, zero_add]; linarith only [hH, hΔ, hlat]
@@ -1001,21 +1048,57 @@ theorem sleepyStress_witness (ha : K.params.Admissible) (m : Nat) (hm : 2 ≤ m)
       ProgressActive F K cap i 0 rho ∧
       rho.point.TxLiveActive ((Sys F V).cDur K ⟨_, rho⟩) 0
         ((Sys F V).lat K cap i ⟨_, rho⟩) ∧
-      rho.point.AwakeAtMost m :=
-  sleepyStress_witness_at key hn hΔ hΔF H ha m hm hmn hmargin hΔ1 hΔF1 hf cap i ht hH
+      rho.point.AwakeAtMost m := by
+  have ha1 : ∀ t, awakeUpTo key m (kv key hn 1 (by decide)) t = true := by
+    intro t; simp only [awakeUpTo_apply, kv_eq, Equiv.symm_apply_apply, decide_eq_true_eq]
+    omega
+  obtain ⟨key', q, hq, hgood⟩ := exists_stress_key key hn
+    (extremalCommittee F (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H 42).env)
+  obtain ⟨sel, hsel, hduty, hprog⟩ :=
+    stress_selection (tx := 42) key hn hΔ hΔF H (awakeUpTo key m) ha1 key' q hq hf cap i ht
+  obtain ⟨rho, hp, -, -, -, h⟩ := sleepyStress_witness_at (tx := 42) key hn hΔ hΔF H ha m hm hmn
+    hmargin hΔ1 hΔF1 cap i hH key' sel hsel
+    ((extremalCommittee F (txPoint key hn Δ hΔ ΔF hΔF (awakeUpTo key m) H 42).env).map
+      key'.toEmbedding) (selected_of_duty F _ key' sel hduty)
+    (fun d hC => by
+      refine awakeUpTo_committee_margin key hn hΔ hΔF H _ m hm hmn ha.θ_range.2 hmargin ?_ d
+      rcases hgood (Finset.map_nonempty.mp hC) with hD | ⟨h0, hqD⟩
+      · left; rw [hD]; exact Finset.map_univ_equiv key'
+      · right
+        refine ⟨h0, ?_⟩
+        rw [kv_eq, ← hq]
+        exact Finset.mem_map_of_mem key'.toEmbedding hqD) hprog
+  exact ⟨rho, hp, h⟩
 
-/-- The outage witness `(T, [b₀, b₁))`: honest `key 2` always asleep, everyone
-else always awake (so readiness does not depend on the catch-up and the
-look-back adds no opponent), the synchronous canonical run, horizon
+/-- The outage witness `(T, [b₀, b₁))` at a run PKI `key'` and an admissible selection `sel` whose
+every selected committee is `C`, with a `θ` margin over the fault and the sleeper: honest
+`key 2` always asleep, everyone else always awake (so readiness does not depend on the catch-up
+and the look-back adds no opponent), the synchronous canonical run with the eager relay, horizon
 `H ≥ b₁ + recovery·Δ`, at every look-back `η`. -/
 theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fintype.card V))
     (hΔ1 : 1 < Δ) (hΔF1 : 1 < ΔF)
     {T b₀ b₁ : Time}
     (hT : OutageTimes K.params Δ T b₀ b₁) (hTb : T < b₀) (hb : b₀ + Δ ≤ b₁)
-    (hH : b₁ + (K.params.recovery : Time) * Δ ≤ H) :
+    (hH : b₁ + (K.params.recovery : Time) * Δ ≤ H)
+    (key' : Fin (Fintype.card V) ≃ V)
+    (sel : (protoOf (compiled F)
+      (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env).Role →
+        Finset (Fin (Fintype.card V)))
+    (hsel : (protoOf (compiled F)
+      (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env).SelAdmits sel)
+    (C : Finset V)
+    (hselected : ∀ t, (shapeProgress F V).selected
+      (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env
+        (key', sel) t = C)
+    (hmarg : ∀ d, C.Nonempty →
+      let p := txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx
+      K.params.θ * (((p.retain d).awakeAt 0 ∩ C).card + (p.faultyAt d ∩ C).card : ℚ) <
+        ((p.retain d).awakeAt 0 ∩ C).card) :
     ∃ rho : Model.Run (compiled F)
         (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env,
       rho.point = txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx ∧
+      rho.key = key' ∧ rho.sel = sel ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
       (Sys F V).Witness ⟨_, rho⟩ ∧
       (Sys F V).Outage (shapeProgress F V).toExternal K T b₀ b₁ ⟨_, rho⟩ ∧
       OutageActive ((Sys F V).cDur K ⟨_, rho⟩) ((K.params.recovery : Time) * Δ) T b₀ b₁
@@ -1025,15 +1108,14 @@ theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
   have hH0 : 0 ≤ H := by linarith only [hH, hD, hb, hTb, hT0, hΔ]
   have h12 : kv key hn 1 (by decide) ≠ kv key hn 2 (by decide) := kv_ne key hn (by decide)
   let p := txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx
-  obtain ⟨key', sel, C, hsel, hselected, hgood⟩ := exists_outage_selection F p.env key hn
-  obtain ⟨hash, relay, events, hv, hnc, he⟩ :=
-    real_run_sel key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F)
       (E := (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).env)
       (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).faultyAt
       monotone_const H events key' sel
-      (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).submit relay hash
-      (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
+      (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H tx).submit
+      (Model.eagerRelay p.env p.faultyAt p.submit) hash (Model.stdIssue _ _)
+      (Model.stdVerify _ _ sel)
   have hse := Model.sysOf_eagerFrom (O := O) rho he
   have hawake1 :
       ∀ t, asleepAlways (kv key hn 2 (by decide)) (kv key hn 1 (by decide)) t = true := by
@@ -1047,9 +1129,9 @@ theorem outage_witness_at (ha : K.params.Admissible) (hroom : K.params.Room (Fin
     (max ((Sys F V).cDur K ⟨_, rho⟩) ((K.params.η : Time) * Δ - 1))
     ((Sys F V).committeeAheadDur K ⟨_, rho⟩)
     ha.θ_range.1 (le_max_of_le_left (mul_nonneg (by positivity) hΔ.le)) (fun _ _ _ => rfl)
-    (asleepAlways_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 C hgood)
+    hmarg
   have hselEq : (shapeProgress F V).selected p.env (key', sel) = fun _ => C := funext hselected
-  refine ⟨rho, rfl, ⟨hv, hnc, fun _ => rfl, ?_,
+  refine ⟨rho, rfl, rfl, rfl, rfl, ⟨hv, hnc, fun _ => rfl, ?_,
       ⟨_, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hh1 _⟩⟩⟩,
     ⟨hT, ⟨?_, hse.psync (by linarith only [hb, hTb, hT0, hΔ]) hΔ1 hΔF1⟩,
       ?_, fun δ _ _ => ?_⟩,
@@ -1089,8 +1171,13 @@ theorem outage_witness (ha : K.params.Admissible) (hroom : K.params.Room (Fintyp
       (Sys F V).Witness ⟨_, rho⟩ ∧
       (Sys F V).Outage (shapeProgress F V).toExternal K T b₀ b₁ ⟨_, rho⟩ ∧
       OutageActive ((Sys F V).cDur K ⟨_, rho⟩) ((K.params.recovery : Time) * Δ) T b₀ b₁
-        rho.point :=
-  outage_witness_at key hn hΔ hΔF H ha hroom hΔ1 hΔF1 hT hTb hb hH
+        rho.point := by
+  obtain ⟨key', sel, C, hsel, hselected, hgood⟩ := exists_outage_selection F
+    (txPoint key hn Δ hΔ ΔF hΔF (asleepAlways (kv key hn 2 (by decide))) H 42).env key hn
+  obtain ⟨rho, hp, -, -, -, h⟩ := outage_witness_at (tx := 42) key hn hΔ hΔF H ha hroom hΔ1
+    hΔF1 hT hTb hb hH key' sel hsel C hselected
+    (asleepAlways_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 C hgood)
+  exact ⟨rho, hp, h⟩
 
 end Witnesses
 
