@@ -20,6 +20,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.QuerySlot
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Constant
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.ReadyDuration
 
 public section
 
@@ -54,17 +55,7 @@ omit [DecidableEq V] in
 /-- Shortening the readiness duration preserves a strict half-ready population. -/
 theorem half_ready_of_duration (p : EnvPoint V) {c d t : Time} (hd : c ≤ d)
     (hh : p.ReadyAbove (1 / 2) d t) : p.ReadyAbove (1 / 2) c t := by
-  classical
-  have hsub : p.readyAt d t ⊆ p.readyAt c t := by
-    intro v hv
-    obtain ⟨hhon, hr⟩ := Finset.mem_filter.mp hv
-    refine Finset.mem_filter.mpr ⟨hhon, hr.1, ?_⟩
-    intro u hu hut
-    exact hr.2 u ((max_le_max_left 0 (by linarith)).trans hu) hut
-  have hc := Finset.card_le_card hsub
-  unfold EnvPoint.ReadyAbove at hh ⊢
-  have hc' : ((p.readyAt d t).card : ℚ) ≤ (p.readyAt c t).card := by exact_mod_cast hc
-  linarith
+  exact Consensus.ProtocolBlocks.half_ready_of_duration V p hd hh
 
 end Consensus.Goldilocks.Obligations
 end

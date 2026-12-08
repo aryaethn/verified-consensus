@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Laye
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GoldilocksBridge
 import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Population
+import ConsensusLean.ProtocolBlocks.Lemmas.Outage.PopulationCounts
 
 public section
 
@@ -35,42 +37,44 @@ theorem mem_outageOpponents {η c z : Time} {x : Fin sp.n} :
     x ∈ outageOpponents p η c z ↔
       x ∈ (p.retain z).awakeIn (max 0 (z - η)) z \ (p.retain z).readyAt c z := by rfl
 
+/-- The holders are the protocol-generic `ProtocolBlocks.outageHolders`. -/
+theorem outageHolders_eq_copy {p : EnvPoint (Fin sp.n)} {c z : Time} :
+    outageHolders p c z = ProtocolBlocks.outageHolders p c z :=
+  Set.ext fun _ => mem_outageHolders.trans ProtocolBlocks.mem_outageHolders.symm
+
+/-- The opponents are the protocol-generic `ProtocolBlocks.outageOpponents`. -/
+theorem outageOpponents_eq_copy {p : EnvPoint (Fin sp.n)} {η c z : Time} :
+    outageOpponents p η c z = ProtocolBlocks.outageOpponents p η c z :=
+  Set.ext fun _ => mem_outageOpponents.trans ProtocolBlocks.mem_outageOpponents.symm
+
 theorem outageHolders_subset (hb : RunPointBinding tr H p) {c z : Time} :
     outageHolders p c z ⊆ H z := by
-  classical
-  intro x hx
-  exact (hb.2.1 x z).2 (Finset.mem_filter.mp (mem_outageHolders.mp hx)).2.1
+  simp only [outageHolders_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outageHolders_subset hb
 
 theorem outageOpponents_subset (hb : RunPointBinding tr H p) {η c z : Time} :
     outageOpponents p η c z ⊆ H z := by
-  classical
-  intro x hx
-  obtain ⟨_, u, _, _, hh, _⟩ :=
-    Finset.mem_filter.mp (Finset.mem_sdiff.mp (mem_outageOpponents.mp hx)).1
-  exact (hb.2.1 x z).2 hh
+  simp only [outageOpponents_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outageOpponents_subset hb
 
 theorem outageHolders_disjoint {η c z : Time} :
-    Disjoint (outageHolders p c z) (outageOpponents p η c z) :=
-  Set.disjoint_left.2 fun _ h₁ h₂ =>
-    (Finset.mem_sdiff.mp (mem_outageOpponents.mp h₂)).2 (mem_outageHolders.mp h₁)
+    Disjoint (outageHolders p c z) (outageOpponents p η c z) := by
+  simp only [outageHolders_eq_copy, outageOpponents_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outageHolders_disjoint
 
 open Classical in
 theorem outage_classify (hb : RunPointBinding tr H p) {η c z a : Time}
     (ha : max 0 (z - η) ≤ a) {x : Fin sp.n} {t : Time}
     (hat : a ≤ t) (htz : t ≤ z) (hx : x ∈ H z) (haw : tr.awake x t) :
     x ∈ outageHolders p c z ∪ outageOpponents p η c z := by
-  by_cases hr : x ∈ (p.retain z).readyAt c z
-  · exact Or.inl (mem_outageHolders.mpr hr)
-  · exact Or.inr (mem_outageOpponents.mpr (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, t, ha.trans hat, htz, (hb.2.1 x z).1 hx,
-        (hb.2.2.1 x t).1 haw⟩, hr⟩))
+  simp only [outageHolders_eq_copy, outageOpponents_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outage_classify hb ha hat htz hx haw
 
 theorem outage_holder_awake (hb : RunPointBinding tr H p) {c z a : Time}
     (ha : max 0 (z - c - 1) ≤ a) {x : Fin sp.n} (hx : x ∈ outageHolders p c z)
     {t : Time} (hat : a ≤ t) (htz : t ≤ z) : tr.awake x t := by
-  classical
-  obtain ⟨-, -, hr⟩ := Finset.mem_filter.mp (mem_outageHolders.mp hx)
-  exact (hb.2.2.1 x t).2 (hr t (ha.trans hat) htz)
+  simp only [outageHolders_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outage_holder_awake hb ha hx hat htz
 
 /-- A shifted count at the window end reads the selection at its specified earlier time. -/
 theorem outage_opponents_lt_at (hb : RunPointBinding tr H p)
@@ -83,28 +87,8 @@ theorem outage_opponents_lt_at (hb : RunPointBinding tr H p)
     ((cm t : Set (Fin sp.n)) ∩
       ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
       ((cm t : Set (Fin sp.n)) ∩ outageHolders p c z).ncard := by
-  classical
-  have ht0 := (le_max_left 0 (z - η)).trans ha
-  have hsel : max 0 (z - (z - t)) = t := by
-    rw [sub_sub_cancel, max_eq_right ht0]
-  have hcnt := hc (z - t) (sub_nonneg.mpr htz)
-    (by have := (le_max_right 0 (z - η)).trans ha; linarith) z hz hzh
-    (by simpa only [hsel] using hne)
-  dsimp only at hcnt
-  rw [ite_eq_right (not_le.mpr hη), hsel] at hcnt
-  have h := EnvPoint.opponents_inter_lt_of_retain (p := p)
-    (η := η) (c := c) (t := z) (d := z) (e := p.lookAhead L z) (cm t)
-    (le_min (by linarith) hzh) hcnt
-  have hf : (H z)ᶜ = (↑(p.faultyAt z) : Set (Fin sp.n)) := by
-    ext x
-    simp only [Set.mem_compl_iff, Finset.mem_coe, hb.2.1 x z, EnvPoint.HonestAt, not_not]
-  rw [hf]
-  change ((↑(cm t) : Set (Fin sp.n)) ∩
-    (↑(p.faultyAt z) ∪ ↑((p.retain z).awakeIn (max 0 (z - η)) z \
-      (p.retain z).readyAt c z))).ncard <
-    ((↑(cm t) : Set (Fin sp.n)) ∩ ↑((p.retain z).readyAt c z)).ncard
-  simpa only [← Finset.coe_union, ← Finset.coe_inter, Set.ncard_coe_finset,
-    Finset.inter_comm, Finset.union_comm, EnvPoint.retain] using h
+  simp only [outageHolders_eq_copy, outageOpponents_eq_copy]
+  exact Consensus.ProtocolBlocks.outage_opponents_lt_at hb hη hL hz hzh hc hne ha htz
 
 /-- At a slot start the shifted selection is exactly the run dictionary's committee. -/
 theorem outage_opponents_lt_committee (hb : RunPointBinding tr H p)
@@ -116,8 +100,8 @@ theorem outage_opponents_lt_committee (hb : RunPointBinding tr H p)
     (ha : max 0 (z - η) ≤ sp.ts s) (hsz : sp.ts s ≤ z) :
     ((dictOfTime sp cm).committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
       ((dictOfTime sp cm).committee s ∩ outageHolders p c z).ncard := by
-  have h := outage_opponents_lt_at hb hη hL hz hzh hc hne ha hsz
-  simpa only [dictOfTime, sp.slotTime_eq, AC.ACParams.ts] using h
+  simp only [outageHolders_eq_copy, outageOpponents_eq_copy]
+  exact Consensus.ProtocolBlocks.outage_opponents_lt_committee hb hη hL hz hzh hc hne ha hsz
 
 /-- Disjoint holders turn the opponent comparison into a strict half-committee bound. -/
 theorem outage_two_mul_opponents_lt (hb : RunPointBinding tr H p)
@@ -126,17 +110,8 @@ theorem outage_two_mul_opponents_lt (hb : RunPointBinding tr H p)
       (K.committee s ∩ outageHolders p c z).ncard) :
     2 * (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
       (K.committee s).ncard := by
-  have hd : Disjoint (K.committee s ∩ outageHolders p c z)
-      (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)) := by
-    apply Disjoint.mono Set.inter_subset_right Set.inter_subset_right
-    rw [Set.disjoint_union_right]
-    exact ⟨Set.disjoint_left.2 fun _ hx hf => hf (outageHolders_subset hb hx),
-      outageHolders_disjoint⟩
-  have hsum := Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)
-  have hle : (K.committee s ∩ outageHolders p c z ∪
-      K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard ≤ (K.committee s).ncard :=
-    Set.ncard_le_ncard (Set.union_subset Set.inter_subset_left Set.inter_subset_left)
-  omega
+  simp only [outageHolders_eq_copy, outageOpponents_eq_copy] at *
+  exact Consensus.ProtocolBlocks.outage_two_mul_opponents_lt hb h
 
 end
 
@@ -152,18 +127,7 @@ private theorem outage_retained_count {H : Time → Set (Fin sp.n)} {p : EnvPoin
       (((p.retain e).readyAt c t ∩ S).card : ℚ)) :
     ((S : Set (Fin sp.n)) ∩ (H d)ᶜ).ncard <
       ((S : Set (Fin sp.n)) ∩ {y | y ∈ H d ∧ tr.awake y t ∧ tr.JoinedAt y t}).ncard := by
-  classical
-  have hlt := EnvPoint.opponents_inter_lt_of_retain S hde h
-  have hsub : p.faultyAt d ∩ S ⊆
-      (((p.retain d).awakeIn (max 0 (t - η)) t \ (p.retain d).readyAt c t) ∪
-        (p.retain d).faultyAt t) ∩ S :=
-    Finset.inter_subset_inter (Finset.subset_union_right) (Finset.Subset.refl _)
-  have hf := (Finset.card_le_card hsub).trans_lt hlt
-  apply SleepyLayer1.retained_count_of_join hanti hb htd hjoin S
-  have hfq : ((p.faultyAt d ∩ S).card : ℚ) < ((p.retain d).readyAt c t ∩ S).card := by
-    exact_mod_cast hf
-  push_cast
-  linarith
+  exact Consensus.ProtocolBlocks.outage_retained_count hanti hb htd hjoin hde S h
 
 /-- **The slot-committee count of the shifted outage family over any node's run**: the
 selection at `t_s` has fewer members faulty at `d` than members honest at `d` and awake and
@@ -185,16 +149,8 @@ private theorem outage_committee_count {A : NodeAC sp.toParams} {tr : RunTrace A
     ((cm (sp.ts s) : Set (Fin sp.n)) ∩ (H d)ᶜ).ncard <
       ((cm (sp.ts s) : Set (Fin sp.n)) ∩
         {y | y ∈ H d ∧ tr.awake y (sp.ts s + δ) ∧ tr.JoinedAt y (sp.ts s + δ)}).ncard := by
-  have hs0 := ts_natCast_nonneg (sp := sp) s
-  have ht0 : 0 ≤ sp.ts s + δ := add_nonneg hs0 hδ0
-  have hsel : max 0 (sp.ts s + δ - δ) = sp.ts s := by
-    simp only [add_sub_cancel_right, max_eq_right hs0]
-  have h := hK δ hδ0 hδη (sp.ts s + δ) ht0 (htd.trans (hdb.trans hbh))
-    (by simpa only [hsel] using hne)
-  dsimp only at h
-  rw [ite_eq_right (not_le.mpr hη0), hsel] at h
-  exact outage_retained_count hanti hb htd (fun y hy hw => hjoin y _ hy ht0 hw)
-    (le_min hdl (hdb.trans hbh)) (cm (sp.ts s)) h
+  exact Consensus.ProtocolBlocks.outage_committee_count hanti hb hη0 hjoin hK hbh hne hδ0 hδη htd
+    hdb hdl
 
 variable {tr : GoldilocksTrace sp}
   {H : Time → Set (Fin sp.n)} {p : EnvPoint (Fin sp.n)}

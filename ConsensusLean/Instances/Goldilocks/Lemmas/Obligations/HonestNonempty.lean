@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Init
 public import Mathlib.Data.Set.Card
+import ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.HonestNonempty
 
 public section
 
@@ -15,10 +16,7 @@ namespace Consensus.Goldilocks.Obligations
 /-- **An honest key exists**: `3·|Hᶜ| ≤ n − 1` with `0 < n` makes `H` nonempty. -/
 theorem nonempty_of_fault_bound {n : Nat} {H : Set (Fin n)} (hf : 3 * Hᶜ.ncard ≤ n - 1)
     (hn : 0 < n) : H.Nonempty := by
-  by_contra hne
-  rw [Set.not_nonempty_iff_eq_empty] at hne
-  rw [hne, Set.compl_empty, Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin] at hf
-  omega
+  exact Consensus.ProtocolBlocks.nonempty_of_fault_bound hf hn
 
 end Consensus.Goldilocks.Obligations
 

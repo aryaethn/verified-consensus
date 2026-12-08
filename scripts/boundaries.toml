@@ -219,7 +219,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Growing",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = """AC-parametric proofs of the generic contracts (healing leaves, sleepy and claim reductions); the
 concrete Goldilocks adapters live in Lemmas.Growing.Simulation"""
 
@@ -3947,7 +3947,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic"]
 about = "the shape obligations of the Goldilocks family (MeetsObligations)"
 
 [[layer]]
@@ -4018,7 +4018,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = """growing-fault siblings of the Goldilocks lemmas, and the P-U proof tree of the adoption at its
 shadow paths (Lemmas/Shadow, one layer with Lemmas/Growing until it is relocated): they may use every
 static lemma layer, and no static layer, trusted layer, Main or Solution may import them, so the static
@@ -4084,7 +4084,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = """continuation support (the side property GoldilocksContinues, not part of correctness): the
 growing-fault lemmas plus the continuation statements; only the continuation milestone and the tests
 import it, so no correctness proof depends on the side property"""
@@ -4218,7 +4218,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = """Goldilocks growing-fault obligations endpoint, the Goldilocks entry of Solution; each other
 growing-fault milestone is its own layer Proofs.Growing.<M>"""
 
@@ -4285,7 +4285,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "Goldilocks growing-fault AC milestone"
 
 [[layer]]
@@ -4346,7 +4346,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "Goldilocks growing Compose projections, persistence and always rows"
 
 [[layer]]
@@ -4407,7 +4407,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "Goldilocks growing sleepy strict growth (R.2) at a committee"
 
 [[layer]]
@@ -4468,7 +4468,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "Goldilocks growing optimistic inclusion (an internal result, not a correctness row)"
 
 [[layer]]
@@ -4537,7 +4537,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = """Goldilocks continuation after healing under corruption growth (the side property
 GoldilocksContinues, not part of correctness)"""
 
@@ -4600,7 +4600,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic"]
 about = "composition of the Goldilocks milestones"
 
 [[layer]]
@@ -5521,7 +5521,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "comparator solution: the review statements and the Goldilocks obligations endpoint (through its Main)"
 
 [[layer]]
