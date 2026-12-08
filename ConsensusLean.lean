@@ -909,6 +909,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Selected
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrameBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrozen
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows
