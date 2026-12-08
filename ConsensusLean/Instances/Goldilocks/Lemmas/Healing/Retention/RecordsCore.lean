@@ -29,14 +29,17 @@ private theorem createAtt_record {n : Nat} {Λ Λ' : FG.Record} {v : Fin n}
     Λ' = Λ.recordAtt a := by
   exact (FG.Record.createAtt_some h).2.1
 
-/-- An honest record changes only by recording an attestation signed at that cut. -/
-theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) (i : Nat) :
+/-- **A record step under the cut law**: when every call at `(y, i)` obeys the cut law, the
+record at `i + 1` is the record at `i` or records an attestation signed at `i`. -/
+theorem record_step_of_cutLaw {law : OnBlockLaw P A.Payload} (y : Fin P.n) (i : Nat)
+    (hlaw : ∀ c, tr.CallAt y i c →
+      Node.CutStepWith law y (tr.time i) (tr.state y i) c (tr.post i)) :
     (tr.state y (i + 1)).record = (tr.state y i).record ∨
       ∃ att, tr.SignAt y i att ∧
         (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att := by
   by_cases hc : ∃ c, tr.CallAt y i c
   · obtain ⟨c, hc⟩ := hc
-    have hlaw := hrun.cutLaw y hy i c hc
+    have hlaw := hlaw c hc
     have hsucc := tr.state_succ_of_call hc
     cases c with
     | ac ℓ => exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
@@ -49,20 +52,32 @@ theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H
       · exact Or.inr ⟨a', ⟨C, hc⟩, hsucc ▸ createAtt_record hlaw.1⟩
   · exact Or.inl (by rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩])
 
-/-- Target, timeout and lock records have their actual earlier signing witnesses. -/
-theorem client_record_origin_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H)
-    (h r : Nat) : ∀ i,
-    ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
-    ((tr.state y i).record.lock h = some r →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r))
-  | 0 => by
-    rw [Trace.state, hrun.init y hy]
-    refine ⟨fun hx => ?_, fun hx => ?_⟩ <;>
-      simp [Node.initWith, FG.Record.empty] at hx
-  | i + 1 => by
-    obtain ⟨ih₁, ih₂⟩ := client_record_origin_from hrun hy h r i
-    rcases record_step_from hrun hy i with he | ⟨a', hs, he⟩ <;> rw [he]
+/-- An honest record changes only by recording an attestation signed at that cut. -/
+theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) (i : Nat) :
+    (tr.state y (i + 1)).record = (tr.state y i).record ∨
+      ∃ att, tr.SignAt y i att ∧
+        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att :=
+  record_step_of_cutLaw y i fun c hc => hrun.cutLaw y hy i c hc
+
+/-- **Client-record provenance from record steps**: a record that starts empty and changes at
+each cut before `n` only by recording an attestation signed at that cut has, at `n`, an earlier
+signing for each recorded target, timeout and lock. -/
+theorem client_record_origin_of_steps (y : Fin P.n) (h r : Nat)
+    (hinit : (tr.state y 0).record = FG.Record.empty) : ∀ n,
+    (∀ i < n, (tr.state y (i + 1)).record = (tr.state y i).record ∨
+      ∃ att, tr.SignAt y i att ∧
+        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att) →
+    ((tr.state y n).record.target h = some r ∨ r ∈ (tr.state y n).record.timeout h →
+      ∃ k < n, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
+    ((tr.state y n).record.lock h = some r →
+      ∃ k < n, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r))
+  | 0, _ => by
+    rw [hinit]
+    refine ⟨fun hx => ?_, fun hx => ?_⟩ <;> simp [FG.Record.empty] at hx
+  | i + 1, hstep => by
+    have ih := client_record_origin_of_steps y h r hinit i
+    obtain ⟨ih₁, ih₂⟩ := ih fun j hj => hstep j (by omega)
+    rcases hstep i (by omega) with he | ⟨a', hs, he⟩ <;> rw [he]
     · exact ⟨fun hx => let ⟨k, hk, att, h'⟩ := ih₁ hx; ⟨k, by omega, att, h'⟩,
         fun hx => let ⟨k, hk, att, h'⟩ := ih₂ hx; ⟨k, by omega, att, h'⟩⟩
     · refine ⟨fun hx => ?_, fun hx => ?_⟩
@@ -105,6 +120,16 @@ theorem client_record_origin_from (hrun : LocalRun proposer dg H sg tr ini) (hy 
             exact ⟨i, by omega, a', hs, by rw [hf, hh]⟩
           · obtain ⟨k, hk, att, h'⟩ := ih₂ hx
             exact ⟨k, by omega, att, h'⟩
+
+/-- Target, timeout and lock records have their actual earlier signing witnesses. -/
+theorem client_record_origin_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H)
+    (h r : Nat) (i : Nat) :
+    ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
+    ((tr.state y i).record.lock h = some r →
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
+  client_record_origin_of_steps y h r (by rw [Trace.state, hrun.init y hy]; rfl) i
+    fun j _ => record_step_from hrun hy j
 
 /-- An honest signature is well formed at its signing cut. -/
 theorem signAt_wellFormed_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) {k : Nat}

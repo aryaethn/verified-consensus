@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Triggers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.ReplayRoots
 
 public section
 namespace Consensus.Goldilocks.Dynasty.Binding
@@ -37,28 +38,6 @@ theorem stored_log_clean (S : Setup) (P : ∀ n, PolicyConfig n)
     have result := held_replay_log S P r hn hv hcol v j (by omega) hh hr hl hg hm
     simpa only [Store.chainState, List.map_map, Function.comp_def, Store.blockView,
       Block.fgView] using result
-
-private theorem replay_roots_nodup (gp : FGParams) {c : List (FGBlock gp.n)}
-    {s : ChainState gp.n gp.registry.App} (hr : replay gp c = some s)
-    (hi : ∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) :
-    (c.map (·.root)).Nodup := by
-  suffices (∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) →
-      (c.map (·.root)).Nodup from this hi
-  apply replay_induction gp (P := fun c _ =>
-    (∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) → (c.map (·.root)).Nodup) ?_ ?_ hr
-  · simp
-  · intro pre u B t hp ih ht auth
-    rw [List.map_append, List.map_singleton, List.nodup_append]
-    refine ⟨ih (fun X hX Y hY => auth X (List.mem_append_left _ hX)
-      Y (List.mem_append_left _ hY)), by simp, ?_⟩
-    intro root hroot other hB he
-    have hBroot : other = B.root := List.mem_singleton.mp hB
-    obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hroot
-    have eq := auth X (List.mem_append_left _ hX) B (by simp) (he.trans hBroot)
-    have bound := (replay_slots gp hp).1 X hX
-    have advance := (Store.stateTransition_slot ht).2.2
-    rw [eq] at bound
-    omega
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Stored installed roles agree with policy replay at every bounded reader

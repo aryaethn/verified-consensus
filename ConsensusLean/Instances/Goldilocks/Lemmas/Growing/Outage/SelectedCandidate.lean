@@ -14,13 +14,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
@@ -28,16 +28,16 @@ private theorem below_entry_with {y : Fin sp.n} {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
     {B S E : AC.Blk sp.n (List (FG.Att sp.n))}
     (hB : B ∈ (tr.state y i).fg.tree) (hE : E ∈ (tr.state y i).fg.tree)
-    (hS : IsHonestSourceAt tr H S E.root t)
+    {s : Time} (hs0 : 0 ≤ s) (hsh : s ≤ horizon) (hS : IsHonestSourceAt tr H S E.root s)
     (hSB : Compatible (tr.HonestBlocksAt H) S B)
     (hlt : ((tr.state y i).fg.σ B.root).h < ((tr.state y i).fg.σ E.root).h) :
     (tr.state y i).fg.Anc B E := by
   obtain ⟨x, k, hx, hk, hSt, hST⟩ := isHonestSourceAt_iff.1 hS
-  obtain ⟨⟨E', hE', hEr, hES, _, _⟩, _⟩ := D.geometry.entry x k t ht0 hth hk hx S hSt
+  obtain ⟨⟨E', hE', hEr, hES, _, _⟩, _⟩ := D.geometry.entry x k s hs0 hsh hk hx S hSt
   have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht0, ht, hy, hX⟩
   have hsub' : (tr.state x k).fg.tree ⊆ tr.HonestBlocksAt H :=
-    fun X hX => ⟨x, k, t, ht0, hk, hx, hX⟩
+    fun X hX => ⟨x, k, s, hs0, hk, hx, hX⟩
   have heq : E' = E := D.coherent.1 (hsub' hE') (hsub hE) (hEr.trans hST)
   rw [heq] at hES
   have hESU := hES.mono hsub'
@@ -56,12 +56,13 @@ maximum-height carrier. Source compatibility is enough; sources need not agree. 
 theorem floor_or_crossing_with {y : Fin sp.n} {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
     {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
-    (hsrc : HonestRowsSourcedBy tr H G y i t)
+    (hsrc : HonestRowsSourcedSigned tr H G y i)
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hGB : ∀ S, G S → Compatible (tr.HonestBlocksAt H) S B)
     (hB : B ∈ (tr.state y i).fg.tree) :
     (tr.state y i).fg.hmax - 1 ≤ ((tr.state y i).fg.σ B.root).h ∨
-      ∃ S E X, G S ∧ IsHonestSourceAt tr H S E.root t ∧ E ∈ (tr.state y i).fg.tree ∧
+      ∃ S E X, G S ∧ (∃ s, 0 ≤ s ∧ s ≤ t ∧ IsHonestSourceAt tr H S E.root s) ∧
+        E ∈ (tr.state y i).fg.tree ∧
         (tr.state y i).fg.Anc B E ∧
         ((tr.state y i).fg.σ E.root).h = (tr.state y i).fg.hmax - 1 ∧
         X ∈ (tr.state y i).fg.tree ∧ (tr.state y i).fg.Anc E X ∧ (tr.state y i).fg.IsViable X := by
@@ -70,10 +71,11 @@ theorem floor_or_crossing_with {y : Fin sp.n} {i : Nat} {t : Time}
   right
   obtain ⟨_, _, _, _, _, ⟨X, hX, hXh⟩, _⟩ := D.geometry.cache y i t ht0 hth ht hy
   have hB1 := (D.geometry.chain y i t ht0 hth ht hy B hB).1
-  obtain ⟨E, hE, hEX, hEh, _, S, hS, hSs⟩ := crossing_source_with D ht0 hth ht hy hsrc hX
-    (j := (tr.state y i).fg.hmax - 1) (by omega) (by omega)
-  exact ⟨S, E, X, hS, hSs, hE,
-    below_entry_with D ht0 hth ht hy hB hE hSs (hGB S hS) (by omega),
+  obtain ⟨E, hE, hEX, hEh, _, s, hs0, hst, S, hS, hSs⟩ :=
+    crossing_source_with D ht0 hth ht hy hsrc hX
+      (j := (tr.state y i).fg.hmax - 1) (by omega) (by omega)
+  exact ⟨S, E, X, hS, ⟨s, hs0, hst, hSs⟩, hE,
+    below_entry_with D ht0 hth ht hy hB hE hs0 (hst.trans hth) hSs (hGB S hS) (by omega),
     hEh, hX, hEX, Or.inl hXh.ge⟩
 
 /-- Source-compatible held blocks remain viable-ancestor candidates at bounded
@@ -81,7 +83,7 @@ honest observations, without any stock replay or fixed-population margin. -/
 theorem held_candidate_of_rows_with {y : Fin sp.n} {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
     {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
-    (hsrc : HonestRowsSourcedBy tr H G y i t)
+    (hsrc : HonestRowsSourcedSigned tr H G y i)
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hGB : ∀ S, G S → Compatible (tr.HonestBlocksAt H) S B)
     (hBt : B ∈ (Node.frame (tr.state y i)).tree) :

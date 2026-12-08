@@ -16,11 +16,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- Native service covers any observation window after GST. Actual emitting
 calls remain inside the run horizon even if the requested window extends it. -/
-theorem final_syncACAt (Q : FinalQueryAt S A V cfg M) {lo hi : Time}
+theorem final_syncACAt (Q : HealthyQueryAt S A V cfg M cap) {lo hi : Time}
     (hlo : Q.gst ≤ lo) :
     SyncACAt (goldilocksNode Q.params)
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -46,7 +46,7 @@ theorem final_syncACAt (Q : FinalQueryAt S A V cfg M) {lo hi : Time}
 
 /-- A counted certificate keeps its frozen budget at every earlier cut than
 the final-query deadline; reader honesty is charged only at its own call. -/
-theorem final_counted_budget_at (Q : FinalQueryAt S A V cfg M)
+theorem final_counted_budget_at (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     {pair : InstalledPair (Fintype.card V)}
@@ -62,14 +62,14 @@ theorem final_counted_budget_at (Q : FinalQueryAt S A V cfg M)
 
 /-- Actual native signing only emits a well-formed attestation, even before
 restricting to honest clients. -/
-theorem final_signed_wellFormed (Q : FinalQueryAt S A V cfg M)
+theorem final_signed_wellFormed (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     (ha : Q.trace.SignAt y k a) : a.WellFormed := by
   exact Simulation.projectedTrace_sign_wellFormed S _ Q.run.2 Q.hn ha
 
 /-- The signing source comes from an actual report; its retained replay entry
 has the source height, without assuming that arbitrary registry keys are held. -/
-theorem final_attest_entry_height (Q : FinalQueryAt S A V cfg M)
+theorem final_attest_entry_height (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {k : Nat} {C : Blk Q.params}
     {signed : Option (FG.Att (Fintype.card V))}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
@@ -98,7 +98,7 @@ theorem final_attest_entry_height (Q : FinalQueryAt S A V cfg M)
 
 /-- Every actual native attestation reads an invariant-preserving replay entry.
 The observation prefix ends at the client's own cut, not a later honesty cut. -/
-theorem final_attest_input (Q : FinalQueryAt S A V cfg M)
+theorem final_attest_input (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {k : Nat} {C : Blk Q.params}
     {a : FG.Att (Fintype.card V)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
@@ -125,7 +125,7 @@ theorem final_attest_input (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- Native held replay supplies cross-reader signature safety. Local execution
 is an intermediate supplier, not an extra final-query assumption. -/
-theorem final_held_rows_safe (Q : FinalQueryAt S A V cfg M) :
+theorem final_held_rows_safe (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H

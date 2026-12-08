@@ -41,6 +41,36 @@ theorem eagerRelay_apply {V : Type} [Fintype V] [DecidableEq V]
           mempool (fun v τ => if v ∉ faultyAt τ ∧ E.awake v τ = true then submit v τ else []) u a
       else [] := by rfl
 
+/-- The eager relay carries only submitted transactions. -/
+theorem eagerRelay_mem {V : Type} [Fintype V] [DecidableEq V]
+    {E : Env V} {faultyAt : Time → Finset V} {submit : V → Time → List Tx} {w : V} {a : Time}
+    {x : Tx} (hx : x ∈ eagerRelay E faultyAt submit w a) : ∃ u τ, x ∈ submit u τ := by
+  rw [eagerRelay_apply] at hx
+  split at hx
+  · obtain ⟨u, -, hu⟩ := List.mem_flatMap.mp hx
+    rw [mempool] at hu
+    split at hu
+    · simp at hu
+    · obtain ⟨k, -, hk⟩ := List.mem_flatMap.mp hu
+      split at hk
+      · exact ⟨u, _, hk⟩
+      · simp at hk
+  · simp at hx
+
+/-- Under the eager relay, every mempool transaction was submitted. -/
+theorem mempool_submitted_of_eager {O : OutputSchema} {F : ProtocolFamily O} {V : Type}
+    [Fintype V] [DecidableEq V] {E : Env V} (rho : Run F E)
+    (hrel : rho.relay = eagerRelay E rho.faultyAt rho.submit) {u : V} {τ : Time} {x : Tx}
+    (hx : x ∈ mempool rho.inbox u τ) : ∃ w t, x ∈ rho.submit w t := by
+  rw [mempool] at hx
+  split at hx
+  · simp at hx
+  · obtain ⟨k, -, hk⟩ := List.mem_flatMap.mp hx
+    rcases List.mem_append.mp hk with hk | hk
+    · exact ⟨u, _, hk⟩
+    · rw [hrel] at hk
+      exact eagerRelay_mem hk
+
 /-- The eager relay serves every awake honest recipient at every time from
 the submission on, whatever the event list. -/
 theorem eagerRelay_txs {O : OutputSchema} {F : ProtocolFamily O} {V : Type} [Fintype V]
@@ -81,6 +111,38 @@ private theorem Run.canonical_valid {O : OutputSchema} {F : ProtocolFamily O} {V
 /-- `canonical_run_from` with one more fact about the schedule: its network
 is causal (every delivery is an earlier release), so it carries no object
 that no honest node released. -/
+theorem canonical_run_eager (O : OutputSchema) (F : ProtocolFamily O) (V : Type) [Fintype V]
+    [DecidableEq V] (E : Env V) (faultyAt : Time → Finset V) (hmono : Monotone faultyAt)
+    (horizon : Time) (hh : 0 ≤ horizon)
+    (key : Fin (Fintype.card V) ≃ V) (sel : (protoOf F E).Role → Finset (Fin (Fintype.card V)))
+    (hsel : (protoOf F E).SelAdmits sel)
+    (submit : V → Time → List Tx) (hash : (protoOf F E).Item → Nat)
+    (issue : Fin (Fintype.card V) × (protoOf F E).Role × (protoOf F E).VoteData →
+      (protoOf F E).Token)
+    (verify : Fin (Fintype.card V) × (protoOf F E).Role × (protoOf F E).VoteData →
+      (protoOf F E).Token → Bool)
+    (hvv : ∀ relay, (Run.mk (F := F) (E := E) faultyAt hmono horizon [] key sel submit relay hash
+      issue verify).VoteVerification) (g : Time) :
+    ∃ events : List (Event V (protoOf F E).Object),
+      let rho := Run.mk (F := F) (E := E) faultyAt hmono horizon events key sel submit
+        (eagerRelay E faultyAt submit) hash issue verify
+      rho.ExecutionValid ∧ CommLog.EagerFrom rho.point rho.log g ∧ rho.Causal := by
+  classical
+  let base := Run.mk (F := F) (E := E) faultyAt hmono horizon [] key sel submit
+    (eagerRelay E faultyAt submit) hash issue verify
+  refine ⟨base.canonicalEvents g, ?_⟩
+  have hb : Run.mk (F := F) (E := E) faultyAt hmono horizon (base.canonicalEvents g)
+      key sel submit (eagerRelay E faultyAt submit) hash issue verify =
+        base.withEvents (base.canonicalEvents g) := by
+    rw [Run.withEvents_eq]
+  simp only [hb]
+  exact ⟨base.canonical_valid hh hsel (hvv _) g,
+    ⟨by rw [Run.withEvents_point]; exact base.canonical_eagerFrom g hh, base.canonical_quiet g,
+    Run.eagerTxDelivery_iff.mp <|
+      eagerRelay_txs (base.withEvents (base.canonicalEvents g)) (by rw [Run.withEvents_eq])⟩,
+    base.canonical_causal g⟩
+
+/-- The canonical execution with some relay (`canonical_run_eager` names it). -/
 theorem canonical_run_from_causal (O : OutputSchema) (F : ProtocolFamily O) (V : Type) [Fintype V]
     [DecidableEq V] (E : Env V) (faultyAt : Time → Finset V) (hmono : Monotone faultyAt)
     (horizon : Time) (hh : 0 ≤ horizon)
@@ -97,20 +159,9 @@ theorem canonical_run_from_causal (O : OutputSchema) (F : ProtocolFamily O) (V :
       let rho := Run.mk (F := F) (E := E) faultyAt hmono horizon events key sel submit relay hash
         issue verify
       rho.ExecutionValid ∧ CommLog.EagerFrom rho.point rho.log g ∧ rho.Causal := by
-  classical
-  let relay := eagerRelay E faultyAt submit
-  let base := Run.mk (F := F) (E := E) faultyAt hmono horizon [] key sel submit relay hash
-    issue verify
-  refine ⟨relay, base.canonicalEvents g, ?_⟩
-  have hb : Run.mk (F := F) (E := E) faultyAt hmono horizon (base.canonicalEvents g)
-      key sel submit relay hash issue verify = base.withEvents (base.canonicalEvents g) := by
-    rw [Run.withEvents_eq]
-  simp only [hb]
-  exact ⟨base.canonical_valid hh hsel (hvv relay) g,
-    ⟨by rw [Run.withEvents_point]; exact base.canonical_eagerFrom g hh, base.canonical_quiet g,
-    Run.eagerTxDelivery_iff.mp <|
-      eagerRelay_txs (base.withEvents (base.canonicalEvents g)) (by rw [Run.withEvents_eq])⟩,
-    base.canonical_causal g⟩
+  obtain ⟨events, h⟩ := canonical_run_eager O F V E faultyAt hmono horizon hh key sel hsel submit
+    hash issue verify hvv g
+  exact ⟨_, events, h⟩
 
 /-- Every PKI, admissible selection, submission function, hash, lawful vote issuer and
 verifier (`VoteVerification`) and GST `g` admits a valid run whose log is eager from `g`

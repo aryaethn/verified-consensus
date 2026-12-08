@@ -19,13 +19,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
@@ -131,7 +131,7 @@ theorem reader_frame_by_with (hinv : ∀ i, OutageLockInvWith D i)
   have hΦ := D.geometry.frameOK y m t ht0 hth hm hy
   refine ⟨compatible_of_anc_right D.coherent hBP
     ((hinv m).caches y m t le_rfl ht0 hth hm hy).1, fun hBt => ?_⟩
-  have hsrc := rows_sourced_with D ht0 hth hm hy
+  have hsrc := rows_sourced_signed_with D y hth hm
     (fun x k hk hx => (hinv m).sources x k hk hx)
   rcases held_candidate_of_rows_with D ht0 hth hm hy hsrc
     (fun _ h => compatible_of_anc_right D.coherent hBP h) hBt with h | h

@@ -203,6 +203,66 @@ theorem held_chain_latest {sp : AC.ACParams} {R : Registry sp.n}
       obtain ⟨s, _, ht⟩ := hr
       exact (Store.stateTransition_slot ht).2.1.trans (by rw [hCB]; rfl)
 
+/-- The first honest holder of a held chain's tip stores exactly that chain, so every
+root-indexed decoder field of the tip reads this chain and its replay. -/
+theorem firstHolder_chain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (WSys (AsChainShape.goldilocks S P) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
+    (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    {pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
+    {t : ChainState (Fintype.card V) (PolicyApp (P _))}
+    (ht : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _) } (pre ++ [b]) = some t)
+    (hl : ParentLinked S.genesisRoot (pre ++ [b]))
+    (hg : ∀ B ∈ pre ++ [b], B.root ≠ S.genesisRoot)
+    (hm : ∀ x ∈ pre ++ [b], ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+      Store.blockView AsChainShape.encodeAC B = x) :
+    ∃ ik, AsChainShape.firstHolder S P r hn b.root = some ik ∧
+      (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.chains b.root).map
+        (Store.blockView AsChainShape.encodeAC) = pre ++ [b] := by
+  classical
+  obtain ⟨B, hB, hview⟩ := hm b (by simp)
+  have hroot : B.root = b.root := congrArg (·.root) hview
+  have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks b.root = some B := by
+    rwa [← hroot]
+  obtain ⟨ik, he⟩ := Option.isSome_iff_exists.mp
+    (firstHolder_exists S P r hn b.root v i hi hh (by rw [hb]; rfl))
+  obtain ⟨hj, hw, held⟩ := firstHolder_facts S P r hn b.root ik he
+  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp held
+  have hCr := Store.root_eq_key (Simulation.engine_reachable S P r.2 hn _ _) hC
+  have eq := Simulation.held_root_injective S P r.2 hn hv hcol
+    (r.2.key ik.2) v ik.1 i hj hi hw hh (by change _ = _; rwa [hCr]) hB
+    (hCr.trans hroot.symm)
+  have hheld : ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks b.root = some B :=
+    eq ▸ hC
+  refine ⟨ik, he, ?_⟩
+  let w := r.2.key ik.2
+  let j := ik.1
+  let st := ((r.2.stateBefore j w).st.1 hn).fg
+  have hr := Simulation.engine_reachable S P r.2 hn w j
+  have hrep := Store.chains_replay hr b.root
+  have hlinked := Store.parentLinked_of_linked AsChainShape.encodeAC
+    (Store.chains_linked hr b.root)
+  have hng := held_chain_non_genesis hr b.root
+  have hauth := held_chains_auth S P r hn hv hcol
+    v w i j hi hj hh hw hl hlinked
+    (fun X hX => (List.mem_append.mp hX).elim (hg X) (hng X)) hm
+    (fun x hx => by
+      obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hx
+      exact ⟨X, Store.chains_mem hr b.root X hX, rfl⟩)
+  have htip : (st.chainState b.root).L = b.root := by
+    rw [← hroot]
+    exact held_chain_latest hr (by change _ = _; rwa [hroot])
+      (hroot ▸ hg b (by simp))
+  have hlast := ht
+  dsimp only [Params.fg] at hlast
+  rw [replay_append] at hlast
+  obtain ⟨s, -, hst⟩ := Option.bind_eq_some_iff.mp hlast
+  exact (replay_same_tip _ ht hrep hauth
+    ((Store.stateTransition_slot hst).2.1.trans htip.symm)).1.symm
+
 theorem decoder_marker (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -223,58 +283,15 @@ theorem decoder_marker (S : Setup) (P : ∀ n, PolicyConfig n)
       if s.cfg.dynasty < t.cfg.dynasty then
         some (t.cfg.app.epoch, t.cfg.app.finalizedEpoch) else none := by
   classical
-  obtain ⟨B, hB, hview⟩ := hm b (by simp)
-  have hroot : B.root = b.root := congrArg (·.root) hview
-  have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks b.root = some B := by
-    rwa [← hroot]
-  obtain ⟨ik, he⟩ := Option.isSome_iff_exists.mp
-    (firstHolder_exists S (fun n => (P n).toFGPolicy) r hn b.root v i hi hh
-      (by rw [hb]; rfl))
-  obtain ⟨hj, hw, held⟩ := firstHolder_facts S (fun n => (P n).toFGPolicy) r hn b.root ik he
-  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp held
-  have hCr := Store.root_eq_key
-    (Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn _ _) hC
-  have eq := Simulation.held_root_injective S (fun n => (P n).toFGPolicy) r.2 hn hv hcol
-    (r.2.key ik.2) v ik.1 i hj hi hw hh (by change _ = _; rwa [hCr]) hB
-    (hCr.trans hroot.symm)
-  have hheld : ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks b.root = some B :=
-    eq ▸ hC
+  have hfull : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [b]) = some t := by
+    dsimp only [Params.fg] at hs ht ⊢
+    rw [replay_append, hs]; exact ht
+  obtain ⟨ik, he, hc⟩ := firstHolder_chain S (fun n => (P n).toFGPolicy) r hn hv hcol v i hi hh
+    hfull hl hg hm
   simp only [AsChainShape.decoder, dite_eq_left hn, he, Option.bind_some]
-  · let w := r.2.key ik.2
-    let j := ik.1
-    let st := ((r.2.stateBefore j w).st.1 hn).fg
-    have hr := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn w j
-    have hrep := Store.chains_replay hr b.root
-    have hlinked := Store.parentLinked_of_linked AsChainShape.encodeAC
-      (Store.chains_linked hr b.root)
-    have hng := held_chain_non_genesis hr b.root
-    have hauth := held_chains_auth S (fun n => (P n).toFGPolicy) r hn hv hcol
-      v w i j hi hj hh hw hl hlinked
-      (fun X hX => (List.mem_append.mp hX).elim (hg X) (hng X)) hm
-      (fun x hx => by
-        obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hx
-        exact ⟨X, Store.chains_mem hr b.root X hX, rfl⟩)
-    have hfull : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (P _).toFGPolicy } (pre ++ [b]) = some t := by
-      dsimp only [Params.fg] at hs ht ⊢
-      rw [replay_append, hs]; exact ht
-    have htip : (st.chainState b.root).L = b.root := by
-      rw [← hroot]
-      exact held_chain_latest hr (by change _ = _; rwa [hroot])
-        (hroot ▸ hg b (by simp))
-    obtain ⟨hc, hstate⟩ := replay_same_tip _ hfull hrep hauth
-      ((Store.stateTransition_slot ht).2.1.trans htip.symm)
-    have hdrop : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (P _).toFGPolicy }
-        ((st.chains b.root).map (Store.blockView AsChainShape.encodeAC)).dropLast = some s := by
-      change replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-        registry := policyRegistry (P _).toFGPolicy }
-        ((Simulation.stateAt S (fun n => (P n).toFGPolicy) r.2 hn w j).fg.chains
-        b.root |>.map (Store.blockView AsChainShape.encodeAC)).dropLast = some s
-      dsimp only [Params.fg] at hc hs ⊢
-      rw [← hc, List.dropLast_concat]; exact hs
-    dsimp only [Params.fg] at hdrop hrep hstate ⊢
-    rw [hdrop, hrep, ← hstate]
+  dsimp only [Params.fg] at hc hs hfull ⊢
+  rw [hc, List.dropLast_concat, hs, hfull]
 theorem held_replay_log (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)

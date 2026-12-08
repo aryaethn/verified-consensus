@@ -18,15 +18,17 @@ namespace Consensus.Goldilocks.Compose.Growing.SleepyKernel
 variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)}
   {proposer : Nat → Fin sp.n} {acIni : Fin sp.n → AC.ACState sp.n}
 
-theorem optimistic_supporter_at
+/-- **An optimistic write has an honest supporting vote at or before its cut**: the supporter
+is honest at its vote and votes at a cut `q ≤ r`. -/
+theorem optimistic_supporter_le_at
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
     {K : AC.CommitteeDict sp.n} (hP : AC.CommitteePAt K tr.projAC H)
     (hpos : 0 < sp.committeeSize)
-    {b : Time} {x : Fin sp.n} {r s : Nat} (hx : x ∈ H (tr.time r)) (hrb : tr.time r ≤ b)
+    {x : Fin sp.n} {r s : Nat} (hx : x ∈ H (tr.time r))
     (hf : 2 * (K.committee s ∩ (H (tr.time r))ᶜ).ncard < sp.committeeSize)
     {B : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
     (hop : AC.OptimisticLockAt tr.projAC x r s B CV) :
-    ∃ z q e, z ∈ H (tr.time q) ∧ tr.time q ≤ b ∧ AC.VoteAt tr.projAC z q e ∧
+    ∃ z q e, q ≤ r ∧ z ∈ H (tr.time q) ∧ AC.VoteAt tr.projAC z q e ∧
       e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
   have hr := hac.upTo (hac.localRun.time_nonneg r)
   have hop' := (AC.upTo_optimisticLockAt hac.localRun.time_mono).mpr ⟨le_rfl, hop⟩
@@ -45,9 +47,21 @@ theorem optimistic_supporter_at
   obtain ⟨v, hv, rfl, R, hR, hRr, hBR⟩ := hzO
   obtain ⟨hvs, q, hqr, e, he, rfl⟩ := AC.optimisticPoint_pool_voteU hr.toU hx hpt hv hzH
   have hframe := (AC.frameIn_of_callAt hr.localRun hx hpt.1).2
-  exact ⟨_, q, e, hac.localRun.antitone (hac.localRun.time_mono hqr) hzH,
-    (hac.localRun.time_mono hqr).trans hrb, (AC.upTo_voteAt.mp he).2,
-    hvs.trans hsl, R, hframe hR, hRr, hBR.mono hframe⟩
+  exact ⟨_, q, e, hqr, hac.localRun.antitone (hac.localRun.time_mono hqr) hzH,
+    (AC.upTo_voteAt.mp he).2, hvs.trans hsl, R, hframe hR, hRr, hBR.mono hframe⟩
+
+theorem optimistic_supporter_at
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
+    {K : AC.CommitteeDict sp.n} (hP : AC.CommitteePAt K tr.projAC H)
+    (hpos : 0 < sp.committeeSize)
+    {b : Time} {x : Fin sp.n} {r s : Nat} (hx : x ∈ H (tr.time r)) (hrb : tr.time r ≤ b)
+    (hf : 2 * (K.committee s ∩ (H (tr.time r))ᶜ).ncard < sp.committeeSize)
+    {B : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
+    (hop : AC.OptimisticLockAt tr.projAC x r s B CV) :
+    ∃ z q e, z ∈ H (tr.time q) ∧ tr.time q ≤ b ∧ AC.VoteAt tr.projAC z q e ∧
+      e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg B :=
+  let ⟨z, q, e, hqr, hz, hv, hs, hB⟩ := optimistic_supporter_le_at hac hP hpos hx hf hop
+  ⟨z, q, e, hz, (hac.localRun.time_mono hqr).trans hrb, hv, hs, hB⟩
 
 theorem optimistic_sources_compatible_at
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)

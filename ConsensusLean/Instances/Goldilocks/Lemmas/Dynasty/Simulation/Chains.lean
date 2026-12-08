@@ -83,6 +83,38 @@ theorem chainTo_mono {st' : Goldilocks.Store sp.toParams (AC.Payload sp.n)}
         rw [ih e.1]
 
 omit hc hg ha in
+/-- Two genesis-rooted held trees inside one coherent universe walk the same parent
+chain from every block they share. -/
+theorem chainTo_congr {st' : Goldilocks.Store sp.toParams (AC.Payload sp.n)}
+    {acp₀' : AC.Payload sp.n} {U : Set (Blk sp)} (hU : Coherent U)
+    (hsub : st.tree ⊆ U) (hsub' : st'.tree ⊆ U)
+    (ha : ∀ B ∈ st.tree, st.Anc (sp.toParams.genesisBlock acp₀) B)
+    (ha' : ∀ B ∈ st'.tree, st'.Anc (sp.toParams.genesisBlock acp₀') B)
+    {B : Blk sp} (hB : B ∈ st.tree) (hB' : B ∈ st'.tree) (fuel : Nat) :
+    chainTo st.blocks fuel B = chainTo st'.blocks fuel B := by
+  induction fuel generalizing B with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [chainTo_succ_eq]
+    split_ifs with hgen
+    · rfl
+    · obtain he | ⟨P, _, e⟩ :=
+        (Relation.ReflTransGen.cases_tail_iff _ _ _).1 (ha B hB)
+      · exact (hgen (congrArg Block.root he)).elim
+      obtain he' | ⟨P', _, e'⟩ :=
+        (Relation.ReflTransGen.cases_tail_iff _ _ _).1 (ha' B hB')
+      · exact (hgen (congrArg Block.root he')).elim
+      have hPP : P = P' := hU.1 (hsub e.1) (hsub' e'.1)
+        (Option.some.inj (e.2.2.symm.trans e'.2.2))
+      subst hPP
+      have hp : B.parent.bind st.blocks = some P := by
+        rw [e.2.2, Option.bind_some]; exact e.1
+      have hp' : B.parent.bind st'.blocks = some P := by
+        rw [e'.2.2, Option.bind_some]; exact e'.1
+      simp only [hp, hp']
+      rw [ih e.1 e'.1]
+
+omit hc hg ha in
 /-- Dynasty reads are nested already from local reachability and the AC frame law. -/
 theorem engine_nested {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)

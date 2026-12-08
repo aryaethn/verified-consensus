@@ -1,8 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Candidate
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows
-import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
@@ -20,13 +18,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
@@ -69,37 +67,41 @@ theorem source_compatible_with {y : Fin sp.n} {k : Nat} (hy : y ∈ H (tr.time k
     · exact Or.inl (hCF.trans h)
     · exact Anc.total D.coherent hCF h
 
-/-- Held honest rows retain a signing cut under the selected execution law. -/
-theorem held_row_signed_with {y : Fin sp.n} {i : Nat} {t : Time}
-    (ht0 : 0 ≤ t) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
-    {X : AC.Blk sp.n (List (FG.Att sp.n))} (hX : X ∈ (tr.state y i).fg.tree)
-    {a : FG.Att sp.n} (ha : a ∈ X.fgPayload) (hav : a.val ∈ H t) :
-    ∃ k < i, tr.SignAt a.val k a := by
-  have hr := D.hrun.upTo ht0
-  have hX' : X ∈ ((tr.upTo t).state y i).fg.tree := by
-    rwa [Trace.upTo_state tr y ht]
-  rcases tree_casesWith hr.toLocalRun hy hX' with rfl | ⟨m, hm, hacc⟩
-  · simp [Params.genesisBlock] at ha
-  · obtain ⟨k, hkm, hs⟩ := hr.att_unforgeable y hy m a
-      (Or.inr ⟨X, ⟨true, hacc⟩, ha⟩) hav
-    exact ⟨k, hkm.trans hm, ((RunTrace.upTo_signAt tr).mp hs).2⟩
+/-- The rows of `y`'s tree at cut `i`, each signed at a cut `k < i` by a validator honest at
+that signing time, are sourced at that time by blocks satisfying `G`. -/
+def HonestRowsSourcedSigned (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n))
+    (G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop) (y : Fin sp.n) (i : Nat) : Prop :=
+  ∀ X ∈ (tr.state y i).fg.tree, ∀ a ∈ X.fgPayload, ∀ k < i, tr.SignAt a.val k a →
+    a.val ∈ H (tr.time k) → ∃ S, G S ∧ IsHonestSourceAt tr H S a.T (tr.time k)
 
-/-- Signing-source provenance and earlier source compatibility supply the read's rows. -/
-theorem rows_sourced_with {y : Fin sp.n} {i : Nat} {t : Time}
-    (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+omit D in
+theorem honestRowsSourcedSigned_iff {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+    {y : Fin sp.n} {i : Nat} : HonestRowsSourcedSigned tr H G y i ↔
+      ∀ X ∈ (tr.state y i).fg.tree, ∀ a ∈ X.fgPayload, ∀ k < i, tr.SignAt a.val k a →
+        a.val ∈ H (tr.time k) → ∃ S, G S ∧ IsHonestSourceAt tr H S a.T (tr.time k) :=
+  Iff.rfl
+
+/-- Signing-source provenance and earlier source compatibility supply every row at its own
+signing time; no validator need be honest at the read. -/
+theorem rows_sourced_signed_with (y : Fin sp.n) {i : Nat} {t : Time}
+    (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t)
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hsrc : ∀ x k, k < i → x ∈ H (tr.time k) → ∀ ℓ S,
       AC.ToFGAt tr.projAC x k ℓ S → Compatible (tr.HonestBlocksAt H) S B) :
-    HonestRowsSourcedBy tr H (fun S => Compatible (tr.HonestBlocksAt H) S B) y i t := by
-  have hr := D.hrun.upTo ht0
-  refine honestRowsSourcedBy_iff.2 fun X hX a ha hav => ?_
-  obtain ⟨k, hki, S, hsign⟩ := held_row_signed_with D ht0 ht hy hX ha hav
-  have hsigned := (Trace.upTo_callAt tr).mpr ⟨ht k hki, hsign⟩
+    HonestRowsSourcedSigned tr H (fun S => Compatible (tr.HonestBlocksAt H) S B) y i := by
+  refine honestRowsSourcedSigned_iff.2 fun _ _ a _ k hki hsg hav => ?_
+  have hs0 := D.hrun.time_nonneg k
+  have hsh := (ht k hki).trans hth
+  have hr := D.hrun.upTo hs0
+  obtain ⟨S, hsign⟩ := hsg
+  have hsigned := (Trace.upTo_callAt tr).mpr ⟨le_rfl, hsign⟩
   obtain ⟨j, rfl, ℓ, hj, hcl, _, hC, hfg⟩ :=
-    attest_sourceWith (D.signingSources t ht0) hav hsigned
+    attest_sourceWith (D.signingSources _ hs0) hav hsigned
   obtain ⟨hjt, hj⟩ := (Trace.upTo_callAt tr).mp hj
-  have beforej : ∀ q < j, tr.time q ≤ t := fun q hq => ht q (by omega)
-  have beforej1 : ∀ q < j + 1, tr.time q ≤ t := fun q hq => ht q (by omega)
+  have beforej : ∀ q < j, tr.time q ≤ tr.time (j + 1) :=
+    fun q hq => D.hrun.time_mono (by omega)
+  have beforej1 : ∀ q < j + 1, tr.time q ≤ tr.time (j + 1) :=
+    fun q hq => D.hrun.time_mono (by omega)
   rw [Trace.upTo_state tr a.val beforej] at hC
   rw [Trace.upTo_state tr a.val beforej1, Trace.upTo_state tr a.val beforej] at hfg
   have hvj := D.hrun.antitone hjt hav
@@ -118,10 +120,9 @@ theorem rows_sourced_with {y : Fin sp.n} {i : Nat} {t : Time}
     rw [hframe] at h
     rw [hfg]
     exact h.1
-  have hT := createAtt_T (D.hrun.cutLaw a.val (j + 1) _ hsign
-    (D.hrun.antitone (ht _ hki) hav)).1
+  have hT := createAtt_T (D.hrun.cutLaw a.val (j + 1) _ hsign hav).1
   obtain ⟨⟨E, _, hEr, _, _, hET⟩, _⟩ :=
-    D.geometry.entry a.val (j + 1) t ht0 hth beforej1 hav S hSt
+    D.geometry.entry a.val (j + 1) _ hs0 hsh beforej1 hav S hSt
   rw [← hEr, hET] at hT
   refine ⟨S, hsrc a.val j (by omega) hvj ℓ S hto, isHonestSourceAt_iff.2 ?_⟩
   exact ⟨a.val, j + 1, hav, beforej1, hSt, hT.symm⟩
@@ -142,7 +143,8 @@ theorem source_entry_compatible_with {t : Time} (ht0 : 0 ≤ t) (hth : t ≤ hor
   · exact Or.inl ((hES.mono hsub).trans h)
   · exact Anc.total D.coherent (hES.mono hsub) h
 
-/-- Both caches are compatible using their own selected naming certificates. -/
+/-- Both caches are compatible: each non-genesis cache is named by a row signed while honest,
+whose source at that signing time is a `G`-block. -/
 theorem caches_compatible_with {y : Fin sp.n} {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -150,7 +152,7 @@ theorem caches_compatible_with {y : Fin sp.n} {i : Nat} {t : Time}
       Set (AC.Blk sp.n (List (FG.Att sp.n)))),
       X.root = sp.genesisRoot → Compatible (tr.HonestBlocksAt H) X B)
     {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
-    (hsrc : HonestRowsSourcedBy tr H G y i t)
+    (hsrc : HonestRowsSourcedSigned tr H G y i)
     (hGB : ∀ S, G S → Compatible (tr.HonestBlocksAt H) S B) :
     Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.F B ∧
       Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.J B := by
@@ -159,31 +161,30 @@ theorem caches_compatible_with {y : Fin sp.n} {i : Nat} {t : Time}
       Set (AC.Blk sp.n (List (FG.Att sp.n)))),
       X ∈ (tr.state y i).fg.tree → Compatible (tr.HonestBlocksAt H) X B := by
     intro X hX hheld
-    apply Healing.Growing.selected_cache_compatible D.factsFG ht0 ht hy
-      (fun cfg Q root j hc => D.cacheBudget y i t t cfg Q root j ht0 ht hy le_rfl hth hc)
-      D.coherent (fun Z hZ => ⟨y, i, t, ht0, ht, hy, hZ⟩) hX hheld (hgenesis X hX)
-    intro Z hZ a ha hav
-    obtain ⟨S, hS, hs⟩ := honestRowsSourcedBy_iff.1 hsrc Z hZ a ha hav
-    exact source_entry_compatible_with D ht0 hth hs (hGB S hS)
+    rcases D.cacheSigned y i t ht0 hth ht hy X hX with hg | ⟨Z, hZ, a, ha, haT, k, hki, hsg, hak⟩
+    · exact hgenesis X hX hg
+    obtain ⟨S, hS, hs⟩ := honestRowsSourcedSigned_iff.1 hsrc Z hZ a ha k hki hsg hak
+    obtain ⟨E, hE, hEr, hEB⟩ := source_entry_compatible_with D (D.hrun.time_nonneg k)
+      ((ht k hki).trans hth) hs (hGB S hS)
+    obtain rfl : X = E :=
+      D.coherent.1 ⟨y, i, t, ht0, ht, hy, hheld⟩ hE (haT.symm.trans hEr.symm)
+    exact hEB
   exact ⟨all _ (Or.inr rfl) hcache.1, all _ (Or.inl rfl) hcache.2.1⟩
 
-/-- A retained crossing certificate has a compatible source at the bounded read. -/
+/-- A retained crossing certificate has a source at the signing time of a row naming it. -/
 theorem crossing_source_with {y : Fin sp.n} {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (ht : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
     {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
-    (hsrc : HonestRowsSourcedBy tr H G y i t)
+    (hsrc : HonestRowsSourcedSigned tr H G y i)
     {W : AC.Blk sp.n (List (FG.Att sp.n))} (hW : W ∈ (tr.state y i).fg.tree)
     {j : Nat} (hj1 : 1 ≤ j) (hj2 : j < ((tr.state y i).fg.σ W.root).h) :
     ∃ E ∈ (tr.state y i).fg.tree, (tr.state y i).fg.Anc E W ∧
       ((tr.state y i).fg.σ E.root).h = j ∧ ((tr.state y i).fg.σ E.root).Th = E.root ∧
-      ∃ S, G S ∧ IsHonestSourceAt tr H S E.root t := by
-  obtain ⟨E, hE, hEW, hEh, hET, cfg, Q, hc, hrows⟩ :=
+      ∃ s, 0 ≤ s ∧ s ≤ t ∧ ∃ S, G S ∧ IsHonestSourceAt tr H S E.root s := by
+  obtain ⟨E, hE, hEW, hEh, hET, X, hX, a, ha, haT, k, hki, hsg, hak⟩ :=
     D.crossing y i t ht0 hth ht hy W hW j hj1 hj2
-  obtain ⟨v, hv, hvH⟩ := D.factsFG.cache_honest y i cfg Q E.root j t hc
-    (D.cacheBudget y i t t cfg Q E.root j ht0 ht hy le_rfl hth hc)
-  obtain ⟨X, hX, _, a, ha, rfl, haT⟩ := hrows v hv
-  obtain ⟨S, hS, hs⟩ := honestRowsSourcedBy_iff.1 hsrc X hX a ha hvH
-  exact ⟨E, hE, hEW, hEh, hET, S, hS, haT ▸ hs⟩
+  obtain ⟨S, hS, hs⟩ := honestRowsSourcedSigned_iff.1 hsrc X hX a ha k hki hsg hak
+  exact ⟨E, hE, hEW, hEh, hET, tr.time k, D.hrun.time_nonneg k, ht k hki, S, hS, haT ▸ hs⟩
 
 end Consensus.Goldilocks.Compose.Growing
 

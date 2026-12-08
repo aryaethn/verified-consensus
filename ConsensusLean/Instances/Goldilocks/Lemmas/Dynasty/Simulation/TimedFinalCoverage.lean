@@ -389,7 +389,7 @@ theorem final_anchors_captured (Q : FinalQueryAt S A V cfg M)
     (final_anchor_admitted Q ha hh hbudget)
   have capture := native_boundary_finalized_capture S policy Q.run.2 Q.hn
     Q.valid Q.noCollision deadline0 reader.1 reader.2 hpos cache
-  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using capture
+  simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using capture
 
 /-- Captured anchors carry their real decoded block time into the actual
 finalized read; neither root membership nor decoder metadata is assumed. -/
@@ -410,6 +410,57 @@ theorem final_anchors_read (Q : FinalQueryAt S A V cfg M)
       Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
   exact Q.read_of_capture
     (final_anchors_captured Q B k hpos ha hh hbudget hchain hsteps hspan) hfresh
+
+/-- The capture of `final_anchors_captured` from honest ancestry between
+consecutive anchors. -/
+theorem final_anchors_captured_of_pairs (Q : FinalQueryAt S A V cfg M)
+    (B : Fin 4 → Blk Q.params) (k : Nat)
+    (hpos : 0 < (B 0).slot)
+    (ha : Q.trace.AcceptAt (B 3).proposer k (B 3))
+    (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer (Q.trace.time k))
+    (hbudget : Q.trace.time k + Q.params.Δ ≤ Q.deadline)
+    (hpair : ∀ a : Fin 3, Anc (Q.trace.HonestBlocksAt
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ))
+    (hsteps : ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ))
+    (hspan : (B 3).slot ≤ (B 0).slot + S.δt) :
+    B 0 ∈ (stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+      Q.run.2 Q.hn Q.reader Q.cut).fg.chains
+      (stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+        Q.run.2 Q.hn Q.reader Q.cut).fg.F.root := by
+  have h23 := hpair 2
+  have h12 := (hpair 1).trans h23
+  have h03 := (hpair 0).trans h12
+  refine final_anchors_captured Q B k hpos ha hh hbudget ?_ hsteps hspan
+  rintro ⟨_ | _ | _ | _ | n, hn⟩
+  · exact h03
+  · exact h12
+  · exact h23
+  · exact .refl
+  · omega
+
+/-- **Final progress from an anchor chain.** Per final query, four accepted
+anchors within the timeout, the first fresh and positive, the last ready with
+publication slack, with honest ancestry and an anchor step between consecutive
+anchors. Ancestry to the last anchor and the read are derived; the chain and
+steps are the suppliers' (`final_anc_of_duty_head`, `final_anchor_step`). -/
+theorem final_progress_of_anchor_chain (C : Valset.Advertisement V) (K : DynamicContract S A)
+    (anchors : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+      ∀ Q : FinalQueryAt S A V cfg M, ∃ (B : Fin 4 → Blk Q.params) (k : Nat),
+        0 < (B 0).slot ∧ Q.trace.AcceptAt (B 3).proposer k (B 3) ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer (Q.trace.time k) ∧
+        Q.trace.time k + Q.params.Δ ≤ Q.deadline ∧
+        (B 3).slot ≤ (B 0).slot + S.δt ∧
+        Q.query ≤ Q.params.toParams.slotTime (B 0).slot ∧
+        (∀ a : Fin 3, Anc (Q.trace.HonestBlocksAt
+          (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
+        ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+          (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ)) :
+    Dynasty.FinalProgress S A V cfg C K := by
+  apply final_progress_of_capture S A V cfg C K
+  intro H M hM Q
+  obtain ⟨B, k, hpos, ha, hh, hbudget, hspan, hfresh, hpair, hsteps⟩ := anchors H M hM Q
+  exact ⟨B 0, final_anchors_captured_of_pairs Q B k hpos ha hh hbudget hpair hsteps hspan, hfresh⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 

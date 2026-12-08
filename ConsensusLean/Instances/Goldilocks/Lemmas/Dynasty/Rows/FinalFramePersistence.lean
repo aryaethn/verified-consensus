@@ -10,10 +10,10 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
-theorem final_viable_head_persists_at_cut (Q : FinalQueryAt S A V cfg M)
+theorem final_viable_head_persists_at_cut (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -71,7 +71,7 @@ theorem final_viable_head_persists_at_cut (Q : FinalQueryAt S A V cfg M)
       (fun q hq => hr.time_mono hq.le) hy)
     (Frame.ancestorCandidate_iff.mpr (Or.inr hvi))
 
-theorem final_viable_head_persists (Q : FinalQueryAt S A V cfg M)
+theorem final_viable_head_persists (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -89,7 +89,7 @@ theorem final_viable_head_persists (Q : FinalQueryAt S A V cfg M)
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn (Compose.projAC_callAt.mp hn)
   simpa only [hf, Node.frame_eq] using h
 
-theorem final_viable_head_persists_interval (Q : FinalQueryAt S A V cfg M)
+theorem final_viable_head_persists_interval (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)

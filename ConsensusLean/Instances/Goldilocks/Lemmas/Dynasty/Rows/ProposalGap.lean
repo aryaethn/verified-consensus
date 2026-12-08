@@ -8,11 +8,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- A ready selected duty constructs an actual native proposal, with no
 assumed successful return or propagation premise. -/
-theorem final_ready_proposes (Q : FinalQueryAt S A V cfg M)
+theorem final_ready_proposes (Q : HealthyQueryAt S A V cfg M cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
@@ -50,10 +50,10 @@ theorem final_ready_proposes (Q : FinalQueryAt S A V cfg M)
 /-- Pattern recurrence supplies actual proposals on every bounded slot window.
 The pattern-span reserve is explicit, rather than silently treating four-anchor
 recurrence as single-duty recurrence at the observation horizon. -/
-theorem final_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
+theorem final_proposal_gap (Q : HealthyQueryAt S A V cfg M cap) {s₀ N : Nat}
     (hs : max Q.start 0 + Q.grid.slotLen ≤ Q.grid.slotTime s₀)
     (hN : Q.grid.slotTime N + ((finalWindow A).span : Time) * Q.grid.slotLen +
-      Q.params.Δ ≤ Q.run.2.horizon) :
+      Q.params.Δ ≤ Q.stop) :
     ∀ a, s₀ ≤ a → a + (Q.index : Nat) ≤ N + 1 →
       ∃ x, a ≤ x ∧ x < a + (Q.index : Nat) ∧
         Q.run.2.key (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn x) ∉
@@ -68,16 +68,25 @@ theorem final_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
     exact_mod_cast haN
   have has : Q.grid.slotTime s₀ ≤ Q.grid.slotTime a :=
     mul_le_mul_of_nonneg_right (by exact_mod_cast ha) hL.le
+  have hpat : ((if cap = .final then finalWindow A else Pattern.single).span : Time) ≤
+      (finalWindow A).span := by
+    split_ifs
+    · exact le_rfl
+    · exact_mod_cast Nat.zero_le _
   have hend : Q.grid.slotTime a - Q.grid.slotLen +
-      ((⟨finalWindow A, Q.index, 1⟩ : Recurrence).len : Time) * Q.grid.slotLen ≤
+      ((⟨if cap = .final then finalWindow A else Pattern.single, Q.index, 1⟩ :
+        Recurrence).len : Time) * Q.grid.slotLen ≤
       Q.grid.slotTime N + ((finalWindow A).span : Time) * Q.grid.slotLen := by
     simp only [Recurrence.len, Nat.cast_add, TimeGrid.slotTime]
-    nlinarith [mul_le_mul_of_nonneg_right hcast hL.le]
-  obtain ⟨x, hxl, hxr, hready⟩ := final_query_recurrence Q
+    nlinarith [mul_le_mul_of_nonneg_right hcast hL.le, mul_le_mul_of_nonneg_right hpat hL.le]
+  obtain ⟨x, hxl, hxr, hready⟩ := query_recurrence Q
     (Q.grid.slotTime a - Q.grid.slotLen) (by linarith)
     (by linarith)
-    (by change _ ≤ Q.run.2.horizon; linarith)
-  have h0 : 0 ∈ (finalWindow A).offsets := by simp [finalWindow]
+    (by change _ ≤ Q.run.2.horizon; linarith [Q.stop_bounded])
+  have h0 : 0 ∈ (if cap = .final then finalWindow A else Pattern.single).offsets := by
+    split_ifs
+    · simp [finalWindow]
+    · simp [Pattern.single]
   have hxready := hready 0 h0
   rw [Nat.add_zero] at hxready
   have hlo : (a : Int) - 1 < (x : Int) := by
@@ -97,7 +106,7 @@ theorem final_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
   have hxt : Q.grid.slotTime x + Q.params.Δ ≤ Q.run.2.horizon := by
     have hm : Q.grid.slotTime x ≤ Q.grid.slotTime N :=
       mul_le_mul_of_nonneg_right (by exact_mod_cast hxN) hL.le
-    linarith
+    linarith [Q.stop_bounded]
   have hpositive : 0 < x := by
     apply Nat.pos_of_ne_zero
     intro he
@@ -131,7 +140,7 @@ theorem final_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
 /-- Every interval read by the native timed reset has an actual designated
 proposal. Query maturity pays the final pattern's unused tail and the honest
 hold, so the resulting honesty predicate is not horizon-clamped. -/
-theorem final_reset_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
+theorem final_reset_proposal_gap (Q : HealthyQueryAt S A V cfg M cap) {s₀ N : Nat}
     (hs : Q.start + 4 * Q.params.Δ ≤ Q.params.toParams.slotTime s₀)
     (hN : Q.params.toParams.slotTime N + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ <
@@ -173,11 +182,9 @@ theorem final_reset_proposal_gap (Q : FinalQueryAt S A V cfg M) {s₀ N : Nat}
     rw [hρ, hstart] at hN
     rw [← hgrid, hspan]
     change Q.params.toParams.slotTime N + ((3 * A.finalSlots : Nat) : Time) *
-      (4 * Q.run.1.ΔAC) + Q.run.1.ΔAC ≤ Q.run.2.horizon
+      (4 * Q.run.1.ΔAC) + Q.run.1.ΔAC ≤ Q.stop
     simp only [healMargin, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] at hm
-    have hq : Q.query ≤ Q.run.2.horizon :=
-      (le_add_of_nonneg_right (by positivity)).trans
-        (Q.latency_bounded.trans Q.deadline_bounded)
+    have hq : Q.query ≤ Q.stop := Q.query_stop
     have hk : 0 ≤ (S.k : Time) := Nat.cast_nonneg _
     have hX : 0 ≤ ((Q.index : Nat) : Time) := Nat.cast_nonneg _
     have hG : 0 ≤ (A.signGap : Time) := Nat.cast_nonneg _

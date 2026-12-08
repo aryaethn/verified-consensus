@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.GoldilocksBridge
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.GoldilocksHealing
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
@@ -46,28 +47,6 @@ variable {sp : ACParams}
   {proposer : Nat → Fin sp.n} {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
   {sign : Fin sp.n → Time → Bool} {G : Nat}
-
-/-- Selected execution reports are the actual available-chain source calls. -/
-theorem reportAt_iff_toFGAtWith
-    {law : OnBlockLaw sp.toParams (Payload sp.n)}
-    {labels : RunTrace.EventLabels (goldilocksNode sp)}
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
-      law labels proposer dg H tr ini ownOrigin)
-    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
-    {R : AC.Blk sp.n (List (FG.Att sp.n))} :
-    ReportAt tr y i R ↔ ∃ ℓ, AC.ToFGAt tr.projAC y i ℓ R := by
-  have hr := hrun.upTo (hrun.time_nonneg i)
-  have hs := Compose.projAC_stateWith hr.toLocalRun hy i
-  rw [RunTrace.upTo_projAC, Trace.upTo_state tr.projAC y
-    (fun _ hk => hrun.time_mono hk.le), Trace.upTo_state tr y
-    (fun _ hk => hrun.time_mono hk.le)] at hs
-  unfold ReportAt AC.ToFGAt
-  rw [hs]
-  refine exists_congr fun ℓ => ?_
-  rw [Compose.projAC_callAt]
-  rfl
 
 /-- An actual report of a node honest at it is an `ac_to_fg` call of the AC projection. -/
 theorem reportAt_iff_toFGAt {ini}

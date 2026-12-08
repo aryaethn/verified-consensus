@@ -31,8 +31,9 @@ theorem projected_ac_fg_stutter {y : Fin (Fintype.card V)} {q : Nat}
     timedMicroState_succ S P rho hn e.node i j hg, Node.cutPost_ac]
 
 /-- A successful honest scheduled duty supplies the exact local own-proposal witness,
-including the unchanged FG store and the canonical block constructor. -/
-theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+including the unchanged FG store and the canonical block constructor, and the duty
+releases that block's signed object at its slot time. -/
+theorem scheduled_ownProposalAt_released (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {v : V} {i s : Nat} (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
@@ -47,7 +48,8 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
       (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
       B.proposer = rho.ownKey v ∧
       (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
-      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
+      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 ∧
+      rho.releases v (blockObj (S.params (pubOf E) hn) B) ((S.params (pubOf E) hn).ts s) := by
   obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hslot, hprop, hpar, hin,
       hatts, hac, hroot, hpos⟩ :=
     scheduled_proposal_accepted_pair S P rho hn hv hcol hs he hsel hh hp
@@ -57,9 +59,16 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
   rw [hst, project_eq] at hstate
   have hpos' : (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
     rwa [projectedTrace_pos]
-  refine ⟨B, q, ?_, hslot, hprop, ?_, hpos'⟩
-  swap
+  refine ⟨B, q, ?_, hslot, hprop, ?_, hpos', ?_⟩
+  rotate_left
   · rw [projectedTrace_time]; exact htk
+  · have hrel := scheduled_proposal_released_txs S P rho hn hv hs he hsel _ _ _
+      (proposalPrefix_propose_eq S P rho hn hp)
+    have hb : B = ⟨B.root, B.parent, B.slot, B.proposer, B.input,
+        B.fgPayload, B.acPayload⟩ := rfl
+    rw [hb]
+    rw [hpar, hslot, hprop, hin, hatts, hac] at *
+    exact hrel
   rw [Compose.ownProposalAt_iff]
   refine ⟨l, hqp, hl, ?_, Nat.lt_succ_self _, hkp, ?_,
     projected_ac_fg_stutter S P rho hn hqp, d, p, ?_, ?_⟩
@@ -77,6 +86,52 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
     rw [hroot, headerOf_eq, hpar, hslot, hprop, hatts, hac]
     rfl
 
+/-- A successful honest scheduled duty supplies the exact local own-proposal witness,
+including the unchanged FG store and the canonical block constructor. -/
+theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {v : V} {i s : Nat} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
+    (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
+    ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
+      B.proposer = rho.ownKey v ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
+  obtain ⟨B, q, ho, hslot, hprop, ht, hpos, -⟩ :=
+    scheduled_ownProposalAt_released S P rho hn hv hcol hs he hsel hh hp
+  exact ⟨B, q, ho, hslot, hprop, ht, hpos⟩
+
+/-- A ready selected honest duty constructs a proposed and accepted block at its slot time
+and releases its signed object then. -/
+theorem ready_scheduled_ownProposalAt_released (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision)
+    {v : V} {i s : Nat} {c : Time} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    (hc : 4 * (S.params (pubOf E) hn).Δ ≤ c + 1)
+    (hw : ∀ u, max 0 ((S.params (pubOf E) hn).ts s - c - 1) ≤ u →
+      u ≤ (S.params (pubOf E) hn).ts s →
+        (nativeACTrace S P rho hn).awake (rho.ownKey v) u) :
+    ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
+      B.proposer = rho.ownKey v ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 ∧
+      rho.releases v (blockObj (S.params (pubOf E) hn) B) ((S.params (pubOf E) hn).ts s) := by
+  obtain ⟨k, l, _, _, ht, hstate⟩ := scheduled_proposal_call S P rho hn hv hs he hsel
+  obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw
+    ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+  rw [hstate] at hp
+  exact scheduled_ownProposalAt_released S P rho hn hv hcol hs he hsel hh hp
+
 /-- A ready selected honest duty constructs a proposed and accepted block at its slot time. -/
 theorem ready_scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {v : V} {i s : Nat} {c : Time} (hs : 0 < s)
@@ -92,11 +147,9 @@ theorem ready_scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.H
       B.proposer = rho.ownKey v ∧
       (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
       (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
-  obtain ⟨k, l, _, _, ht, hstate⟩ := scheduled_proposal_call S P rho hn hv hs he hsel
-  obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw
-    ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
-  rw [hstate] at hp
-  exact scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hh hp
+  obtain ⟨B, q, ho, hslot, hprop, ht, hpos, -⟩ :=
+    ready_scheduled_ownProposalAt_released S P rho hn hv hcol hs he hsel hh hc hw
+  exact ⟨B, q, ho, hslot, hprop, ht, hpos⟩
 
 end Consensus.Goldilocks.Dynasty
 

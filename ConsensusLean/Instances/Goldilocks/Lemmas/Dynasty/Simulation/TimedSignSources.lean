@@ -7,6 +7,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineState
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 
 public section
 
@@ -317,55 +318,6 @@ theorem signLaws_dutyCuts (v : V)
   · exact .nil _
 
 omit [DecidableEq V] in
-private theorem action_identity
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    let post :=
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn
-    (post.envelope.self, post.envelope.now) =
-      ((st.1 hn).envelope.self, (st.1 hn).envelope.now) := by
-  cases d with
-  | act s k => rfl
-  | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact propose_identity _ _ _ s
-  | pollPropose t =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact nodeTick_identity _ _ _
-  | poll t =>
-    dsimp only [protoOf, compiled, compile,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact pollBatch_identity _ _ (t : Time)
-
-omit [DecidableEq V] in
-private theorem dutyStep_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    let post := (rho.dutyStep v nd d).1.st.1 hn
-    (post.envelope.self, post.envelope.now) =
-      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
-  classical
-  unfold Model.Run.dutyStep
-  split
-  · apply Model.releaseAll_invariant
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
-      (fun st => ((st.1 hn).envelope.self, (st.1 hn).envelope.now) =
-        ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now))
-      rho.hash (rho.ownKey v)
-    · intro st o hs _ h
-      exact (recordOwn_identity (st.1 hn) o hs).trans h
-    · exact action_identity S P hn nd.st d
-  · rfl
-
-omit [DecidableEq V] in
 theorem signLaws_dutiesCuts (v : V)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
@@ -378,7 +330,7 @@ theorem signLaws_dutiesCuts (v : V)
     apply Node.signLaws_append
     · exact signLaws_dutyCuts S P rho hn _ _ _
     · rw [foldl_dutyCuts]
-      have h := dutyStep_identity S P rho hn v nd d
+      have h := dutyStep_envelope_identity S P rho hn v nd d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht

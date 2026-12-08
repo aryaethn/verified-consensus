@@ -33,20 +33,24 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
     have hmem := hh.1
     rw [Q.mem_keys] at hmem
     rwa [min_eq_left hhor] at hmem
-  have hq := final_query_after_ready Q
+  have hq := final_query_after_ready Q.toHealthyQueryAt
   change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at hq
   have hΔ := Q.run.1.ΔAC_pos
   have hg := le_max_left Q.gst 0
   have hz := le_max_right Q.gst 0
   have hq' := (le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0).trans hq
   have hreserve : Q.query + Q.run.1.ΔAC ≤ Q.deadline := by
-    have hnon : 0 ≤ ((goldilocksContract A (contract_coefficients S A)).params.latency
-      .final Q.index : Time) := Int.natCast_nonneg _
+    have h1 : 1 ≤ (goldilocksContract A (contract_coefficients S A)).params.latency
+        .final Q.index := by
+      change 1 ≤ 4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1
+      omega
+    have hone : (1 : Time) ≤ ((goldilocksContract A (contract_coefficients S A)).params.latency
+      .final Q.index : Time) := by exact_mod_cast h1
     have h := Q.reserve
     push_cast at h
     nlinarith
   have hr : Q.run.2.point.Ready Q.duration (Q.run.2.key Q.readerKey) Q.deadline := by
-    simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
+    simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
   obtain ⟨j, hj, _, hc, _⟩ := accepted_block_before_ready_boundary S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
     hnet Q.cut_bound Q.deadline_bounded hx ha hr
@@ -99,17 +103,17 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
     have hmem := hh.1
     rw [Q.mem_keys] at hmem
     rwa [min_eq_left hhor] at hmem
-  have hq := final_query_after_ready Q
+  have hq := final_query_after_ready Q.toHealthyQueryAt
   change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at hq
   have hΔ := Q.run.1.ΔAC_pos
   have hq' := (le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0).trans hq
   have hd : Q.query ≤ Q.deadline := by
     have h := Q.reserve
     have hn : 0 ≤ (((goldilocksContract A (contract_coefficients S A)).params.latency
-      .final Q.index + 1 : Nat) : Time) := Int.natCast_nonneg _
+      .final Q.index : Nat) : Time) := Int.natCast_nonneg _
     exact le_trans (le_add_of_nonneg_right (mul_nonneg hn hΔ.le)) h
   have hr : Q.run.2.point.Ready Q.duration (Q.run.2.key Q.readerKey) Q.deadline := by
-    simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
+    simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready
   apply accepted_ready_reader_accepts_at_boundary S (fun n => (cfg.policies M n).toFGPolicy)
     Q.run.2 Q.hn Q.valid Q.noCollision hnet Q.cut_bound Q.deadline_bounded hx ha
     (by change Q.run.1.ΔAC ≤ 19 * Q.run.1.ΔAC + 1; linarith) hb

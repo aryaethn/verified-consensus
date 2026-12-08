@@ -100,8 +100,10 @@ public import ConsensusLeanTest.Goldilocks.Compose.ProjectionRejection
 public import ConsensusLeanTest.Goldilocks.Compose.Restart
 public import ConsensusLeanTest.Goldilocks.Compose.Statements
 public import ConsensusLeanTest.Goldilocks.Compose.ThresholdRejections
+public import ConsensusLeanTest.Goldilocks.Dynasty.ChangesCounterexample
 public import ConsensusLeanTest.Goldilocks.Dynasty.Coverage
 public import ConsensusLeanTest.Goldilocks.Dynasty.QuorumTests
+public import ConsensusLeanTest.Goldilocks.Dynasty.WitnessRowsCounterexample
 public import ConsensusLeanTest.Goldilocks.FG.AccountableTightness
 public import ConsensusLeanTest.Goldilocks.FG.Aggregation
 public import ConsensusLeanTest.Goldilocks.FG.ConflictChains
