@@ -35,7 +35,13 @@ stores of the run read as witnessed stores (`KStore.ofStore`: today's rules, `K 
   `accepted_voter_tree_at`).
 
 `viable_at_vote_witnessed_at` is G4 as `ViableAtVote.inl`: under Hi, or under Lo with a supported
-head above `P`. -/
+head above `P`.
+
+Left for Stage A/B (today's run supplies them): `KStore.ofStore` and `wReachable_ofStore`
+(`Witnessed/Embed`), the occurrence of the honest `K`s (`kOccurrence_ofStore`), the signer's
+source height, entry and original times read through today's cut law (`rows_supported_signed_at`,
+`rows_sourced_signed_by`), and the post-stop relay service behind `ReceiverServiceAfterAt` (timed
+tree and AC acceptance of each supported head, not `K` retention). -/
 
 namespace Consensus.Goldilocks.Compose.Growing
 

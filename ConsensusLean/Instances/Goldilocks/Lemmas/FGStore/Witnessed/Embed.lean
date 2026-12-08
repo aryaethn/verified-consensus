@@ -18,7 +18,10 @@ tree holds, and is accepted by `stateTransitionW` with the same state
 So the witnessed frame lemmas apply to the runs of today's rules with `K = Σ.T`, where the
 `occurrence` premise of `WitnessedRead` is the injectivity of the honest blocks. This checks the
 instantiation of the witnessed frame argument in the existing outage run; once Stage A puts `K` in
-the trace, `ofStore` is replaced by the trace's store and `occurrence` by Stage A's bridge. -/
+the trace, `ofStore` is replaced by the trace's store and `occurrence` by Stage A's bridge. Under
+the witnessed rules this module does not apply: it rests on `gated_eq_Th_of_stateTransition` and
+on normalization being the identity for blocks valid today (`stateTransitionW_of_stateTransition`);
+Stage A/B replace it with reachability through the real handler, `keep` and the gate. -/
 
 namespace Consensus.Goldilocks
 

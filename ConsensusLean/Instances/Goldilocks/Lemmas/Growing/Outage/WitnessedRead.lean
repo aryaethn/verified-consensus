@@ -20,8 +20,17 @@ time `t` (`witnessedRead_by`: honesty and the fault bound at `t`, cuts `≤ n` w
   viable-ancestor candidate (`KStore.held_candidate_of_rows_below`: the top frame through `Σ.J`,
   a wider frame through the named block of the honest crossing row at `h_max − 1`).
 
-With Stage A's `K` in the trace, `ofStore` becomes the trace's store and the `occurrence` field of
-`WitnessedRead` is Stage A's bridge; the rest reads only trees. -/
+`witnessedRead_of` takes any witnessed stores of the run (reachable, with the run's trees) and the
+named premise `KOccurrence`; only `witnessedRead_by` reads `K = Σ.T`, through
+`kOccurrence_ofStore`.
+
+Left for Stage A/B (today's run supplies them; under witnessed rules they are to be replaced):
+`KStore.ofStore` and `wReachable_ofStore` (`Witnessed/Embed`: a real handler, `keep` and gate
+reachability of the trace's stores), `kOccurrence_ofStore` (run-authenticated occurrence of every
+kept block), the source projections of `rows_sourced_signed_by` (`Sources`: the signer's source
+height and entry and its original times through today's cut law), and the post-stop relay service
+behind the receiver service used at a restored vote (timed tree and AC acceptance, not `K`
+retention). -/
 
 namespace Consensus.Goldilocks.Compose.Growing
 
@@ -32,27 +41,64 @@ variable {sp : ACParams}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 
-/-- **The universe bridge at a read time.** The stores of the run at cuts `≤ n`, every cut before
-`n` at a time `≤ t`, read as witnessed stores, with honesty at `t` and `U = tr.HonestBlocksAt H`;
-every `K` is a tree, so `occurrence` is the coherence of `U`. -/
-theorem witnessedRead_by (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+/-- **Run-authenticated occurrence of the honest `K`s** (the premise Stage A must supply): no two
+distinct blocks of `U = tr.HonestBlocksAt H` and of the `K`s of the stores `st x k`, for `x`
+honest at `t` and cuts `k ≤ n`, share a root. In a run whose `K` holds blocks off every tree
+(witnesses kept off `Σ.F`, nested dependencies) this is the authenticated occurrence of every kept
+block; today's run supplies it because each `K` is its tree (`kOccurrence_ofStore`). -/
+def KOccurrence (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n))
+    (st : Fin sp.n → Nat → KStore sp.toParams (goldilocksNode sp).Payload) (t : Time) (n : Nat) :
+    Prop :=
+  ∀ B ∈ tr.HonestBlocksAt H ∪ KStore.HonestKept st (H t) n,
+    ∀ C ∈ tr.HonestBlocksAt H ∪ KStore.HonestKept st (H t) n, B.root = C.root → B = C
+
+theorem kOccurrence_iff {st : Fin sp.n → Nat → KStore sp.toParams (goldilocksNode sp).Payload}
+    {t : Time} {n : Nat} : KOccurrence tr H st t n ↔
+      ∀ B ∈ tr.HonestBlocksAt H ∪ KStore.HonestKept st (H t) n,
+        ∀ C ∈ tr.HonestBlocksAt H ∪ KStore.HonestKept st (H t) n, B.root = C.root → B = C :=
+  Iff.rfl
+
+/-- **The universe bridge at a read time, for any witnessed stores of the run.** Stores `st x k`
+of the nodes honest at `t`, at cuts `≤ n` (every cut before `n` at a time `≤ t`), reachable under
+the witnessed rules, whose trees are the run's trees, with run-authenticated occurrence of their
+`K`s (`KOccurrence`): a witnessed read with honesty at `t` and `U = tr.HonestBlocksAt H`. Nothing
+here reads `K = Σ.T`. -/
+theorem witnessedRead_of (hnc : NoCollRun dg tr)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    {st : Fin sp.n → Nat → KStore sp.toParams (goldilocksNode sp).Payload} {n : Nat} {t : Time}
+    (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t)
+    (hreach : ∀ x ∈ H t, ∀ k ≤ n, KStore.WReachable (goldilocksNode sp).genesisPayload (st x k))
+    (htree : ∀ x ∈ H t, ∀ k ≤ n, (st x k).tree = (tr.state x k).fg.tree)
+    (hocc : KOccurrence tr H st t n) :
+    KStore.WitnessedRead (goldilocksNode sp).genesisPayload st (H t) n (tr.HonestBlocksAt H) :=
+  ⟨hreach, fun x hx k hk B hB => ⟨x, k, t, ht0, fun k' hk' => ht k' (by omega), hx,
+      htree x hx k hk ▸ hB⟩, honestBlocksAt_coherent hrun hnc,
+    fun B hB => (honestAt_genesis_anc hrun hB).2, hocc⟩
+
+/-- Today's run supplies the occurrence of its `K`s, each `K` being its tree (`ofStore`). Stage A
+replaces this with run-authenticated occurrence. -/
+theorem kOccurrence_ofStore (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {n : Nat} {t : Time} (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) :
-    KStore.WitnessedRead (goldilocksNode sp).genesisPayload
-      (fun x k => KStore.ofStore (tr.state x k).fg) (H t) n (tr.HonestBlocksAt H) := by
+    KOccurrence tr H (fun x k => KStore.ofStore (tr.state x k).fg) t n := by
   have hU := honestBlocksAt_coherent hrun hnc
-  have hsub : ∀ x ∈ H t, ∀ k ≤ n,
-      (KStore.ofStore (tr.state x k).fg).tree ⊆ tr.HonestBlocksAt H :=
-    fun x hx k hk B hB => ⟨x, k, t, ht0, fun k' hk' => ht k' (by omega), hx, hB⟩
   have hK : KStore.HonestKept (fun x k => KStore.ofStore (tr.state x k).fg) (H t) n ⊆
       tr.HonestBlocksAt H := by
     intro B hB
     obtain ⟨x, hx, k, hk, hBK⟩ := KStore.mem_honestKept.1 hB
     rw [KStore.ofStore_keptSet] at hBK
-    exact hsub x hx k hk hBK
-  refine ⟨fun x hx k hk => KStore.wReachable_ofStore
-      (Healing.Growing.fg_reachable_at hrun ht0 (fun k' hk' => ht k' (by omega)) hx),
-    hsub, hU, fun B hB => (honestAt_genesis_anc hrun hB).2, fun B hB C hC he => ?_⟩
-  exact hU.1 (hB.elim id fun h => hK h) (hC.elim id fun h => hK h) he
+    exact ⟨x, k, t, ht0, fun k' hk' => ht k' (by omega), hx, hBK⟩
+  exact fun B hB C hC he => hU.1 (hB.elim id fun h => hK h) (hC.elim id fun h => hK h) he
+
+/-- **The universe bridge at a read time, on today's run** (`witnessedRead_of` with `ofStore` and
+`kOccurrence_ofStore`). -/
+theorem witnessedRead_by (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {n : Nat} {t : Time} (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) :
+    KStore.WitnessedRead (goldilocksNode sp).genesisPayload
+      (fun x k => KStore.ofStore (tr.state x k).fg) (H t) n (tr.HonestBlocksAt H) :=
+  witnessedRead_of hnc hrun ht0 ht
+    (fun x hx k hk => KStore.wReachable_ofStore
+      (Healing.Growing.fg_reachable_at hrun ht0 (fun k' hk' => ht k' (by omega)) hx))
+    (fun _ _ _ _ => rfl) (kOccurrence_ofStore hrun hnc ht0 ht)
 
 /-- The rows of a reader's tree, sourced with their signing records by blocks compatible with
 `B`, as the witnessed source premise. -/
