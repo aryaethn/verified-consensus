@@ -116,6 +116,93 @@ theorem held_marker_clocks (S : Setup) (P : ∀ n, PolicyConfig n)
     exact le_of_eq (congrArg _ hlast.symm)
 
 
+/-- **A held handoff entry from two finalizing advances, within a longer chain.** As
+`held_handoff_entry_root` for a held chain that continues after `Y₂` by `tail`, and the entry
+time is at most the slot time of `Y₂`. -/
+theorem held_handoff_entry_window (S : Setup) (P : ∀ n, PolicyConfig n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
+    (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    {pre mid tail : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
+    {s₁ u w : ChainState (Fintype.card V) (PolicyApp (P _).toFGPolicy)}
+    (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁]) = some s₁)
+    (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁] ++ mid) = some u)
+    (h₂ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } u Y₂ = some w)
+    (hadv : u.h < w.h) (hfin : Y₁.slot ≤ w.slots w.F)
+    (hl' : ParentLinked S.genesisRoot (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail))
+    (hg' : ∀ B ∈ pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail, B.root ≠ S.genesisRoot)
+    (hm' : ∀ x ∈ pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail,
+      ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x)
+    {L : List Nat} (hL : (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail).map (·.root) = L)
+    {τ : Time} (hτ : τ ≤ (S.params (Model.pubOf r.1) hn).toParams.slotTime (s₁.slots s₁.F)) :
+    ∃ lpre h f lpost, L.flatMap (AsChainShape.decoder S P r).entries =
+        lpre ++ Valset.Entry.handoff h f :: lpost ∧
+      τ ≤ (AsChainShape.interface S P).entryTime r L lpre.length ∧
+      τ ≤ (AsChainShape.interface S P).entryFinalizedTime r L lpre.length ∧
+      (AsChainShape.interface S P).entryTime r L lpre.length ≤
+        (S.params (Model.pubOf r.1) hn).toParams.slotTime Y₂.slot ∧
+      ∃ root ∈ L, (AsChainShape.decoder S P r).marker root = some (h, f) ∧
+        (AsChainShape.interface S P).entryFinalizedEpoch r L lpre.length =
+          (AsChainShape.decoder S P r).epochOf ((AsChainShape.decoder S P r).slot
+            ((AsChainShape.finalizedPrefix S (fun n => (P n).toFGPolicy) r root).getLastD
+              S.genesisRoot)) := by
+  have hw : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁] ++ mid ++ [Y₂]) = some w := by
+    dsimp only [Params.fg] at hu h₂ ⊢
+    rw [replay_append, hu]; exact h₂
+  have hl := ((parentLinked_append _ _ _).mp hl').1
+  have hg : ∀ B ∈ pre ++ [Y₁] ++ mid ++ [Y₂], B.root ≠ S.genesisRoot :=
+    fun B hB => hg' B (List.mem_append_left _ hB)
+  have hm : ∀ x ∈ pre ++ [Y₁] ++ mid ++ [Y₂],
+      ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x :=
+    fun x hx => hm' x (List.mem_append_left _ hx)
+  obtain ⟨pre', M, a, b, -, hM, -, hfs⟩ := marker_of_two_advances _ h₁ hu h₂ hadv hfin
+    (held_freshRoots S _ r hn hv hcol v i hi hh hw hl hg hm)
+  obtain ⟨hmk, htime, hfint⟩ := held_marker_clocks S P r hn hv hcol v i hi hh hM hl hg hm
+  obtain ⟨⟨suf, hsuf⟩, -, ht, -⟩ := (markerAt_iff _ _ _ _ _ _).mp hM
+  change List (FGBlock (Fintype.card V)) at pre' suf
+  change FGBlock (Fintype.card V) at M
+  change pre' ++ [M] ++ suf = pre ++ [Y₁] ++ mid ++ [Y₂] at hsuf
+  have hsub : ∀ x ∈ pre' ++ [M], x ∈ pre ++ [Y₁] ++ mid ++ [Y₂] :=
+    fun x hx => hsuf ▸ List.mem_append_left _ hx
+  have hfull := markerAt_replay hM
+  have hle := replay_finalized_le _ hfull (held_freshRoots S _ r hn hv hcol v i hi hh hfull
+    ((parentLinked_append _ _ _).mp (hsuf ▸ hl)).1 (fun B hB => hg B (hsub B hB))
+    (fun x hx => hm x (hsub x hx)))
+  rw [(stateTransition_latest _ ht).2] at hle
+  have mono := (S.params (Model.pubOf r.1) hn).toParams.slotTime_strictMono.monotone
+  let D := AsChainShape.decoder S P r
+  let reqs := (D.decode (D.input M.root)).map
+    fun x => Valset.Entry.request x (D.epochOf (D.slot M.root))
+  have hent : D.entries M.root =
+      reqs ++ [Valset.Entry.handoff b.cfg.app.epoch b.cfg.app.finalizedEpoch] := by
+    simp only [Valset.Decoder.entries, D, reqs, hmk]; rfl
+  have hLeq : L = pre'.map (·.root) ++ M.root :: (suf ++ tail).map (·.root) := by
+    rw [← hL, ← hsuf]; simp
+  obtain ⟨hT, hFE, hFT⟩ := entry_clocks S P r (pre'.map (·.root)) ((suf ++ tail).map (·.root))
+    M.root reqs.length (by rw [hent]; simp)
+  have hMs : M.slot ≤ Y₂.slot := by
+    have := (replay_slots _ hw).1 M (hsuf ▸ List.mem_append_left _
+      (List.mem_append_right _ (List.mem_singleton_self _)))
+    rwa [(stateTransition_latest _ h₂).2] at this
+  refine ⟨(pre'.map (·.root)).flatMap D.entries ++ reqs, b.cfg.app.epoch,
+    b.cfg.app.finalizedEpoch, ((suf ++ tail).map (·.root)).flatMap D.entries, ?_, ?_, ?_⟩
+  · rw [hLeq, List.flatMap_append, List.flatMap_cons, hent]; simp [D]
+  · rw [hLeq, List.length_append, hT, htime]
+    exact hτ.trans (mono (hfs.trans hle))
+  · refine ⟨by rw [hLeq, List.length_append, hFT]; exact hτ.trans ((mono hfs).trans hfint),
+      by rw [hLeq, List.length_append, hT, htime]; exact mono hMs,
+      M.root, by rw [hLeq]; simp, hmk, ?_⟩
+    rw [hLeq, List.length_append, hFE]
+
+
 /-- **A held handoff entry from two finalizing advances, with its marker block.** As
 `held_handoff_entry`, and the entry is the marker of a root of `L` whose decoder marker carries
 the entry's epochs, with the entry's finalized epoch read at that root. -/
@@ -150,44 +237,11 @@ theorem held_handoff_entry_root (S : Setup) (P : ∀ n, PolicyConfig n)
           (AsChainShape.decoder S P r).epochOf ((AsChainShape.decoder S P r).slot
             ((AsChainShape.finalizedPrefix S (fun n => (P n).toFGPolicy) r root).getLastD
               S.genesisRoot)) := by
-  have hw : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁] ++ mid ++ [Y₂]) = some w := by
-    dsimp only [Params.fg] at hu h₂ ⊢
-    rw [replay_append, hu]; exact h₂
-  obtain ⟨pre', M, a, b, -, hM, -, hfs⟩ := marker_of_two_advances _ h₁ hu h₂ hadv hfin
-    (held_freshRoots S _ r hn hv hcol v i hi hh hw hl hg hm)
-  obtain ⟨hmk, htime, hfint⟩ := held_marker_clocks S P r hn hv hcol v i hi hh hM hl hg hm
-  obtain ⟨⟨suf, hsuf⟩, -, ht, -⟩ := (markerAt_iff _ _ _ _ _ _).mp hM
-  change List (FGBlock (Fintype.card V)) at pre' suf
-  change FGBlock (Fintype.card V) at M
-  change pre' ++ [M] ++ suf = pre ++ [Y₁] ++ mid ++ [Y₂] at hsuf
-  have hsub : ∀ x ∈ pre' ++ [M], x ∈ pre ++ [Y₁] ++ mid ++ [Y₂] :=
-    fun x hx => hsuf ▸ List.mem_append_left _ hx
-  have hfull := markerAt_replay hM
-  have hle := replay_finalized_le _ hfull (held_freshRoots S _ r hn hv hcol v i hi hh hfull
-    ((parentLinked_append _ _ _).mp (hsuf ▸ hl)).1 (fun B hB => hg B (hsub B hB))
-    (fun x hx => hm x (hsub x hx)))
-  rw [(stateTransition_latest _ ht).2] at hle
-  have mono := (S.params (Model.pubOf r.1) hn).toParams.slotTime_strictMono.monotone
-  let D := AsChainShape.decoder S P r
-  let reqs := (D.decode (D.input M.root)).map
-    fun x => Valset.Entry.request x (D.epochOf (D.slot M.root))
-  have hent : D.entries M.root =
-      reqs ++ [Valset.Entry.handoff b.cfg.app.epoch b.cfg.app.finalizedEpoch] := by
-    simp only [Valset.Decoder.entries, D, reqs, hmk]; rfl
-  have hLeq : L = pre'.map (·.root) ++ M.root :: suf.map (·.root) := by
-    rw [← hL, ← hsuf]; simp
-  obtain ⟨hT, hFE, hFT⟩ := entry_clocks S P r (pre'.map (·.root)) (suf.map (·.root)) M.root
-    reqs.length (by rw [hent]; simp)
-  refine ⟨(pre'.map (·.root)).flatMap D.entries ++ reqs, b.cfg.app.epoch,
-    b.cfg.app.finalizedEpoch, (suf.map (·.root)).flatMap D.entries, ?_, ?_, ?_⟩
-  · rw [hLeq, List.flatMap_append, List.flatMap_cons, hent]; simp [D]
-  · rw [hLeq, List.length_append, hT, htime]
-    exact hτ.trans (mono (hfs.trans hle))
-  · refine ⟨by rw [hLeq, List.length_append, hFT]; exact hτ.trans ((mono hfs).trans hfint),
-      M.root, by rw [hLeq]; simp, hmk, ?_⟩
-    rw [hLeq, List.length_append, hFE]
-
+  obtain ⟨lpre, h, f, lpost, he, ht, hft, -, hroot⟩ :=
+    held_handoff_entry_window S P r hn hv hcol v i hi hh (tail := []) (L := L) h₁ hu h₂ hadv hfin
+      (by rwa [List.append_nil]) (by rwa [List.append_nil]) (by rwa [List.append_nil])
+      (by rwa [List.append_nil]) hτ
+  exact ⟨lpre, h, f, lpost, he, ht, hft, hroot⟩
 
 /-- **A held handoff entry from two finalizing advances.** On a held, parent-linked,
 non-genesis chain, a height advance at `Y₂` whose finalized slot reaches the slot of an
@@ -255,6 +309,67 @@ theorem readChain_held (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   simp only [AsChainShape.readChain, dite_eq_left hn]
   exact key _
 
+/-- **A handoff entry in the reader's final log, within a longer read.** As
+`read_handoff_entry_root` for a read chain that continues after `Y₂` by `tail`, and the
+entry time is at most the slot time of `Y₂`. -/
+theorem read_handoff_entry_window (S : Setup) (P : ∀ n, PolicyConfig n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
+    (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    {pre mid tail : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
+    {s₁ u w : ChainState (Fintype.card V) (PolicyApp (P _).toFGPolicy)}
+    (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁]) = some s₁)
+    (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁] ++ mid) = some u)
+    (h₂ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } u Y₂ = some w)
+    (hadv : u.h < w.h) (hfin : Y₁.slot ≤ w.slots w.F)
+    (hread : (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail).map (·.root) =
+      (AsChainShape.interface S P).readChain r g v i)
+    (hm : ∀ x ∈ pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail,
+      ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x)
+    {τ : Time} (hτ : τ ≤ (S.params (Model.pubOf r.1) hn).toParams.slotTime (s₁.slots s₁.F)) :
+    ∃ lpre h f lpost, (AsChainShape.interface S P).finalLog r g v i =
+        lpre ++ Valset.Entry.handoff h f :: lpost ∧
+      τ ≤ (AsChainShape.interface S P).entryTime r
+        ((AsChainShape.interface S P).readChain r g v i) lpre.length ∧
+      τ ≤ (AsChainShape.interface S P).entryFinalizedTime r
+        ((AsChainShape.interface S P).readChain r g v i) lpre.length ∧
+      (AsChainShape.interface S P).entryTime r
+          ((AsChainShape.interface S P).readChain r g v i) lpre.length ≤
+        (S.params (Model.pubOf r.1) hn).toParams.slotTime Y₂.slot ∧
+      ∃ root ∈ (AsChainShape.interface S P).readChain r g v i,
+        (AsChainShape.decoder S P r).marker root = some (h, f) ∧
+        (AsChainShape.interface S P).entryFinalizedEpoch r
+            ((AsChainShape.interface S P).readChain r g v i) lpre.length =
+          (AsChainShape.decoder S P r).epochOf ((AsChainShape.decoder S P r).slot
+            ((AsChainShape.finalizedPrefix S (fun n => (P n).toFGPolicy) r root).getLastD
+              S.genesisRoot)) := by
+  obtain ⟨c, hc, -, hl, hg, hm'⟩ := readChain_held S _ r hn g v i
+  have hroots : (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail).map (·.root) = c.map (·.root) :=
+    hread.trans hc
+  have heq : pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail = c := by
+    have hlen : (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail).length = c.length := by
+      simpa only [List.length_map] using congrArg List.length hroots
+    refine List.ext_getElem hlen fun n h₁ h₂ => ?_
+    obtain ⟨B, hB, hBx⟩ := hm _ (List.getElem_mem h₁)
+    obtain ⟨B', hB', hBx'⟩ := hm' _ (List.getElem_mem h₂)
+    have hr : B.root = B'.root := by
+      have := congrArg (·[n]?) hroots
+      simp only [List.getElem?_map, List.getElem?_eq_getElem h₁, List.getElem?_eq_getElem h₂,
+        Option.map_some, Option.some.injEq] at this
+      rw [← hBx, ← hBx'] at this
+      exact this
+    have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks B.root = some B' := by
+      rw [hr]; exact hB'
+    rw [← hBx, ← hBx', Option.some.inj ((show _ = some B from hB).symm.trans hb)]
+  rw [← heq] at hl hg
+  exact held_handoff_entry_window S P r hn hv hcol v i hi hh h₁ hu h₂ hadv hfin hl hg hm hread hτ
+
 /-- **A handoff entry in the reader's final log, with its marker block.** As
 `read_handoff_entry`, and the entry is the marker of a read root whose decoder marker carries
 the entry's epochs, with the entry's finalized epoch read at that root. -/
@@ -292,25 +407,10 @@ theorem read_handoff_entry_root (S : Setup) (P : ∀ n, PolicyConfig n)
           (AsChainShape.decoder S P r).epochOf ((AsChainShape.decoder S P r).slot
             ((AsChainShape.finalizedPrefix S (fun n => (P n).toFGPolicy) r root).getLastD
               S.genesisRoot)) := by
-  obtain ⟨c, hc, -, hl, hg, hm'⟩ := readChain_held S _ r hn g v i
-  have hroots : (pre ++ [Y₁] ++ mid ++ [Y₂]).map (·.root) = c.map (·.root) := hread.trans hc
-  have heq : pre ++ [Y₁] ++ mid ++ [Y₂] = c := by
-    have hlen : (pre ++ [Y₁] ++ mid ++ [Y₂]).length = c.length := by
-      simpa only [List.length_map] using congrArg List.length hroots
-    refine List.ext_getElem hlen fun n h₁ h₂ => ?_
-    obtain ⟨B, hB, hBx⟩ := hm _ (List.getElem_mem h₁)
-    obtain ⟨B', hB', hBx'⟩ := hm' _ (List.getElem_mem h₂)
-    have hr : B.root = B'.root := by
-      have := congrArg (·[n]?) hroots
-      simp only [List.getElem?_map, List.getElem?_eq_getElem h₁, List.getElem?_eq_getElem h₂,
-        Option.map_some, Option.some.injEq] at this
-      rw [← hBx, ← hBx'] at this
-      exact this
-    have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks B.root = some B' := by
-      rw [hr]; exact hB'
-    rw [← hBx, ← hBx', Option.some.inj ((show _ = some B from hB).symm.trans hb)]
-  rw [← heq] at hl hg
-  exact held_handoff_entry_root S P r hn hv hcol v i hi hh h₁ hu h₂ hadv hfin hl hg hm hread hτ
+  obtain ⟨lpre, h, f, lpost, he, ht, hft, -, hroot⟩ :=
+    read_handoff_entry_window S P r hn hv hcol g v i hi hh (tail := []) h₁ hu h₂ hadv hfin
+      (by rw [List.append_nil]; exact hread) (by rw [List.append_nil]; exact hm) hτ
+  exact ⟨lpre, h, f, lpost, he, ht, hft, hroot⟩
 
 /-- **A handoff entry in the reader's final log.** Blocks of the reader's own store whose
 roots are the interface's read chain, with a height advance at `Y₂` whose finalized slot
@@ -347,6 +447,50 @@ theorem read_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
   obtain ⟨lpre, h, f, lpost, he, ht, hft, -⟩ :=
     read_handoff_entry_root S P r hn hv hcol g v i hi hh h₁ hu h₂ hadv hfin hread hm hτ
   exact ⟨lpre, h, f, lpost, he, ht, hft⟩
+
+/-- **A handoff-window entry from two finalizing advances on a read chain.** As
+`read_handoff_live_entry` for a read chain that continues after `Y₂` by `tail`, and the entry
+time is at most the slot time of `Y₂`. -/
+theorem read_handoff_window_entry {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (cfg : AsChainShape.AdapterConfig V)
+    (M : Valset.Policy (Valset.Slot V))
+    (r : (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
+    (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    {pre mid tail : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
+    {s₁ u w : ChainState (Fintype.card V) (PolicyApp (cfg.policies M _).toFGPolicy)}
+    (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (cfg.policies M _).toFGPolicy } (pre ++ [Y₁]) = some s₁)
+    (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (cfg.policies M _).toFGPolicy } (pre ++ [Y₁] ++ mid) = some u)
+    (h₂ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (cfg.policies M _).toFGPolicy } u Y₂ = some w)
+    (hadv : u.h < w.h) (hfin : Y₁.slot ≤ w.slots w.F)
+    (hread : (pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail).map (·.root) =
+      (AsChainShape.interface S (cfg.policies M)).readChain r g v i)
+    (hm : ∀ x ∈ pre ++ [Y₁] ++ mid ++ [Y₂] ++ tail,
+      ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x)
+    {τ : Time} (hτ : τ ≤ (S.params (Model.pubOf r.1) hn).toParams.slotTime (s₁.slots s₁.F)) :
+    ∃ lpre h f lpost, (AsChainShape.interface S (cfg.policies M)).finalLog r g v i =
+        lpre ++ Valset.Entry.handoff h f :: lpost ∧
+      τ ≤ (AsChainShape.interface S (cfg.policies M)).entryTime r
+        ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length ∧
+      (AsChainShape.interface S (cfg.policies M)).entryTime r
+          ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length ≤
+        (S.params (Model.pubOf r.1) hn).toParams.slotTime Y₂.slot ∧
+      f = (AsChainShape.interface S (cfg.policies M)).entryFinalizedEpoch r
+        ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length ∧
+      τ ≤ (AsChainShape.interface S (cfg.policies M)).entryFinalizedTime r
+        ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length := by
+  obtain ⟨lpre, h, f, lpost, he, ht, hft, hub, root, hroot, hmk, hfe⟩ :=
+    read_handoff_entry_window S (cfg.policies M) r hn hv hcol g v i hi hh h₁ hu h₂ hadv hfin
+      hread hm hτ
+  refine ⟨lpre, h, f, lpost, he, ht, hub, ?_, hft⟩
+  rw [hfe]
+  exact (stamp_exact S cfg M r hv hcol root
+    (read_actual_blocks S cfg M r hv hcol g v i hi root hroot) h f hmk).2
 
 /-- **A handoff-live entry from two finalizing advances on a read chain.** On the
 dynamic adapter's interface for a supported policy, blocks of the reader's own store whose
@@ -385,13 +529,10 @@ theorem read_handoff_live_entry {V : Type} [Fintype V] [DecidableEq V]
         ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length ∧
       τ ≤ (AsChainShape.interface S (cfg.policies M)).entryFinalizedTime r
         ((AsChainShape.interface S (cfg.policies M)).readChain r g v i) lpre.length := by
-  obtain ⟨lpre, h, f, lpost, he, ht, hft, root, hroot, hmk, hfe⟩ :=
-    read_handoff_entry_root S (cfg.policies M) r hn hv hcol g v i hi hh h₁ hu h₂ hadv hfin
-      hread hm hτ
-  refine ⟨lpre, h, f, lpost, he, ht, ?_, hft⟩
-  rw [hfe]
-  exact (stamp_exact S cfg M r hv hcol root
-    (read_actual_blocks S cfg M r hv hcol g v i hi root hroot) h f hmk).2
+  obtain ⟨lpre, h, f, lpost, he, ht, -, hf, hft⟩ :=
+    read_handoff_window_entry S cfg M r hn hv hcol g v i hi hh (tail := []) h₁ hu h₂ hadv hfin
+      (by rw [List.append_nil]; exact hread) (by rw [List.append_nil]; exact hm) hτ
+  exact ⟨lpre, h, f, lpost, he, ht, hf, hft⟩
 
 end Consensus.Goldilocks.Dynasty.Binding
 end
