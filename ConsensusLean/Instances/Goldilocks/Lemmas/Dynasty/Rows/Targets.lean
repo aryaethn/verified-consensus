@@ -4,6 +4,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealedSafe
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthySeed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyInclusion
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -41,7 +44,18 @@ theorem sleepy_live : SleepyLive S A V cfg C K :=
   native_sleepy_live S A V cfg C K
 
 theorem healed_safe : HealedSafe S A V cfg C K := by
-  sorry
+  refine FinalProgress.native_healed_safe_of C K (fun M cap hcap Q a ha => ?_)
+    (fun M cap Q a ha hcover u hR hgu B hBs z q k ho hta hdes hz y j₀ ell hup i t hj₀i hrp
+      hmargin htb c hc hready =>
+      FinalProgress.final_healed_read_eq_record Q ha hcover hR hgu hBs ho hta hdes hz hup hj₀i
+        hrp hmargin htb hc hready)
+  have hspan : Q.query + (((if cap = .final then finalWindow A else Blocks.Pattern.single).span :
+      Nat) : Time) * Q.grid.slotLen ≤ Q.stop := by
+    rcases hcap with rfl | rfl <;>
+      simpa [Blocks.Pattern.single, Blocks.Pattern.span] using Q.query_stop
+  obtain ⟨u, B, z, q, hBs, ho, hta, hdes, hz, hR, -, hgu, -, hq, -⟩ :=
+    FinalProgress.healthy_seed_proposal Q ha hspan
+  exact ⟨u, B, z, q, hBs, ho, hta, hdes, hz, hR, hgu, hq⟩
 
 theorem persists : Persists S A V cfg C K :=
   native_persists S A V cfg C K
