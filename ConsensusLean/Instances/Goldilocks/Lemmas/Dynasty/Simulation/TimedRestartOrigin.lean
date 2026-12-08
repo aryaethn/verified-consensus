@@ -174,14 +174,14 @@ open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (epochOf : Nat → Nat)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 private theorem noRestart_actCuts
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoRestart (actCuts S P hn st d) := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoRestart (actCuts S epochOf hn st d) := by
   cases d with
   | propose s hs => rw [actCuts_propose]; exact noRestart_proposalCuts _
   | act s k => rw [actCuts_act]; exact noRestart_nil
@@ -190,9 +190,9 @@ private theorem noRestart_actCuts
 
 omit [DecidableEq V] in
 private theorem noRestart_releaseCuts (k : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) :
-    NoRestart (releaseCuts S P rho hn k nd cs) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
+    NoRestart (releaseCuts S epochOf rho hn k nd cs) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil]; exact noRestart_nil
   | cons c cs ih =>
@@ -203,89 +203,89 @@ private theorem noRestart_releaseCuts (k : Model.Key (pubOf E))
 
 omit [DecidableEq V] in
 private theorem noRestart_dutyCuts (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoRestart (dutyCuts S P rho hn v nd d) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoRestart (dutyCuts S epochOf rho hn v nd d) := by
   classical
   rw [dutyCuts_eq]
   split
-  · exact noRestart_append (noRestart_actCuts S P hn _ _) (noRestart_releaseCuts S P rho hn _ _ _)
+  · exact noRestart_append (noRestart_actCuts S epochOf hn _ _) (noRestart_releaseCuts S epochOf rho hn _ _ _)
   · exact noRestart_nil
 
 omit [DecidableEq V] in
 private theorem noRestart_dutiesCuts (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoRestart (dutiesCuts S P rho hn v nd ds) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoRestart (dutiesCuts S epochOf rho hn v nd ds) := by
   induction ds generalizing nd with
   | nil => rw [dutiesCuts_nil]; exact noRestart_nil
   | cons d ds ih =>
     rw [dutiesCuts_cons]
-    exact noRestart_append (noRestart_dutyCuts S P rho hn _ _ _) (ih _)
+    exact noRestart_append (noRestart_dutyCuts S epochOf rho hn _ _ _) (ih _)
 
 omit [DecidableEq V] in
 private theorem noRestart_dutiesGossipCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    NoRestart (dutiesGossipCuts S P rho hn v t nd ds) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    NoRestart (dutiesGossipCuts S epochOf rho hn v t nd ds) := by
   rw [dutiesGossipCuts_eq]
-  exact noRestart_append (noRestart_dutiesCuts S P rho hn _ _ _)
-    (noRestart_releaseCuts S P rho hn _ _ _)
+  exact noRestart_append (noRestart_dutiesCuts S epochOf rho hn _ _ _)
+    (noRestart_releaseCuts S epochOf rho hn _ _ _)
 
 omit [DecidableEq V] in
 private theorem noRestart_engineTickCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :
-    NoRestart (engineTickCuts S P rho hn v t nd) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    NoRestart (engineTickCuts S epochOf rho hn v t nd) := by
   rw [engineTickCuts_eq]
   split
-  · exact noRestart_dutiesGossipCuts S P rho hn _ _ _ _
+  · exact noRestart_dutiesGossipCuts S epochOf rho hn _ _ _ _
   · exact noRestart_nil
 
 omit [DecidableEq V] in
 private theorem noRestart_engineDeliveryCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) :
-    NoRestart (engineDeliveryCuts S P rho hn v t nd o) := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
+    NoRestart (engineDeliveryCuts S epochOf rho hn v t nd o) := by
   rw [engineDeliveryCuts_eq]
   exact noRestart_append (noRestart_visitCuts _ _ _ _)
-    (noRestart_dutiesGossipCuts S P rho hn _ _ _ _)
+    (noRestart_dutiesGossipCuts S epochOf rho hn _ _ _ _)
 
 /-- A restart label comes only from the actual restart event and is its
 first cut. Ordinary duties, admissions and recursive receipt traversal do
 not manufacture restart calls. -/
 theorem nativeACTrace_restart_origin {y : Fin (Fintype.card V)} {k : Nat}
-    (hr : (nativeACTrace S P rho hn).RestartAt y k) :
+    (hr : (nativeACTrace S epochOf rho hn).RestartAt y k) :
     ∃ i t, rho.events[i]? = some (.restart (rho.key y) t) ∧
-      k = nativeCutMap S P rho hn i ∧ (nativeACTrace S P rho hn).time k = t := by
+      k = nativeCutMap S epochOf rho hn i ∧ (nativeACTrace S epochOf rho hn).time k = t := by
   obtain ⟨l, hc, hl⟩ := hr
-  have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+  have hcn := (nativeACTrace_callAt S epochOf rho hn y k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hcn.2
   have hkey : e.node = rho.key y := by
     rw [← hcn.1, hnode]
     exact (rho.key.apply_symm_apply e.node).symm
   cases e with
   | tick v t =>
-    change (timedCutsAt S P rho hn v i)[j]? = _ at hg
-    rw [timedCutsAt_tick S P rho hn v i t he] at hg
+    change (timedCutsAt S epochOf rho hn v i)[j]? = _ at hg
+    rw [timedCutsAt_tick S epochOf rho hn v i t he] at hg
     obtain ⟨c, hm, hc'⟩ := List.mem_map.mp (List.mem_of_getElem? hg)
     cases Prod.mk.inj hc' |>.2
-    exact (noRestart_engineTickCuts S P rho hn _ _ _ l hm hl).elim
+    exact (noRestart_engineTickCuts S epochOf rho hn _ _ _ l hm hl).elim
   | deliver v o t =>
-    change (timedCutsAt S P rho hn v i)[j]? = _ at hg
-    rw [timedCutsAt_deliver S P rho hn v i t o he] at hg
+    change (timedCutsAt S epochOf rho hn v i)[j]? = _ at hg
+    rw [timedCutsAt_deliver S epochOf rho hn v i t o he] at hg
     obtain ⟨c, hm, hc'⟩ := List.mem_map.mp (List.mem_of_getElem? hg)
     cases Prod.mk.inj hc' |>.2
-    have hnr := noRestart_engineDeliveryCuts S P rho hn v t (rho.stateBefore i v) o
+    have hnr := noRestart_engineDeliveryCuts S epochOf rho hn v t (rho.stateBefore i v) o
     rw [engineDeliveryCuts_eq] at hnr
     exact (hnr l hm hl).elim
   | restart v t =>
-    change (timedCutsAt S P rho hn v i)[j]? = _ at hg
-    rw [timedCutsAt_restart S P rho hn v i t he, restartCuts_eq] at hg
+    change (timedCutsAt S epochOf rho hn v i)[j]? = _ at hg
+    rw [timedCutsAt_restart S epochOf rho hn v i t he, restartCuts_eq] at hg
     have hj : j = 0 := by
       have hlen := (List.getElem?_eq_some_iff.mp hg).1
       change j < 1 at hlen
       omega
-    have ht := (nativeACTrace_restart_at S P rho hn he).2
+    have ht := (nativeACTrace_restart_at S epochOf rho hn he).2
     refine ⟨i, t, ?_, ?_, ?_⟩
     · simpa only [show v = rho.key y from hkey] using he
     · simpa only [hj, Nat.add_zero] using hk
@@ -295,13 +295,13 @@ theorem nativeACTrace_restart_origin {y : Fin (Fintype.card V)} {k : Nat}
 required by the growing AC local-run contract. -/
 theorem nativeACTrace_sleep_of_restart (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat}
-    (hr : (nativeACTrace S P rho hn).RestartAt y k) :
-    ∃ u : Time, 0 ≤ u ∧ u < (nativeACTrace S P rho hn).time k ∧
-      ¬ (nativeACTrace S P rho hn).awake y u ∧
-      ∀ j < k, ∀ l, (nativeACTrace S P rho hn).CallAt y j l →
-        (nativeACTrace S P rho hn).time j < u := by
-  obtain ⟨i, t, he, rfl, _⟩ := nativeACTrace_restart_origin S P rho hn hr
-  exact nativeACTrace_sleep_at_restart S P rho hn hv he
+    (hr : (nativeACTrace S epochOf rho hn).RestartAt y k) :
+    ∃ u : Time, 0 ≤ u ∧ u < (nativeACTrace S epochOf rho hn).time k ∧
+      ¬ (nativeACTrace S epochOf rho hn).awake y u ∧
+      ∀ j < k, ∀ l, (nativeACTrace S epochOf rho hn).CallAt y j l →
+        (nativeACTrace S epochOf rho hn).time j < u := by
+  obtain ⟨i, t, he, rfl, _⟩ := nativeACTrace_restart_origin S epochOf rho hn hr
+  exact nativeACTrace_sleep_at_restart S epochOf rho hn hv he
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
