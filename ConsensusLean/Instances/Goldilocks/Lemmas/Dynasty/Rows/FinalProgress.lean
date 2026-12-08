@@ -160,10 +160,11 @@ theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContr
     hq.trans (((Model.sysOf_laws _ _ V).trace r hv).cutTime_le_horizon i hi)
   have hres : t + ((goldilocksContract A (contract_coefficients S A)).params.latency .final idx :
       Nat) * r.1.ΔAC ≤ r.2.cutTime i := by
-    have hle : (((goldilocksContract A (contract_coefficients S A)).params.latency .final idx :
-        Nat) : Time) ≤ (((goldilocksContract A (contract_coefficients S A)).params.latency .final
-        idx + 1 : Nat) : Time) := by exact_mod_cast Nat.le_succ _
-    exact le_trans (by gcongr <;> first | exact r.1.ΔAC_pos.le | exact hle | exact le_rfl) hb
+    refine le_trans ?_ hb
+    gcongr
+    · exact r.1.ΔAC_pos.le
+    · exact Nat.le_succ _
+    · exact le_rfl
   let Q : FinalQueryAt S A V cfg M :=
     { run := r, hn := Fintype.card_pos_iff.mpr ⟨v⟩, index := idx, gst := gst,
       query := t, stop := r.2.horizon, reader := v, cut := i, valid := hv,
