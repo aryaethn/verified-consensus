@@ -337,10 +337,18 @@ reason = """HealingEdges, the generic assembly edges, imports the frame-lag core
 reach it only through Healing.M1.FrameLag. Exact source and target only."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GoldilocksBridge",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel"]
+from = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GoldilocksBridge"]
 to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations",
       "ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.CorrectLocal"]
+reason = """the concrete Goldilocks supplier contracts state the Goldilocks run, healing and local data
+equations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectLocal`). The contract is
+instance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the
+Compose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"""
+
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel"]
+to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations"]
 reason = """the concrete Goldilocks supplier contracts state the Goldilocks run, healing and local data
 equations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectLocal`). The contract is
 instance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the
@@ -2168,11 +2176,16 @@ reason = "Native row certificates and source labels discharge the shared frozen 
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalHead"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier"]
+reason = "The native genesis frontier composes the selected finite-frontier induction over the unchanged healed-family vocabulary."
+
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalHead"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier"]
 reason = "The native genesis frontier composes the selected finite-frontier induction over the unchanged healed-family vocabulary."
 
 [[exception]]
@@ -2713,14 +2726,22 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSourc
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedCore",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchorOrigin",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalHead",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalHead"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges"]
+reason = "Compose native warm proposal and completed-renewal suppliers into fixed-reader report acquisition."
+
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchorOrigin",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap"]
 reason = "Compose native warm proposal and completed-renewal suppliers into fixed-reader report acquisition."
 
 [[exception]]
