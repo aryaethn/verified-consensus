@@ -39,7 +39,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
-set_option linter.style.longFile 2100
+set_option linter.style.longFile 2000
 
 /-! # Generic healing leaves
 
@@ -615,16 +615,8 @@ theorem held_att_signed_at_fromWith {P : Params} {A : NodeAC P}
     {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
     (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
-    ∃ k < i, tr.SignAt a.val k a := by
-  obtain ⟨X, hX, haX⟩ := ha
-  have hXt : X ∈ ((tr.upTo t).state y i).fg.tree := by rw [Trace.upTo_state tr y hle]; exact hX
-  rcases Compose.tree_casesWith (h.upTo ht) hy hXt with rfl | ⟨k, hk, hacc⟩
-  · cases haX
-  · have hacc' := ((Trace.upTo_callAt tr).mp hacc).2
-    obtain ⟨k', hk', hs'⟩ := h.att_unforgeable y k a
-      (h.antitone (hle k hk) hy) (Or.inr ⟨X, ⟨true, hacc'⟩, haX⟩)
-      (h.antitone (hle k hk) hav)
-    exact ⟨k', hk'.trans hk, hs'⟩
+    ∃ k < i, tr.SignAt a.val k a :=
+  held_att_signed_at_with h ht hle hy ha hav
 
 /-- Selected-law held attestations at independently honest observations are safe at a common
 horizon, given valid inputs at actual successful signing cuts. -/
@@ -685,20 +677,8 @@ theorem held_atts_safe_at_from {P : Params} {A : NodeAC P} {proposer : Nat → F
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t) (hud : u ≤ d) (htd : t ≤ d)
     (a b : FG.Att P.n) (ha : ∃ Y ∈ (tr.state y m).fg.tree, a ∈ Y.fgPayload)
     (hb : ∃ Y ∈ (tr.state x i).fg.tree, b ∈ Y.fgPayload) (hav : a.val ∈ H d) :
-    ¬ FG.slashable a b := fun hab => by
-  obtain ⟨k, hk, hka⟩ := held_att_signed_at_from h hu hytime hy ha (h.antitone hud hav)
-  obtain ⟨l, hl, hlb⟩ := held_att_signed_at_from h ht hxtime hx hb
-    (hab.1 ▸ h.antitone htd hav)
-  rw [← hab.1] at hlb
-  have hka' : (tr.upTo d).SignAt a.val k a :=
-    (RunTrace.upTo_signAt tr).mpr ⟨(hytime k hk).trans hud, hka⟩
-  have hlb' : (tr.upTo d).SignAt a.val l b :=
-    (RunTrace.upTo_signAt tr).mpr ⟨(hxtime l hl).trans htd, hlb⟩
-  obtain ⟨inputs, hin, hs⟩ :=
-    Store.signed_run_of_exec (Compose.fg_exec (h.upTo (hu.trans hud))) hav (max k l + 1)
-  exact FG.client_safety P.fg a.val inputs hin
-    a (hs k (by omega) a ⟨_, Compose.projFG_callAt.mpr hka'.choose_spec⟩)
-    b (hs l (by omega) b ⟨_, Compose.projFG_callAt.mpr hlb'.choose_spec⟩) hab
+    ¬ FG.slashable a b :=
+  h.held_atts_safe_at hu hytime hy ht hxtime hx hud htd a b ha hb hav
 
 /-! ## Leaf 2, upper bound -/
 
@@ -737,60 +717,6 @@ theorem hmax_le_of_noAdvance_at_from {P : Params} {A : NodeAC P}
 
 /-! ## Leaf 1 -/
 
-private theorem exists_honest_att_of_lt {P : Params} {ACP : Type} {acp₀ : ACP}
-    {st : Store P ACP}
-    (hr : st.Reachable acp₀) {H : Set (Fin P.n)}
-    (hq : Hᶜ.ncard < P.fg.q) {X : NodeBlock P ACP} (hX : X ∈ st.tree) :
-    ∀ h, 1 ≤ h → h < (st.σ X.root).h →
-      ∃ Y, st.Anc Y X ∧ ∃ a ∈ Y.fgPayload, a.val ∈ H ∧ a.h = h := by
-  suffices key : (∀ v ∈ (st.σ X.root).prog ∪ (st.σ X.root).target,
-      ∃ Y, st.Anc Y X ∧ ∃ a ∈ Y.fgPayload, a.val = v ∧ a.h = (st.σ X.root).h) ∧
-      ∀ h, 1 ≤ h → h < (st.σ X.root).h →
-        ∃ Y, st.Anc Y X ∧ ∃ a ∈ Y.fgPayload, a.val ∈ H ∧ a.h = h from key.2
-  have hg := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 X hX
-  clear hX
-  induction hg with
-  | refl =>
-    change (∀ v ∈ (st.σ P.genesisRoot).prog ∪ (st.σ P.genesisRoot).target, _) ∧
-      ∀ h, 1 ≤ h → h < (st.σ P.genesisRoot).h → _
-    rw [Goldilocks.Store.Reachable.σ_genesis hr]
-    refine ⟨fun v hv => ?_, fun h h1 h2 => ?_⟩
-    · rcases Finset.mem_union.1 hv with hv | hv <;>
-        exact absurd hv (Finset.notMem_empty _)
-    simp only [FG.ChainState.init] at h2
-    omega
-  | @tail W' W _ hpar ih =>
-    obtain ⟨hW', hW, hp⟩ := hpar
-    obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr hW hp
-    have hanc : st.Anc W' W := .single ⟨hW', hW, hp⟩
-    have old : ∀ v, v ∈ (st.σ W'.root).prog ∪ (st.σ W'.root).target ∨
-        (∃ a ∈ W.fgView.atts, a.val = v ∧ a.h = (st.σ W'.root).h) →
-        ∃ Y, st.Anc Y W ∧ ∃ a ∈ Y.fgPayload, a.val = v ∧ a.h = (st.σ W'.root).h := by
-      rintro v (hv | ⟨a, ha, hav, hah⟩)
-      · obtain ⟨Y, hY, hYa⟩ := ih.1 v hv
-        exact ⟨Y, hY.trans hanc, hYa⟩
-      · exact ⟨W, .refl, a, ha, hav, hah⟩
-    rcases Healing.stateTransition_bits ht with ⟨he, hbits⟩ | ⟨he, hnil, S, hS, hSv⟩
-    · refine ⟨fun v hv => he ▸ old v (hbits v hv), fun h h1 h2 => ?_⟩
-      obtain ⟨Y, hY, hYa⟩ := ih.2 h h1 (he ▸ h2)
-      exact ⟨Y, hY.trans hanc, hYa⟩
-    · obtain ⟨S, hS, hSv⟩ : ∃ S : Finset (Fin P.n), P.fg.q ≤ S.card ∧ ∀ v ∈ S,
-          v ∈ (st.σ W'.root).prog ∪ (st.σ W'.root).target ∨
-            ∃ a ∈ W.fgView.atts, a.val = v ∧ a.h = (st.σ W'.root).h := ⟨S, hS, hSv⟩
-      refine ⟨fun v hv => absurd hv (Finset.eq_empty_iff_forall_notMem.1 hnil v),
-        fun h h1 h2 => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 (he ▸ h2) with h2 | rfl
-      · obtain ⟨Y, hY, hYa⟩ := ih.2 h h1 h2
-        exact ⟨Y, hY.trans hanc, hYa⟩
-      · obtain ⟨v, hvS, hvH⟩ : ∃ v ∈ S, v ∈ H := by
-          by_contra hc
-          have hsub : (↑S : Set (Fin P.n)) ⊆ Hᶜ := fun v hv h => hc ⟨v, hv, h⟩
-          have hc' := Set.ncard_le_ncard hsub (Set.toFinite _)
-          rw [Set.ncard_coe_finset] at hc'
-          omega
-        obtain ⟨Y, hY, a, ha, rfl, hah⟩ := old v (hSv v hvS)
-        exact ⟨Y, hY, a, ha, hvH, hah⟩
-
 /-- **Leaf 1**: a high signing by a signer honest at it and at `c_z` gives a reset no later. -/
 theorem reset_of_height_advance_at_from {P : Params} {A : NodeAC P}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
@@ -810,7 +736,8 @@ theorem reset_of_height_advance_at_from {P : Params} {A : NodeAC P}
     rcases hh.lt_or_eq with hlt | heq
     · obtain ⟨E, hE, _, hEh⟩ := hrun.signAt_entry hy hs
       obtain ⟨Y, hYE, a, ha, haH, hah⟩ :=
-        exists_honest_att_of_lt hr hq hE (Healing.Growing.HZ tr H g + 1) (by omega) (by omega)
+        Healing.Store.exists_honest_att_of_lt hr hq hE (Healing.Growing.HZ tr H g + 1)
+          (by omega) (by omega)
       have hY : Y ∈ (tr.state y k).fg.tree := by
         by_cases he : Y = E
         · exact he ▸ hE

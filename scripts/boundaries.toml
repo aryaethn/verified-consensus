@@ -7186,7 +7186,8 @@ reason = "The dynasty proposal window witness composes selected full-frame geome
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveConfirmed"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveConfirmed",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry, including the full-frame witness used for plateau proposal heights. Exact source and target modules only."
 

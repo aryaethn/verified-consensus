@@ -188,6 +188,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.StopCore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockTargetSelf
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockViewOpponents
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UpdateSlot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewAgree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
@@ -674,6 +675,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueueStamp
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.AncestorChain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains

@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTimin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Model.DutyFold
@@ -198,32 +199,8 @@ theorem runDuties_identity (v : V)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) ds :
     let post := (rho.runDuties v nd ds).1.st.1 hn
     (post.envelope.self, post.envelope.now) =
-      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
-  apply rho.runDuties_invariant (fun st =>
-    ((st.1 hn).envelope.self, (st.1 hn).envelope.now) =
-      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now))
-  · intro st d _ hi
-    cases d with
-    | act s k => exact hi
-    | propose s hs =>
-      dsimp only
-          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
-        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
-      rw [dite_eq_left hn]
-      exact (propose_identity _ _ _ s).trans hi
-    | pollPropose n =>
-      dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
-        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
-      rw [dite_eq_left hn]
-      exact (nodeTick_identity _ _ _).trans hi
-    | poll n =>
-      dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
-        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
-      rw [dite_eq_left hn]
-      exact (pollBatch_identity _ _ (n : Time)).trans hi
-  · intro st o hd _ hi
-    exact (recordOwn_identity (st.1 hn) o hd).trans hi
-  · rfl
+      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) :=
+  runDuties_envelope_identity S P rho hn v nd ds
 
 /-- An arbitrary projected signing witness identifies the actual engine
 tick and the precise scheduled poll prefix which produced the signature. -/

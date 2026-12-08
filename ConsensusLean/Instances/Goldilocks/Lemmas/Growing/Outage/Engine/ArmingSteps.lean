@@ -32,6 +32,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Confirmation
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UpdateSlot
 
 public section
 
@@ -797,14 +798,6 @@ private theorem locks_after_update_with {ini}
   rw [h]
   rfl
 
-/-- The slot of an update's time is the next slot. -/
-private theorem slot_update_time {s : Nat} : sp.slot (sp.ts s + 6 * sp.Δ) = s + 1 := by
-  have hΔ := sp.toParams.hΔ
-  have h6 : sp.ts s + 6 * sp.Δ = sp.ts ((s + 1 : Nat) : Int) + 2 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  rw [h6]
-  exact AC.slot_of_mem sp (s + 1) (by linarith) (by simp only [ACParams.ts]; push_cast; linarith)
-
 /-- **O1 at an update within `b`**: the first update of slot `s` of a holder, at a time
 `≤ b`, has root cover, or stores a lock of slot `s` on a block of its frame above `C`. -/
 theorem armed_lock_formed_with {ini}
@@ -847,7 +840,7 @@ theorem armed_lock_formed_with {ini}
     exact hinv.viable w c (tr.time c) (run.time_nonneg c) (fun k hk => run.time_mono hk.le)
       (htc ▸ hsb) hwc C σ hC hCt
   have hlive : sp.slot (tr.time c) ≤ s + sp.k := by
-    rw [htc, slot_update_time]; omega
+    rw [htc, AC.update_slot]; omega
   obtain ⟨L, f, hL, hCL, hl⟩ := AC.updateConfirmation_slow_lock_effective hΦ hD
     (SleepyKernel.result_not_vetoed_at run hU store hinv hwc hu (htc ▸ hsb) hD) hCt hCg hCD hrows
     hlive hcand
@@ -934,7 +927,7 @@ theorem armed_lock_cover_with {ini}
       · exact AC.anc_total hΦ.coherent hCD h
     · exact Or.inl (hveto W hW hDW).2
   have hlive : sp.slot (tr.time c) ≤ s + sp.k := by
-    rw [htc, slot_update_time]; have := sp.two_le_k; omega
+    rw [htc, AC.update_slot]; have := sp.two_le_k; omega
   obtain ⟨L, -, hCL, hl⟩ := AC.updateConfirmation_slow_lock_effective_of hΦ hD hnvC hCt hCg
     hCD hrows hlive (hVA hFC)
   exact Or.inr ⟨L, false, hCL, (locks_after_update_with run acRun hwc hu).symm ▸ hl⟩

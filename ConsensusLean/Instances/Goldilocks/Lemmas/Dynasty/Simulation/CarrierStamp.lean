@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Clock
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 
 public section
 
@@ -210,34 +211,6 @@ theorem stateAt_forwardStampsBounded (hv : rho.ExecutionValid) (v : V) (i : Nat)
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
 
 omit [DecidableEq V] in
-private theorem act_clock
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    ((((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
-        hn).envelope.now) =
-      (st.1 hn).envelope.now := by
-  cases d with
-  | act s k => rfl
-  | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (propose_identity _ _ _ s)
-  | pollPropose t =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (nodeTick_identity _ _ _)
-  | poll t =>
-    dsimp only [protoOf, compiled, compile,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact congrArg Prod.snd (pollBatch_identity _ _ (t : Time))
-
-omit [DecidableEq V] in
 private theorem reached_stamps {ds}
     {initial st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State}
     (hr : Model.TickReach _ ds initial st)
@@ -248,7 +221,7 @@ private theorem reached_stamps {ds}
     (st.1 hn).envelope.now = (initial.1 hn).envelope.now) ⟨h, rfl⟩
   · intro st d _ hi
     exact ⟨act_forwardStampsBounded S P hn st d hi.1,
-      (act_clock S P hn st d).trans hi.2⟩
+      (congrArg Prod.snd (Simulation.act_envelope_identity S P hn st d)).trans hi.2⟩
   · intro st o hs hi
     exact ⟨recordOwn_forwardStampsBounded (st.1 hn) o hs hi.1,
       (congrArg Prod.snd (recordOwn_identity (st.1 hn) o hs)).trans hi.2⟩

@@ -228,19 +228,6 @@ theorem foldl_dutiesCuts (v : V)
     dsimp only at hk ht
     simpa only [hk, ht] using ih (rho.dutyStep v nd d).1
 
-omit [DecidableEq V] in
-private theorem duties_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    let post := (rho.runDuties v nd ds).1.st.1 hn
-    (post.envelope.self, post.envelope.now) =
-      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
-  induction ds generalizing nd with
-  | nil => rfl
-  | cons d ds ih =>
-    rw [rho.runDuties_cons]
-    exact (ih (rho.dutyStep v nd d).1).trans (dutyStep_envelope_identity S P rho hn v nd d)
-
 /-- Cuts of the duties followed by the engine's final gossip release. -/
 noncomputable def dutiesGossipCuts (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
@@ -275,7 +262,7 @@ theorem foldl_dutiesGossipCuts (v : V) (t : Time)
             (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
           (rho.runDuties v nd ds).1.st t)).1.st.1 hn).node := by
   rw [dutiesGossipCuts, List.foldl_append, foldl_dutiesCuts]
-  have h := duties_identity S P rho hn v nd ds
+  have h := runDuties_envelope_identity S P rho hn v nd ds
   have hk := congrArg Prod.fst h
   have ht := congrArg Prod.snd h
   dsimp only at hk ht
@@ -859,7 +846,7 @@ theorem blockLaws_dutiesGossipCuts (v : V) (t : Time)
   apply Node.blockLaws_append
   · exact blockLaws_dutiesCuts _ _ _ _ _ _ _
   · rw [foldl_dutiesCuts]
-    have h := duties_identity S P rho hn v nd ds
+    have h := runDuties_envelope_identity S P rho hn v nd ds
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
@@ -1027,7 +1014,7 @@ theorem acLaws_dutiesGossipCuts (v : V) (t : Time)
   apply Node.acLaws_append
   · exact acLaws_dutiesCuts _ _ _ _ _ _ _
   · rw [foldl_dutiesCuts]
-    have h := duties_identity S P rho hn v nd ds
+    have h := runDuties_envelope_identity S P rho hn v nd ds
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
@@ -1283,7 +1270,7 @@ theorem fgLaws_dutiesGossipCuts (v : V) (t : Time)
   apply Node.fgLaws_append
   · exact fgLaws_dutiesCuts _ _ _ _ _ _ _
   · rw [foldl_dutiesCuts]
-    have h := duties_identity S P rho hn v nd ds
+    have h := runDuties_envelope_identity S P rho hn v nd ds
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht

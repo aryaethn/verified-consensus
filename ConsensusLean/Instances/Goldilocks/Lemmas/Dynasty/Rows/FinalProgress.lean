@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyQuery
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.AncestorChain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -12,28 +13,6 @@ namespace FinalProgress
 
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
   (cfg : AsChainShape.AdapterConfig V) (M : Valset.Policy (Valset.Slot V))
-
-private theorem mem_chains_of_anc {P : Params} {ACP : Type} {R : Registry P.n}
-    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
-    (hs : Store.Reachable encode acp₀ st) {B F : NodeBlock P ACP}
-    (hF : F ∈ st.toStore.tree) (hBF : st.toStore.Anc B F)
-    (hne : B ≠ P.genesisBlock acp₀) : B ∈ st.chains F.root := by
-  classical
-  induction hBF with
-  | refl =>
-      rcases (Store.chain_local hs hF).2.2.1 with hgen | hlast
-      · exact (hne hgen.2).elim
-      · exact List.mem_of_mem_getLast? hlast
-  | @tail X Y hBX edge ih =>
-      have hYne : Y ≠ P.genesisBlock acp₀ := by
-        intro he
-        have hlt := (Store.tree_coherent hs).2.1.2 X edge.1 Y edge.2.1 edge.2.2
-        rw [he] at hlt
-        exact Nat.not_lt_zero _ hlt
-      obtain ⟨pr, hp, hc, _⟩ := (Store.chain_local hs edge.2.1).2.2.2.2.2 hYne
-      have he : pr = X.root := Option.some.inj (hp.symm.trans edge.2.2)
-      rw [hc, he]
-      exact List.mem_append_left _ (ih edge.1)
 
 /-- A final query is a healthy final-capability query over the whole horizon. The extra
 latency interval is the advertised reserve, not a change to the window gap. -/
@@ -87,7 +66,7 @@ theorem read_of_ancestry {B : Blk Q.params}
       Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
   have hr := Simulation.engine_reachable S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.reader Q.cut
-  apply Q.read_of_capture (mem_chains_of_anc hr (Store.cache_invariants hr).1 hanc ?_) fresh
+  apply Q.read_of_capture (Store.mem_chains_of_anc hr (Store.cache_invariants hr).1 hanc ?_) fresh
   intro he
   have hz : B.slot = 0 := congrArg (·.slot) he
   omega
@@ -186,7 +165,7 @@ theorem final_progress_of_window (C : Valset.Advertisement V) (K : DynamicContra
   have hr := Simulation.engine_reachable S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.reader Q.cut
   refine ⟨W.block 0,
-    mem_chains_of_anc hr (Store.cache_invariants hr).1 (cache H M hM Q W) ?_,
+    Store.mem_chains_of_anc hr (Store.cache_invariants hr).1 (cache H M hM Q W) ?_,
     W.fresh.le.trans (W.proposal_time 0).le⟩
   intro he
   have hz : (W.block 0).slot = 0 := congrArg (·.slot) he
