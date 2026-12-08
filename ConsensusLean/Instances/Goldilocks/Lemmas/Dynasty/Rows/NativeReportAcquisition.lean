@@ -12,6 +12,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalFloor
 public section
 
 /-! # Native report acquisition from a recent fast lock
@@ -391,6 +393,156 @@ theorem final_report_row (Q : FinalQueryAt S A V cfg M) {a : Time}
       Q.valid hr'j.le).trans hjc
     exact Or.inr ⟨z, r', C, final_reportAt_of_toFGAt Q hC, hr'c, hz, hCz, hBX.trans hXC,
       (final_height_le_of_anc Q hz' hXz hBX).trans_lt hlt⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The per-node report row from a fast update.** Let `y` make a fast update of slot `r` at
+`j` on `D ⪰ B` and report at an honest joined `toFG` cut `i > j` by `c` and the deadline, with
+`slot(t_i) ≤ r + 2`, the slot-`r + 1` committee honest-majority at `t_i`, and every honest
+slot-`r + 1` vote by `t_i` extending `B` (`hext`: for `r = u` the next-slot extension of the
+post-drain update, `final_post_drain_next_votes_extend`; for a later renewal `r > u` the renewal
+extension, still an explicit input). If at every cut `q ∈ [j, i]` the finalized block is below
+`B` or some earlier strictly higher report above `B` exists (`hfin`, supplied by
+`final_finality_below_or_higher_report_of_origin_anc` with `Z = B`), then `y` reports above `B`
+by `c`, or such a strictly higher report exists by `c`. The finalized block below `B` at every cut
+keeps `B` in each frame, viable by `final_held_viable_descendant`, so the fast lock stays above
+`B` (`native_floor_of_fast_update`). -/
+theorem final_report_row_of_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {c : Time} {y : Fin (Fintype.card V)} {j i r : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)) (hji : j < i)
+    {B D : Blk Q.params} {CV}
+    (hfu : AC.FastUpdateAt Q.trace.projAC y j r D CV)
+    (hBD : Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
+    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+      {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
+      Q.params.committeeSize)
+    (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ Q.trace.time i →
+      e.msg.slot = r + 1 → AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B)
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y i ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i))
+    (hib : Q.trace.time i ≤ Q.deadline) (hic : Q.trace.time i ≤ c)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : ∀ q, j ≤ q → q ≤ i → B ∈ (Q.trace.state y q).fg.tree →
+      Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y q).fg.σ B.root).h)
+    (hfin : ∀ q, j ≤ q → q ≤ i →
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state y q).fg.F B ∨
+      ∃ z r' e C, Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r')) ∧ r' < q ∧
+        AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C ∧
+        ((Q.trace.state z r').fg.σ B.root).h < ((Q.trace.state z r').fg.σ C.root).h) :
+    (∃ r R, Generic.ReportAt Q.trace y r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+      R ∈ (Q.trace.state y r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
+  have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
+  have hbh := Q.deadline_bounded
+  have hyq : ∀ q, q ≤ i → Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time q) :=
+    fun q hq hf' => hy (Q.run.2.faultyAt_mono (hm hq) hf')
+  by_cases hall : ∀ q, j ≤ q → q ≤ i → Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state y q).fg.F B
+  swap
+  · push Not at hall
+    obtain ⟨q, hjq, hqi, hnot⟩ := hall
+    obtain ⟨z, r', e, C, hz, hr'q, hC, hCz, hBC, hlt⟩ := (hfin q hjq hqi).resolve_left hnot
+    exact Or.inr ⟨z, r', C, final_reportAt_of_toFGAt Q hC,
+      ((hm (hr'q.trans_le hqi).le).trans hic), hz, hCz, hBC, hlt⟩
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hU := hac.localRun.coherent
+  have G : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
+  have hgeo : ∀ q, q ≤ i → 0 ≤ Q.trace.time q ∧ Q.trace.time q ≤ Q.run.2.horizon ∧
+      (∀ k < q, Q.trace.time k ≤ Q.trace.time q) :=
+    fun q hq => ⟨h0 q, (hm hq).trans (hib.trans hbh), fun k hk => hm hk.le⟩
+  -- `B` is held from the update on
+  obtain ⟨ellj, Cj, hu, -, hDsel, -⟩ := id hfu
+  have hDj : D ∈ (Q.trace.state y j).fg.tree := by
+    have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
+    have hPhi := AC.frameIn_of_callAt hr (hyq j hji.le)
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
+    have hDt := (AC.deepest_mem hDsel).1.1.1
+    rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn
+      (Compose.projAC_callAt.mp hu.1), Node.frame_eq, Goldilocks.Store.toFrame_tree] at hDt
+    exact hDt.1
+  have hBj := final_held_of_anc Q (hyq j hji.le) hDj hBD
+  -- at every cut of the interval, `B` is in the frame and its own viable ancestor
+  have hvt : ∀ q, j ≤ q → q ≤ i → FrameOK (Q.trace.state y q).fg.toFrame ∧
+      B ∈ (Q.trace.state y q).fg.toFrame.viableTree (Q.trace.state y q).fg.toFrame.tree := by
+    intro q hjq hqi
+    obtain ⟨hq0, hqh, hqle⟩ := hgeo q hqi
+    have hBq : B ∈ (Q.trace.state y q).fg.tree :=
+      G.tree_mono y q _ hq0 hqh hqle (hyq q hqi) j hjq hBj
+    have hsub : (Q.trace.state y q).fg.tree ⊆
+        Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+      fun _ h => ⟨y, q, Q.trace.time q, hq0, hqle, hyq q hqi, h⟩
+    have hFB := G.lift_anc y q _ hq0 hqh hqle (hyq q hqi) _ B (hall q hjq hqi) hBq
+    have hBt : B ∈ (Q.trace.state y q).fg.toFrame.tree := by
+      rw [Goldilocks.Store.toFrame_tree]; exact ⟨hBq, hFB⟩
+    have hPhi : FrameOK (Q.trace.state y q).fg.toFrame := by
+      have := G.frameOK y q _ hq0 hqh hqle (hyq q hqi)
+      rwa [Node.frame_eq] at this
+    have hPhiU : (Q.trace.state y q).fg.toFrame.tree ⊆
+        Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+      fun Z hZ => hsub (by rw [Goldilocks.Store.toFrame_tree] at hZ; exact hZ.1)
+    obtain ⟨W, hW, hBW, hvW⟩ := final_held_viable_descendant Q hcover (hyq q hqi)
+      ((hm hqi).trans hib) hO1 hO2 (hhigh q hjq hqi) hBq
+    have hWt : W ∈ (Q.trace.state y q).fg.toFrame.tree := by
+      rw [Goldilocks.Store.toFrame_tree]; exact ⟨hW, hFB.trans hBW⟩
+    refine ⟨hPhi, Frame.mem_viableTree_iff.mpr
+      ⟨hBt, ?_, W, hWt, ⟨hW, hFB.trans hBW, hvW⟩,
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩⟩
+    exact ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1
+      ((hall q hjq hqi)) hBt
+  have hframe : ∀ q, j ≤ q → q ≤ i →
+      B ∈ (Q.trace.state y q).fg.toFrame.tree ∧
+        (Q.trace.state y q).fg.toFrame.viableAncestor B = B := fun q hjq hqi =>
+    ⟨Frame.viableTree_subset (hvt q hjq hqi).2, AC.viableAncestor_self (hvt q hjq hqi).1
+      (Frame.viableTree_subset (hvt q hjq hqi).2) (Or.inl (hvt q hjq hqi).2)⟩
+  obtain ⟨l, hl, hls, hlf, -, X, hX, hXr, hBX⟩ :=
+    Simulation.native_floor_of_fast_update S policy Q.run.2 Q.hn Q.valid Q.noCollision hy hji
+      hfu hBD hframe hslot hf hext
+  have hfr : ell.frame = (Q.trace.state y i).fg.toFrame := by
+    rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn
+      (Compose.projAC_callAt.mp hc), Node.frame_eq]
+  have hl' : l ∈ (Q.trace.projAC.state y i).locks := by
+    rw [projectedTrace_projAC, ← projectedTrace_ac_state]
+    exact hl
+  obtain ⟨R, hR, hRy, hBR⟩ := final_report_of_recent_fast_lock Q hy hc hcall hjoin hl' hlf
+    (hls ▸ hslot) hXr
+    (hBX.mono fun Z hZ => (hgeo i le_rfl).elim fun hi0 hh => by
+      rw [Goldilocks.Store.toFrame_tree] at hZ
+      exact ⟨y, i, Q.trace.time i, hi0, hh.2, hy, hZ.1⟩)
+    (Or.inl ⟨hfr ▸ hX, Or.inl (hfr ▸ (hvt i hji.le le_rfl).2)⟩)
+  exact Or.inl ⟨i, R, hR, hic, hy, hRy, hBR⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
