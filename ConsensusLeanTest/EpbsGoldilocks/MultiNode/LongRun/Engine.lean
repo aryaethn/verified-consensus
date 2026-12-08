@@ -36,6 +36,8 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv it ph T R L) {A : State sp1.n}
     obs := fun e he => (hob e he).elim (h.obs e) False.elim
     env := fun e he => (hen e he).elim (h.env e) fun hx => hx.1.elim
     envLe := fun e he => (hen e he).elim (h.envLe e) fun hx => hx.1.elim
+    stamped := fun e he => (hen e he).elim (fun h' => (h.stamped e h').imp fun _ hu => hk.2.1 _ hu)
+      fun hx => hx.1.elim
     reqB := hr
     reqO := fun e he => hk.2.1 e (h.reqO e he)
     reqE := fun e he => hek e (h.reqE e he) }
@@ -85,7 +87,8 @@ theorem Inv.act_propose {L : Loc} {s : Nat} (h : Inv (itemOf L s) true T R L) :
   have hN := h.setAC hp.1 (by rw [blocks_proposal]; exact h.erase) (by simp) (by simp)
     (obsKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal (fun h => by cases h))
     (fun e he => by rw [blocks_proposal]; exact h.reqB_erase e he)
-    ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
+    ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono
+      (by rintro _ ⟨_, ⟨⟩, _⟩))
     ((envFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
     (envKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal)
     ((offerKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))

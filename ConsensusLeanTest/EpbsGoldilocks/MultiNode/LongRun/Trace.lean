@@ -114,6 +114,7 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   obs _ he := absurd he List.not_mem_nil
   env _ he := absurd he List.not_mem_nil
   envLe _ he := absurd he List.not_mem_nil
+  stamped _ he := absurd he List.not_mem_nil
   released0 _ := rfl
   reqFix _ he := absurd he List.not_mem_nil
   reqB _ he := absurd he List.not_mem_nil

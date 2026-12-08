@@ -3,15 +3,16 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
-/-! # A FULL binding in the FG store carries a sample of its parent
+/-! # A FULL binding in the FG store carries its parent's payload
 
 Blocks enter a node's FG store only through `Store.onBlock`, which the family reaches only from
 the item branch of `Family.ingest`, and that branch requires `¬ missingDependency`: a header
 binding its parent FULL is admitted only when the node is ready for the parent's payload, so it
-holds an observation of the parent's `payloadId`. Every other writer keeps the blocks, and
-observations only grow. So every block of every node binds its parent FULL only when that node
-holds an observation of the parent's payload (`run_fullParentsSampled`). -/
+holds a binding envelope of the parent and its payload stamp. Every other writer keeps the
+blocks, and envelopes and stamps only grow. So every block of every node binds its parent FULL
+only when that node has the parent's payload ready (`run_fullParentsSampled`). -/
 
 public section
 
@@ -128,14 +129,14 @@ def FullParentsSampled (L : Family.Local ep p) : Prop :=
   ∀ r D, L.node.fg.blocks r = some D → D.parent = none ∨ ∃ Q,
     L.node.fg.blocks Q.root = some Q ∧ D.parent = some Q.root ∧
     (D.acPayload.parentPayload = some Q.acPayload.bid.digest →
-      ∃ τ, (payloadId Q, τ) ∈ L.node.ac.observations)
+      ReadyPayload Q L.node.ac.holds L.node.ac.sampled id)
 
 namespace FullParentsSampled
 
-/-- Admission of a held FULL-binding child supplies a sample of its held parent's payload. -/
+/-- Admission of a held FULL-binding child needs its held parent's payload ready. -/
 theorem sampled_of_binding {L : Family.Local ep p} (h : FullParentsSampled L) {B C : Beacon p.n}
     (hB : L.node.fg.blocks B.root = some B) (hC : L.node.fg.blocks C.root = some C)
-    (hbind : ChildBinds B C .full) : ∃ τ, (payloadId B, τ) ∈ L.node.ac.observations := by
+    (hbind : ChildBinds B C .full) : ReadyPayload B L.node.ac.holds L.node.ac.sampled id := by
   rcases h.2 _ _ hC with hn | ⟨D, hD, hp, hs⟩
   · exact (Option.some_ne_none _ (hbind.1.symm.trans hn)).elim
   have hr := Option.some.inj (hp.symm.trans hbind.1)
@@ -145,21 +146,21 @@ theorem sampled_of_binding {L : Family.Local ep p} (h : FullParentsSampled L) {B
 
 theorem keep {L U : Family.Local ep p} (h : FullParentsSampled L)
     (hb : U.node.fg.blocks = L.node.fg.blocks)
-    (ho : L.node.ac.observations ⊆ U.node.ac.observations) : FullParentsSampled U := by
+    (ho : L.node.ac.observations ⊆ U.node.ac.observations)
+    (hen : L.node.ac.envelopes ⊆ U.node.ac.envelopes) : FullParentsSampled U := by
   refine ⟨fun r D hD => h.1 r D (hb ▸ hD), fun r D hD => ?_⟩
   rcases h.2 r D (hb ▸ hD) with hn | ⟨Q, hQ, hp, hs⟩
   · exact Or.inl hn
-  · refine Or.inr ⟨Q, hb ▸ hQ, hp, fun he => ?_⟩
-    obtain ⟨τ, hτ⟩ := hs he
-    exact ⟨τ, ho hτ⟩
+  · exact Or.inr ⟨Q, hb ▸ hQ, hp, fun he => ready_mono hen ho (hs he)⟩
 
 private theorem add {L U : Family.Local ep p} (h : FullParentsSampled L) (B : Beacon p.n)
     (hn : L.node.fg.blocks B.root = none)
     (hb : U.node.fg.blocks = Function.update L.node.fg.blocks B.root (some B))
     (ho : L.node.ac.observations ⊆ U.node.ac.observations)
+    (hen : L.node.ac.envelopes ⊆ U.node.ac.envelopes)
     (Q : Beacon p.n) (hQ : L.node.fg.blocks Q.root = some Q) (hp : B.parent = some Q.root)
     (hs : B.acPayload.parentPayload = some Q.acPayload.bid.digest →
-      ∃ τ, (payloadId Q, τ) ∈ L.node.ac.observations) : FullParentsSampled U := by
+      ReadyPayload Q L.node.ac.holds L.node.ac.sampled id) : FullParentsSampled U := by
   have old {r : Nat} (hr : L.node.fg.blocks r ≠ none) :
       U.node.fg.blocks r = L.node.fg.blocks r := by
     rw [hb, Function.update_of_ne]
@@ -181,16 +182,12 @@ private theorem add {L U : Family.Local ep p} (h : FullParentsSampled L) (B : Be
     · subst hr
       rw [Function.update_self] at hD
       cases hD
-      refine Or.inr ⟨Q, hQ', hp, fun he => ?_⟩
-      obtain ⟨τ, hτ⟩ := hs he
-      exact ⟨τ, ho hτ⟩
+      exact Or.inr ⟨Q, hQ', hp, fun he => ready_mono hen ho (hs he)⟩
     · rw [Function.update_of_ne hr] at hD
       rcases h.2 r D hD with hn' | ⟨X, hX, hpx, hs'⟩
       · exact Or.inl hn'
-      · refine Or.inr ⟨X, (old (by rw [hX]; exact Option.some_ne_none _)).trans hX, hpx,
-          fun he => ?_⟩
-        obtain ⟨τ, hτ⟩ := hs' he
-        exact ⟨τ, ho hτ⟩
+      · exact Or.inr ⟨X, (old (by rw [hX]; exact Option.some_ne_none _)).trans hX, hpx,
+          fun he => ready_mono hen ho (hs' he)⟩
 
 /-- The FG store after a block call is the old one or the old one with exactly `B` added. -/
 private theorem node_onBlock_blocks (self : Fin p.n)
@@ -269,8 +266,9 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
 theorem ingest {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.ingest L o ds) := by
   have ho := observations_ingest L o ds
+  have hen := (receipts_ingest L o ds).2.1
   rcases ingest_blocks L o ds with hb | ⟨i, B, hmiss, hi, hp, hpp, hn, hb⟩
-  · exact h.keep hb ho
+  · exact h.keep hb ho hen
   · unfold Family.missingDependency at hmiss
     have hm := fun h' => hmiss ⟨i, hi, h'⟩
     revert hm
@@ -279,11 +277,9 @@ theorem ingest {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Obje
     | some Q =>
       intro hm
       have hr : Q.root = Wire.parentRoot ep.genesisRoot i.parent := h.1 _ _ hP
-      refine h.add B hn hb ho Q (hr ▸ hP) (hr ▸ hp) fun he => ?_
-      have hready : ReadyPayload Q L.node.ac.holds L.node.ac.sampled id := by
-        by_contra hn'
-        exact hm ⟨hpp ▸ he, hn'⟩
-      exact sample_of_ready hready
+      refine h.add B hn hb ho hen Q (hr ▸ hP) (hr ▸ hp) fun he => ?_
+      by_contra hn'
+      exact hm ⟨hpp ▸ he, hn'⟩
 
 private theorem node_release (L : Family.Local ep p) : (Family.release L).node = L.node := by
   simp only [Family.release]
@@ -291,7 +287,7 @@ private theorem node_release (L : Family.Local ep p) : (Family.release L).node =
 
 theorem release {L : Family.Local ep p} (h : FullParentsSampled L) :
     FullParentsSampled (Family.release L) :=
-  h.keep (by rw [node_release]) (by rw [node_release])
+  h.keep (by rw [node_release]) (by rw [node_release]) (by rw [node_release])
 
 theorem retry {L : Family.Local ep p} (h : FullParentsSampled L) (k : Nat) :
     FullParentsSampled (Family.retry k L) := by
@@ -320,17 +316,12 @@ theorem recordOwn {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.O
   let U := Family.release (Family.ingest R o ds)
   have hp := retry (release (ingest hr o ds)) (if L.atTick then 0 else U.pending.length)
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · refine retry ?_ _
-      exact hp.keep rfl (observations_onMessage _ _)
-    · exact hp
-  · exact hp
+  exact hp
 
 theorem act {L : Family.Local ep p} (h : FullParentsSampled L) (d : Duty) :
     FullParentsSampled (Family.act L d).1 := by
   have ho := observations_act L d
+  have hen := (receipts_act L d).2.1
   cases d with
   | receive t =>
     have go (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) (U : Family.Local ep p)
@@ -340,21 +331,21 @@ theorem act {L : Family.Local ep p} (h : FullParentsSampled L) (d : Duty) :
       | nil => exact hU
       | cons x xs ih => exact ih _ (process hU x.1 x.2)
     exact go L.inbox {L with time := t, inbox := []} h
-  | tick t => exact h.keep rfl ho
+  | tick t => exact h.keep rfl ho hen
   | propose s =>
-    refine h.keep ?_ ho
+    refine h.keep ?_ ho hen
     simp only [Family.act]
     split <;> rfl
   | offer s =>
-    refine h.keep ?_ ho
+    refine h.keep ?_ ho hen
     simp only [Family.act]
     split_ifs with hc
     · rw [ite_eq_left hc]
     · rw [ite_eq_right hc]
-  | release => exact h.keep (by simp only [Family.act, node_release]) ho
+  | release => exact h.keep (by simp only [Family.act, node_release]) ho hen
   | retry => exact retry h _
   | attest =>
-    refine h.keep ?_ ho
+    refine h.keep ?_ ho hen
     by_cases hp : (Family.params L).toParams.IsPublic L.time
     · have e := Family.act_attest_of_public L hp
       rw [e]
@@ -406,7 +397,7 @@ theorem run_fullParentsSampled (ρ : Run (epbsFamily ep) E) (i : Nat) (v : V) :
           rw [Function.update_self]
           exact ρ.tick_invariant (fun L => FullParentsSampled L) _ _ _
             (fun _ d _ h => h.act d) (fun _ o ds _ h => h.recordOwn o ds) (ih.keep rfl
-              (List.Subset.refl _))
+              (List.Subset.refl _) (List.Subset.refl _))
         · simpa only [Function.update_of_ne h] using ih
       | deliver w o t =>
         simp only [Run.step]
@@ -415,14 +406,14 @@ theorem run_fullParentsSampled (ρ : Run (epbsFamily ep) E) (i : Nat) (v : V) :
           rw [Function.update_self]
           exact ρ.deliver_invariant (fun L => FullParentsSampled L) _ _ _ _
             (fun _ d _ h => h.act d) (fun _ o' ds _ h => h.recordOwn o' ds)
-            (ih.keep rfl (List.Subset.refl _))
+            (ih.keep rfl (List.Subset.refl _) (List.Subset.refl _))
         · simpa only [Function.update_of_ne h] using ih
       | restart w t =>
         simp only [Run.step]
         by_cases h : v = w
         · subst w
           rw [Function.update_self]
-          exact ih.keep rfl (List.Subset.refl _)
+          exact ih.keep rfl (List.Subset.refl _) (List.Subset.refl _)
         · simpa only [Function.update_of_ne h] using ih
 
 variable {r : (epbsSystem ep V).Run} {i : Nat} {B C : Beacon (Fintype.card V)}
@@ -438,15 +429,16 @@ private theorem beacon_eq_of_mem {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}
   · rename_i h
     exact (h ⟨X, hX, hx⟩).elim
 
-/-- Every FULL ancestor, in the proposer's frame, of an honest proposal's parent was sampled by
-the proposer: either the walk chose the FULL status itself, which needs a ready payload, or a
-held block binds it FULL, which the store admitted only with a sample of its payload. -/
-theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+/-- Every FULL ancestor, in the proposer's frame, of an honest proposal's parent had its payload
+ready at the proposer: either the walk chose the FULL status itself, which needs a ready payload,
+or a held block binds it FULL, which the store admitted only with its payload ready. -/
+theorem proposed_full_ancestor_ready (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
     (hk : q.kind = .proposer) (hB : B ∈ q.frame.tree)
     (hext : Extends q.frame ⟨B.root, .full⟩ ⟨C.parent.getD ep.genesisRoot,
       if C.acPayload.parentPayload.isSome then .full else .empty⟩) :
-    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations := by
+    let A := (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac
+    ReadyPayload B A.holds A.sampled id := by
   obtain ⟨L, _, q', _, hwalk, _, huniq, hparent, hheader, hobs, htrans⟩ := proposed_walk hC hpos
   have he := huniq q hq hk
   subst q
@@ -454,10 +446,11 @@ theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slo
   rw [hd.1] at hB hext
   have unique := erased_frame_root_unique L
   have hInv : FullParentsSampled L := htrans _ (fun _ d h => h.act d)
-    (fun _ o ds h => h.recordOwn o ds) (fun _ _ _ h => h.keep rfl (List.Subset.refl _))
+    (fun _ o ds h => h.recordOwn o ds)
+    (fun _ _ _ h => h.keep rfl (List.Subset.refl _) (List.Subset.refl _))
     (run_fullParentsSampled r.2 i _)
-  suffices h : ∃ τ, (payloadId B, τ) ∈ L.node.ac.observations from
-    let ⟨τ, hτ⟩ := h; ⟨τ, hobs hτ⟩
+  suffices h : ReadyPayload B L.node.ac.holds L.node.ac.sampled id from
+    ready_mono hobs.2 hobs.1 h
   rcases hext.cases_head with heq | ⟨c, hedge, -⟩
   · -- The parent node itself is `(B, FULL)`: the walk chose FULL inside its domain.
     have hroot := congrArg Node.root heq
@@ -482,7 +475,7 @@ theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slo
       rw [hroot, hparent]
       exact (congrArg Goldilocks.Block.root hhead).symm
     subst hXB
-    exact sample_of_ready hready
+    exact hready
   · -- A held block binds `B` FULL: the store admitted it with a sample of `B`'s payload.
     obtain ⟨B', hB', hBr, hcase⟩ := hedge
     have hBB : B' = B := unique B' hB' B hB hBr
@@ -492,6 +485,15 @@ theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slo
     obtain ⟨D0, ⟨hD0, -⟩, rfl⟩ := hD
     obtain ⟨B0, ⟨hB0, -⟩, rfl⟩ := hB'
     exact hInv.sampled_of_binding (B := B0) (C := D0) hB0 hD0 hbind
+
+/-- `proposed_full_ancestor_ready`, as the payload stamp. -/
+theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
+    (hk : q.kind = .proposer) (hB : B ∈ q.frame.tree)
+    (hext : Extends q.frame ⟨B.root, .full⟩ ⟨C.parent.getD ep.genesisRoot,
+      if C.acPayload.parentPayload.isSome then .full else .empty⟩) :
+    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations :=
+  sample_of_ready (proposed_full_ancestor_ready hC hpos q hq hk hB hext)
 
 end Run
 

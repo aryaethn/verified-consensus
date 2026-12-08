@@ -226,25 +226,7 @@ theorem stamp_recordOwn (L : Local ep p) (hL : LateAt L) (o : Object p.n)
     (stamp_release _).trans (stamp_ingest (noteProposals L [o] ds) hL o ds)
   let U := retry (if L.atTick then 0 else R.pending.length) R
   have hR : stamp U = stamp L := (stamp_retry R (hL.of_stamp hR0) _).trans hR0
-  simp only [recordOwn]
-  cases hm : o.msg with
-  | item _ => exact hR
-  | data a =>
-    cases a with
-    | fg | forwarded | forward | messageForward => exact hR
-    | ac m =>
-      cases m <;> try exact hR
-      rename_i e
-      let m := Message.observation (n := p.n) ⟨e.slot, e.root, e.payload⟩
-      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hWU : stamp W = stamp U := Prod.ext (latest_message U (hL.of_stamp hR) m) rfl
-      have hW0 : stamp W = stamp L := hWU.trans hR
-      have hW : stamp (retry (if L.atTick then 0 else W.pending.length) W) = stamp L :=
-        (stamp_retry W (hL.of_stamp hW0) _).trans hW0
-      by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-          (∃ B u, (B, u) ∈ U.node.ac.blocks ∧ e.Binds B id)
-      · exact (congrArg stamp (ite_eq_left hg)).trans hW
-      · exact (congrArg stamp (ite_eq_right hg)).trans hR
+  exact hR
 
 /-- **No duty but the tick writes the record after the support cutoff.** -/
 theorem stamp_act (L : Local ep p) (hL : LateAt L) (d : Duty) (hd : ∀ t, d ≠ .tick t)

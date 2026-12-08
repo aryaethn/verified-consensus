@@ -194,11 +194,7 @@ theorem MI.recordOwn {S : List (Object p.n)} {L : Local ep p} (h : MI S L) {c : 
   generalize Family.retry (if L.atTick then 0 else
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
-  split
-  · split
-    · exact MI.retry (L := publish U none _) (hu.same rfl rfl rfl) _
-    · exact hu
-  · exact hu
+  exact hu
 
 /-! ## Publications -/
 
@@ -340,13 +336,7 @@ theorem recordOwn_grows (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   generalize retry (if L.atTick then 0 else
     (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
     (release (ingest (noteProposals L [o] ds) o ds)) = U at hU ⊢
-  split
-  · split
-    · refine hU.trans (Grows.trans ?_ (retry_grows _ _))
-      exact ⟨fun _ hx => List.mem_append_left _ hx, publish_forwards _ _ _, rfl,
-        (roles_publish _ _ _).trans (transition_onMessage_roles _ _)⟩
-    · exact hU
-  · exact hU
+  exact hU
 
 /-! ## A call's publication -/
 
@@ -394,7 +384,7 @@ theorem publish_pub {S : List (Object p.n)} {τ : Time} (L : Local ep p)
     (hr : ∀ c ∈ r.2, ∀ ℓ, c = .ac ℓ → ∃ Φ, ℓ.call ≠ .restart ∧
       ℓ.emits = ((epbsAC (params L)).step L.key L.node.ac Φ τ ℓ.call).2 ∧
       r.1.ac = ((epbsAC (params L)).step L.key L.node.ac Φ τ ℓ.call).1)
-    {e} (he : e ∈ entries L origin r) {m : Message p.n} (hea : EmitAdmit e m) :
+    {e} (he : e ∈ entries L origin r) {m : Message p.n} (hn : Networked m) (hea : EmitAdmit e m) :
     OutOK S m (publish L o r) ∨ ∃ ℓ, .ac ℓ ∈ r.2 ∧ ℓ.call = .message m ∧
       (∀ em ∈ ℓ.emits, em.msg ≠ m) ∧ ¬ (epbsAC (params L)).holdsMsg L.node.ac m ∧
       (epbsAC (params L)).holdsMsg r.1.ac m := by
@@ -438,7 +428,8 @@ theorem publish_pub {S : List (Object p.n)} {τ : Time} (L : Local ep p)
   push Not at hown
   have hh' : (epbsAC (params L)).holdsMsg
       ((epbsAC (params L)).step L.key L.node.ac Φ τ ℓ.call).1 m := hpost ▸ hh
-  rcases AC.step_newHeld (params L) L.key L.node.ac Φ τ ℓ.call m hpre hh' with
+  rcases AC.step_newHeld (params L) L.key L.node.ac Φ τ ℓ.call m (by rintro x rfl; exact hn)
+      hpre hh' with
     hcall | ⟨em, hemm, hm⟩
   · exact Or.inr ⟨ℓ, hc, hcall, hown, hpre, hh⟩
   · rw [← hem] at hemm
@@ -517,7 +508,7 @@ theorem ingestLog_pub {S : List (Object p.n)} (L : Local ep p) (o : Object p.n) 
       rcases publish_pub (S := S) _ hS' origin (some o) _ (fun c hc ℓ hcl => by
           obtain ⟨Φ, h1, h2, h3⟩ := hr c hc ℓ hcl
           exact ⟨Φ, by rw [h1]; exact nofun, by rw [h1]; exact h2, by rw [h1]; exact h3⟩)
-        he hea with h | ⟨ℓ, hc, hcall, hown, hpre, hpost⟩
+        he hn hea with h | ⟨ℓ, hc, hcall, hown, hpre, hpost⟩
       · exact Or.inl h
       · obtain ⟨Φ, h1, -, -⟩ := hr _ hc ℓ rfl
         have hmm : m' = m := by
@@ -558,7 +549,7 @@ theorem ingestLog_pub {S : List (Object p.n)} (L : Local ep p) (o : Object p.n) 
           | (rcases publish_pub (S := S) _ hS' origin (some o) _ (fun c hc ℓ hcl => by
                 obtain ⟨Φ, h1, h2, h3⟩ := hr _ c hc ℓ hcl
                 exact ⟨Φ, by rw [h1]; exact nofun, by rw [h1]; exact h2, by rw [h1]; exact h3⟩)
-              he hea with h | ⟨ℓ, hc, hcall, -⟩
+              he hn hea with h | ⟨ℓ, hc, hcall, -⟩
              · exact Or.inl h
              · obtain ⟨Φ, h1, -⟩ := hr _ _ hc ℓ rfl
                rw [h1] at hcall; cases hcall)
@@ -751,7 +742,7 @@ theorem actLog_pub {S : List (Object p.n)} (L : Local ep p) (d : Duty) (h : MI S
         obtain rfl := List.mem_singleton.mp hc
         simp only [Goldilocks.Node.acCall] at hcl
         cases hcl
-        exact ⟨_, nofun, rfl, rfl⟩) he hea with
+        exact ⟨_, nofun, rfl, rfl⟩) he hn hea with
       hO | ⟨ℓ, hc, hcall, -⟩
     · exact Or.inl hO
     · have hc' := List.mem_singleton.mp hc
@@ -849,39 +840,7 @@ theorem recordOwnLog_pub {S : List (Object p.n)} (L : Local ep p) (c : Object p.
       · exact Or.inl (hO.grows (gab.trans hU))
       · exact Or.inr ⟨hm, ha'⟩
     · exact Or.inl ((retryLog_pub k _ hv e he m hn hea).grows hU)
-  split at he
-  · rename_i P hP
-    split at he
-    · rename_i hcond
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-      set r := Goldilocks.Node.onMessage b.1.key b.1.node b.1.time
-        (.observation ⟨P.slot, P.root, P.payload⟩) with hr
-      have hV : MI S (publish b.1 none r) := hb.same rfl rfl rfl
-      have gV : Grows b.1 (publish b.1 none r) := by
-        refine ⟨fun _ hx => List.mem_append_left _ hx, publish_forwards _ _ _, rfl, ?_⟩
-        rw [roles_publish]; exact transition_onMessage_roles _ _
-      set k' := if L.atTick then 0 else (publish b.1 none r).pending.length
-      have gc : Grows (publish b.1 none r) (retryLog k' (publish b.1 none r)).1 := by
-        rw [retryLog_state k' (publish b.1 none r)]; exact retry_grows _ _
-      rcases List.mem_append.mp he with he | he
-      · rcases List.mem_append.mp he with he | he
-        · exact hlog _ (gV.trans gc) e he hea
-        · rcases publish_pub (S := S) (τ := b.1.time) b.1 hb.1 _ none r (fun c' hc' ℓ hcl => by
-              obtain ⟨Φ, h1, h2, h3⟩ := onMessage_cut (sp := params b.1) b.1.key b.1.node b.1.time
-                (.observation ⟨P.slot, P.root, P.payload⟩) c' hc' ℓ hcl
-              exact ⟨Φ, by rw [h1]; exact nofun, by rw [h1]; exact h2, by rw [h1]; exact h3⟩)
-            he hea with hO | ⟨ℓ, hc', hcall, -⟩
-          · exact Or.inl (hO.grows gc)
-          · obtain ⟨Φ, h1, -⟩ := onMessage_cut (sp := params b.1) b.1.key b.1.node b.1.time
-              (.observation ⟨P.slot, P.root, P.payload⟩) _ hc' ℓ rfl
-            rw [h1] at hcall
-            cases hcall
-            exact hn.elim
-      · exact Or.inl (retryLog_pub k' _ hV e he m hn hea)
-    · rename_i hcond
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-      exact hlog _ (Grows.refl _) e he hea
-  · exact hlog _ (Grows.refl _) e he hea
+  exact hlog _ (Grows.refl _) e he hea
 
 end Consensus.EpbsGoldilocks.CallLog
 

@@ -342,11 +342,7 @@ theorem WQ.recordOwn {L : Local ep p} (h : WQ k W0 R S F L) {c : Object p.n} (hc
   generalize Family.retry (if L.atTick then 0 else
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
-  split
-  · split
-    · exact (hu.publish none (fun _ h => by cases h) _).retry _
-    · exact hu
-  · exact hu
+  exact hu
 
 /-- The output of a draining act: the forwards move in flight. -/
 theorem WQ.drain {U : Local ep p} (h : WQ k W0 R S [] U) :

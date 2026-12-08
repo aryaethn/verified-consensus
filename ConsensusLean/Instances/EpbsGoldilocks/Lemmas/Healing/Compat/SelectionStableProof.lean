@@ -105,9 +105,7 @@ theorem covers_receive (U : State sp.n) (m : Message sp.n) : Covers U (receive s
     cases m with
     | envelope p =>
       simp only [receive]
-      split_ifs
-      · exact he
-      · exact List.mem_cons_of_mem _ he
+      split_ifs <;> first | exact he | exact List.mem_cons_of_mem _ he
     | _ => simp only [receive]; (try split_ifs) <;> exact he
 
 open Classical in

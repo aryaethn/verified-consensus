@@ -113,19 +113,8 @@ theorem OutOk.releaseS {S : Sym} (h : OutOk S) : OutOk (Healthy.releaseS S) := b
       subst hc
       exact Or.inr (signedOf_sub _)
 
-theorem OutOk.obs {S : Sym} (h : OutOk S) (p : SampleObs) : OutOk (obsS S p) :=
-  h.of (fun _ hy => hy) (outbox_emit rfl fun _ hy => hy) (fun _ hy => Or.inl hy)
-
-theorem OutOk.recordOwnN {S : Sym} (h : OutOk S) (o : Obj) : OutOk (recordOwnN S o).1 := by
-  unfold Healthy.recordOwnN
-  dsimp only
-  have h : OutOk (noteProposalsS S [o]) := h
-  have h1 := (h.ingestN o).releaseS
-  split
-  · split
-    · exact h1.obs _
-    · exact h1
-  · exact h1
+theorem OutOk.recordOwnN {S : Sym} (h : OutOk S) (o : Obj) : OutOk (recordOwnN S o).1 :=
+  (OutOk.ingestN (S := noteProposalsS S [o]) h o).releaseS
 
 mutual
 theorem OutOk.pf (p : Sym × RC) (h : OutOk p.1) : ∀ o : Obj, OutOk (Healthy.pf p o).1

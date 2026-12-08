@@ -3,15 +3,17 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 
 /-! # The availability facts the service rows use
 
-The G4(a) rows use only three parts of `Admissible`: sample soundness, persistence of
-availability (`ServiceR`'s second clause) and the sampling deadline (its third clause). Each
-honest sample becomes availability, which persists and then forces another honest node's sample.
-`Relayed` names these three parts, so the rows need neither the HEAD and PTC oracles nor honest
-release.
+The G4(a) proofs use three availability facts, each of which holds on every valid run
+(`relayed_of_valid`): sample soundness, persistence of availability (`ServiceR`'s second
+clause) and the receipt deadline (its third clause). A payload stamp is an envelope receipt.
+Each honest stamp becomes availability, which persists and then forces another honest node's
+stamp. `Relayed` names these three parts, so the rows need neither
+the HEAD and PTC oracles nor honest release.
 
-Availability read off honest samples, `availFromSamples`, satisfies sample soundness and
+Availability read off honest stamps, `availFromSamples`, satisfies sample soundness and
 persistence by construction. Hence some predicate satisfies all three parts exactly when
-`availFromSamples` meets the sampling deadline (`SampleRelay`).
+`availFromSamples` meets the receipt deadline (`SampleRelay`), which holds on every valid run
+because receiving an envelope stamps its payload immediately.
 -/
 
 @[expose] public section
@@ -20,7 +22,8 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- `ServiceR`'s third clause: the sampling deadline for an availability predicate. -/
+/-- `ServiceR`'s third clause: the receipt deadline for an availability predicate. A node that
+holds a binding envelope holds its payload stamp by the deadline. -/
 def SampleDeadline (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   ∀ B (P : Envelope (Fintype.card V)) e₀ t v w, P.Binds B id → avail (payloadId B) t → 0 ≤ w →
     let b := payloadId B
@@ -34,7 +37,7 @@ def SampleDeadline (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → P
           ∃ receipt ≤ z, (b, receipt) ∈ Reads.samples (Reads.atCut r v i).node.ac
 
 /-- `ServiceR` without honest release: availability persists to the horizon, and the
-sampling deadline holds. -/
+receipt deadline holds. -/
 def SampleService (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   (∀ b t u, avail b t → t ≤ u → u ≤ r.2.point.horizon → avail b u) ∧ SampleDeadline r avail
 
@@ -43,12 +46,12 @@ def Relayed (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : 
   SampleService r avail ∧ SampleSound r avail
 
 /-- Payload `b` is available at `t` when some node, honest at an event cut, holds there a
-sample of `b` received by `t`. -/
+stamp of `b` received by `t`. -/
 def availFromSamples (r : (epbsSystem ep V).Run) (b : PayloadId) (t : Time) : Prop :=
   ∃ v i τ, i ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime i) ∧
     (b, τ) ∈ Reads.samples (Reads.atCut r v i).node.ac ∧ τ ≤ t
 
-/-- Sample relay: the sampling deadline for availability read off honest samples. -/
+/-- Sample relay: the receipt deadline for availability read off honest stamps. -/
 def SampleRelay (r : (epbsSystem ep V).Run) : Prop :=
   SampleDeadline r (availFromSamples r)
 

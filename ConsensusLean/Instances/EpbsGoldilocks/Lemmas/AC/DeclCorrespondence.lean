@@ -304,11 +304,7 @@ theorem DeclCorrespondence.recordOwn {L : Local ep p} (h : DeclCorrespondence L)
   generalize Family.retry
     (if L.atTick then 0 else (Family.release (Family.ingest R o ds)).pending.length)
     (Family.release (Family.ingest R o ds)) = U at hr ⊢
-  split
-  · split
-    · exact (hr.onMessage _).retry _
-    · exact hr
-  · exact hr
+  exact hr
 
 theorem DeclCorrespondence.act {L : Local ep p} (h : DeclCorrespondence L)
     (d : Duty) : DeclCorrespondence (Family.act L d).1 := by

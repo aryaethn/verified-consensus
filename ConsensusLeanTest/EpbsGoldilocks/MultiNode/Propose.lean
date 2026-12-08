@@ -28,11 +28,13 @@ theorem Inv.act_propose0 {b : Bid pub2.n} {k : Fin pub2.n} {L : Loc} {s : Nat}
     ((offerKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono
       fun x hx => by cases hx)
     ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono
-      fun p hp => by cases hp)
+      fun _ ⟨_, h, _⟩ => by cases h)
     ((envFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono
       fun p hp => by cases hp)
     (envKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal)
     (fun e he => by rw [blocks_proposal]; exact h.reqB_erase e he)
+    (stamped_step L.key L.node.ac (Node.frame L.node) L.time .proposal (fun h => by cases h)
+      (fun _ h => by cases h) h.stamped)
   simp only [Family.act]
   split <;> exact hN
 
@@ -302,7 +304,7 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
   have hin : oEnvE cs ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox :=
     (base2.mem_signedCandidate).2 ⟨Msg.data (Wire.Body.ac (Message.envelope P2env)), cs, hVo,
       Finset.mem_univ _, Finset.mem_univ _, rfl⟩
-  obtain ⟨u, hu, h1, r1⟩ := releaseAll_env (R := R') List.mem_cons_self hbk _
+  obtain ⟨u, hu, h1, r1⟩ := releaseAll_env (R := R') _
     ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
       nd.seen ++ [oItemE]⟩ (fun c hc => hgood c (List.mem_append_left _ hc)) hrel
     hrecv.1 hin (fun hm => by
@@ -366,13 +368,9 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
   · simp only [List.append_nil, List.mem_append]
     exact Or.inl (Or.inl (Or.inl r1))
 
-/-- The delivery of the sample `oObs` to `k0` at time `4`: it holds a sample of `B2`'s payload
-by time `4`. -/
-theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.seen) nd.st)
-    (hn : oObsE ∉ closure nd.seen) :
-    ∃ u ≤ (4 : Time),
-      Inv bid1 it2 k0 true 4 (Rs {R with obs := (payloadId B2, u) :: R.obs}
-          (base2.deliver nd 0 oObsE ((4 : Nat) : Int)).1.seen)
+/-- The delivery of the unsigned sample `oObs` to `k0` at time `4`: receipt ignores it. -/
+theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.seen) nd.st) :
+    Inv bid1 it2 k0 true 4 (Rs R (base2.deliver nd 0 oObsE ((4 : Nat) : Int)).1.seen)
         (base2.deliver nd 0 oObsE ((4 : Nat) : Int)).1.st ∧
       ∀ o ∈ (base2.deliver nd 0 oObsE ((4 : Nat) : Int)).2, ObjGood bid1 it2 true o := by
   have hs4' : true = false → sp2.slot ((4 : Nat) : Int) = 0 ∨ ((4 : Nat) : Int) = 4 :=
@@ -384,33 +382,18 @@ theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
   have hL0 := h.atDelivery (o := oObsE) (t := ((4 : Nat) : Int)) le_rfl
     (fun _ => ⟨by decide, by decide⟩)
   have hU := hL0.process hgood (parts_mem_closure nd.seen _) (digests_ok oObsE) hs4'
-  have hns : oObs ∉ (deliveryState nd.st ((4 : Nat) : Int)).seen := fun hm => hn (h.syncS _ hm)
-  obtain ⟨-, hac⟩ := ingest_data (L := deliveryState nd.st ((4 : Nat) : Int)) hns
-    (Family.not_futureSlot_of_msg _ (by simp [oObs]) (by simp [oObs]) (by simp [oObs])) rfl trivial
-    (digests (P := P2) hash2 oObsE)
-  have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
-    (digests_ok oObsE) hs4').release
-  have hpr := process_single (deliveryState nd.st ((4 : Nat) : Int)) (o := oObs) rfl
-    (digests (P := P2) hash2 oObsE) rfl hI.pending
-  obtain ⟨u, hu, hu'⟩ := obs_step (sp := sp2) (deliveryState nd.st ((4 : Nat) : Int)).key
-    (deliveryState nd.st ((4 : Nat) : Int)).node.ac
-    (Node.frame (deliveryState nd.st ((4 : Nat) : Int)).node) ((4 : Nat) : Int) (payloadId B2)
-  refine ⟨u, ?_, Inv.deliver_of h.inbox hs4' ?_⟩
-  · rcases hu' with hu' | rfl
-    · exact (h.obsT _ hu').trans (le_of_eq h.now)
-    · exact le_rfl
-  · refine hU.addObs ?_
-    erw [hpr, release_node, hac]; exact hu
+  exact Inv.deliver_of h.inbox hs4' hU
 
 /-- The delivery of an envelope `oEnv cs` that `k0` has not seen, at time `4`: `k0` holds `P2env`
-stamped `4`. -/
+stamped `4`, and its receipt stamps `B2`'s payload by time `4`. -/
 theorem deliver_env {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.seen) nd.st)
     {cs : List (Wire.Object pub2.n)} (hg : ObjGood bid1 it2 true (oEnv cs))
     (hn : oEnvE cs ∉ closure nd.seen) :
-    Inv bid1 it2 k0 true 4 (Rs {R with envReq := (P2env, 4) :: R.envReq}
-        (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).1.seen)
-      (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).1.st ∧
-    ∀ o ∈ (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).2, ObjGood bid1 it2 true o := by
+    ∃ u ≤ (4 : Time), Inv bid1 it2 k0 true 4
+        (Rs {R with obs := (payloadId B2, u) :: R.obs, envReq := (P2env, 4) :: R.envReq}
+          (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).1.seen)
+        (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).1.st ∧
+      ∀ o ∈ (base2.deliver nd 0 (oEnvE cs) ((4 : Nat) : Int)).2, ObjGood bid1 it2 true o := by
   have hs4' : true = false → sp2.slot ((4 : Nat) : Int) = 0 ∨ ((4 : Nat) : Int) = 4 :=
     fun h => by cases h
   have hL0 := h.atDelivery (o := oEnvE cs) (t := ((4 : Nat) : Int)) le_rfl
@@ -421,6 +404,11 @@ theorem deliver_env {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
   have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2
-  exact Inv.deliver_of h.inbox hs4' (hU.addEnv hτ)
+  obtain ⟨u, hu⟩ := hU.stamped _ hτ
+  change ((⟨P2env.slot, P2env.root, P2env.payload⟩ : SampleObs), u) ∈ _ at hu
+  rw [show (⟨P2env.slot, P2env.root, P2env.payload⟩ : SampleObs) = payloadId B2 from
+    (payloadId_B2 (h.item rfl)).symm] at hu
+  exact ⟨u, (hU.obsT _ hu).trans (le_of_eq hU.now),
+    Inv.deliver_of h.inbox hs4' ((hU.addEnv hτ).addObs hu)⟩
 
 end Consensus.EpbsGoldilocks.MultiNode

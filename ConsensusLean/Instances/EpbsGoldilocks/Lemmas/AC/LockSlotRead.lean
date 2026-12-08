@@ -73,7 +73,7 @@ theorem headsLe_receive {c : Nat} {A : State sp.n} (h : HeadsLe c A) (t : Time) 
     · exact h e he
   | ptc _ => exact h
   | envelope _ => dsimp only [receive]; split <;> exact h
-  | observation _ => dsimp only [receive]; split <;> exact h
+  | observation _ => exact h
   | bid _ => dsimp only [receive]; split <;> exact h
 
 /-- A HEAD attempt adds at most its own ballot of the clock's slot and moves the guard only to
@@ -430,11 +430,7 @@ private theorem ReadInv.recordOwn {s : Nat} {t : Time} {L : Local ep p} (h : Rea
   unfold Family.recordOwn
   dsimp only
   rw [hU]
-  split
-  · split
-    · exact (hR.publish hts hslot _ (fun _ hv => by cases hv) none)
-    · exact hR
-  · exact hR
+  exact hR
 
 /-- Recording an own forwarding wrapper keeps the read facts: admission skips the wrapper. -/
 private theorem ReadInv.recordOwn_fwd {s : Nat} {t : Time} {L : Local ep p} (h : ReadInv s t L)
@@ -457,10 +453,7 @@ private theorem ReadInv.recordOwn_fwd {s : Nat} {t : Time} {L : Local ep p} (h :
   unfold Family.recordOwn
   dsimp only
   rw [hU]
-  split
-  · rename_i e he
-    obtain ⟨_, hf | ⟨_, hf⟩⟩ := hw <;> rw [hf] at he <;> cases he
-  · exact hR
+  exact hR
 
 /-- Released objects are among the candidates. -/
 private theorem mem_releaseAll {pub : Model.Public} {Out : Type} {P : Model.Protocol pub Out}

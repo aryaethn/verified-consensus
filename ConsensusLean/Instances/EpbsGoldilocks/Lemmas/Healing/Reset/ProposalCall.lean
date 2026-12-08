@@ -142,18 +142,7 @@ private theorem NoProposal.recordOwn (L : Local ep p) (o : Object p.n) (ds) (d) 
     (NoProposal.ingest M o ds _).append (NoProposal.retry _ _)
   unfold CallLog.recordOwnLog
   dsimp only
-  cases hm : o.msg with
-  | item => exact h
-  | data x =>
-    cases x with
-    | fg | forwarded | forward | messageForward => exact h
-    | ac m =>
-      cases m <;> try exact h
-      refine noProposal_ite ?_ h
-      dsimp only
-      refine NoProposal.append (NoProposal.append h ?_) ?_
-      · exact NoProposal.entries _ _ _ (by simp [Node.onMessage, Node.acCall])
-      · exact NoProposal.retry _ _
+  exact h
 
 private theorem act_noProposal (L : Local ep p) {d : Duty} (hd : ∀ s, d ≠ .propose s) :
     NoProposal (CallLog.actLog L d).2 := by

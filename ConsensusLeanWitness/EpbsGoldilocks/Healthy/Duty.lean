@@ -42,8 +42,7 @@ theorem gossip_eq (S : Sym) (rc : List (Family.ReleaseCheck N)) (t : Time) :
 
 theorem recordOwn_plain {S S' : Sym} (hS' : S'.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
     (ds : List (Wire.Item N × Nat))
-    (he : Family.ingest (Family.noteProposals (S.loc rc) [o] ds) o ds = S'.loc rc)
-    (hm : ∀ e : Envelope N, o.msg ≠ .data (.ac (.envelope e))) :
+    (he : Family.ingest (Family.noteProposals (S.loc rc) [o] ds) o ds = S'.loc rc) :
     Family.recordOwn (S.loc rc) o ds = (releaseS S').loc (releaseChecksS S' ++ rc) := by
   unfold Family.recordOwn
   dsimp only

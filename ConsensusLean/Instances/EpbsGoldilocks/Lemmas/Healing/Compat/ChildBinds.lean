@@ -163,12 +163,7 @@ private theorem Bound.recordOwn {L : Local ep p} (h : Bound L) (o : Object p.n)
   unfold Family.recordOwn
   dsimp only
   generalize Family.retry (if L.atTick then 0 else v.pending.length) v = U at hu ⊢
-  split
-  · split
-    · refine Bound.retry _ ?_
-      exact hu.keep rfl
-    · exact hu
-  · exact hu
+  exact hu
 
 private theorem Bound.act {L : Local ep p} (h : Bound L) (d : Duty) :
     Bound (Family.act L d).1 := by

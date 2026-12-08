@@ -131,7 +131,7 @@ theorem lockStep_receive (A : State sp.n) (u : Time) (m : Message sp.n) :
   | ptc _ => exact fun _ h => h
   | bid _ => simp only [AC.receive]; split <;> exact fun _ h => h
   | envelope _ => simp only [AC.receive]; split <;> exact fun _ h => h
-  | observation _ => simp only [AC.receive]; split <;> exact fun _ h => h
+  | observation _ => exact fun _ h => h
 
 /-- A live fast lock is a stored fast lock moved down. -/
 private theorem down_of_live {A : State sp.n} {l : Lock} (hl : l ∈ AC.live sp A Φ t)
@@ -353,7 +353,7 @@ theorem step_heads_stamp (A : State sp.n) (Ψ : Frame sp.n) (self : Fin sp.n)
     | ptc _ => exact Or.inl he
     | bid _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
     | envelope _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
-    | observation _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
+    | observation _ => exact Or.inl he
   have tryH : ∀ U : State sp.n, ∀ e ∈ (AC.tryHead sp U (eraseFrame Ψ) t self).1.heads,
       e ∈ U.heads ∨ e.2 = t := by
     intro U e he

@@ -515,7 +515,7 @@ private theorem outage_run (hA : Adequate ep V) (f u w s : V)
   have hsent : ((system ep V).log r).SendsFromZero ((system ep V).pt r) := by
     rw [CommLog.sendsFromZero_iff]
     rintro v m t ⟨o, rfl, hs⟩ hh
-    exact CommLog.sendsFromZero_iff.mp (r.2.log_sendsFromZero hv.1) v o t hs hh
+    exact CommLog.sendsFromZero_iff.mp (r.2.log_sendsFromZero hv) v o t hs hh
   refine ⟨r, hv, hn, hp, ?_, ?_⟩
   · refine ⟨?_, ⟨he.syncUntil hsent le_rfl (by rwa [hp]) (by rwa [hp]) b₀,
       he.psync hb₁ (by rwa [hp]) (by rwa [hp])⟩, ?_, ?_⟩

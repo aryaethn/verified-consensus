@@ -130,9 +130,7 @@ theorem seen_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n ×
     intro c _ X Y hX hY; split; exacts [hX, hY]
   unfold Family.recordOwn
   dsimp only
-  split
-  · exact hite (fun w hw => seen_retry _ _ (hU hw)) hU
-  · exact hU
+  exact hU
 
 theorem seen_act (L : Local ep p) (d : Duty) : L.seen ⊆ (act L d).1.seen := by
   classical
@@ -204,9 +202,7 @@ theorem mem_seen_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.
     intro c _ X Y hX hY; split; exacts [hX, hY]
   unfold Family.recordOwn
   dsimp only
-  split
-  · exact hite (seen_retry _ _ hU) hU
-  · exact hU
+  exact hU
 
 /-! ## Family steps -/
 
@@ -276,11 +272,7 @@ theorem noOwn_recordOwn (hn : 0 < p.n) {L : Local ep p} (h : Held ok L) (hB : Bl
   have hBI : Blocked ok y s (release (ingest (noteProposals L [o] ds) o ds)) := hBR.of (by
     rw [seen_release]; exact seen_ingest _ o ds)
   rw [recordOwnCalls_eq]
-  refine (NoOwn.append (noOwn_ingest _ o ds ho.self hBR) (noOwn_retry hn _ hI hBI)).append ?_
-  split
-  · exact NoOwn.ite (noOwn_retry hn _ (held_publish (held_retry _ hI) _ _)
-      (hBI.of (seen_retry _ _))) NoOwn.nil
-  · exact NoOwn.nil
+  exact NoOwn.append (noOwn_ingest _ o ds ho.self hBR) (noOwn_retry hn _ hI hBI)
 
 theorem noOwn_act (hn : 0 < p.n) {L : Local ep p} (h : Held ok L) (hB : Blocked ok y s L)
     (d : Duty) : NoOwn (y : Fin (clock ep p hn).toParams.n) s (actCalls hn L d) := by

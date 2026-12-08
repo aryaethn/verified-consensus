@@ -181,14 +181,7 @@ theorem recordOwnLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (d : Opti
     (retryLog_seenLogged k (release A.1))).mono (l' := A.2 ++ (retryLog k (release A.1)).2)
     (by simp)
   generalize retryLog k (release A.1) = R at h₀ ⊢
-  split
-  · refine SeenLogged.ite ?_ h₀
-    refine (SeenLogged.trans (SeenLogged.trans h₀
-      (SeenLogged.of_seen (Family.publish_seen _ _ _) [])) (retryLog_seenLogged _ _)).mono ?_
-    intro e he
-    simp only [List.mem_append, List.append_nil] at he ⊢
-    tauto
-  · exact h₀
+  exact h₀
 
 theorem actLog_seenLogged (L : Local ep p) (d : Duty) :
     SeenLogged L (actLog L d).1.1 (actLog L d).2 := by

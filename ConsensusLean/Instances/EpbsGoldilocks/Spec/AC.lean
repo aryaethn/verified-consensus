@@ -60,6 +60,7 @@ structure State (n : Nat) where
   /-- Signed slot and content root, recorded before dependency checks. -/
   proposalReceipts : List (Nat × Nat) := []
   envelopes : List (Envelope n × Time) := []
+  /-- First receipt time of each payload, stamped only on envelope receipt (any signer). -/
   observations : List (SampleObs × Time) := []
   locks : List Lock := []
   latestConfirmed : Node
@@ -77,6 +78,7 @@ inductive Message (n : Nat) where
   | head (v : HeadVote n)
   | ptc (v : PtcVote n)
   | envelope (p : Envelope n)
+  /-- Inert: never authentic on the wire and ignored on receipt. -/
   | observation (p : SampleObs)
   | bid (b : Bid n)
 
@@ -92,7 +94,8 @@ noncomputable def stamp {α : Type} (entries : List (α × Time)) (p : α → Pr
 
 def holds (p : Envelope n) := ∃ t, (p,t) ∈ A.envelopes
 
-/-- The data field is the encoded transaction list; commitment verification uses its digest. -/
+/-- The node has received the payload: an envelope with this slot, root and data. The data field
+is the encoded transaction list; commitment verification uses its digest. -/
 def sampled (p : Envelope n) := ∃ t, (⟨p.slot, p.root, p.payload⟩, t) ∈ A.observations
 
 noncomputable def targetStamp (x : Node) : Goldilocks.AC.ETime :=
@@ -122,7 +125,7 @@ noncomputable def beacon (x : Node) : Beacon sp.n :=
   if h : ∃ B ∈ Φ.tree, B.root = x.root then h.choose else Φ.F
 
 /-- A binding path must end in a viable head. At a viable tip EMPTY is available; FULL
-additionally needs the matching envelope and local sample. -/
+additionally needs the matching envelope, whose receipt also receives the payload. -/
 def domain (S : Set (Beacon sp.n)) (x : Node) : Prop :=
   ∃ B ∈ Φ.viableTree S, B.root = x.root ∧
     (x.status = .pending ∨ ((x.status = .full → ReadyPayload B A.holds A.sampled id) ∧
@@ -184,7 +187,7 @@ def freshFullReady (s : Nat) (x : Node) : Prop :=
 
 open Classical in
 /-- Only a split crossed after the anchor and before the returned head is a recorded read.
-The raw fork-choice count does not authenticate any envelope or sampling observation. -/
+The raw fork-choice count does not authenticate any envelope or payload receipt. -/
 noncomputable def recordedPtc (s : Nat) (proposer : Bool) (a H : Node) : Option (PtcCount sp.n) :=
   let crossed := fun (B : Beacon sp.n) => B ∈ Φ.tree ∧ B.slot + 1 = s ∧
     Extends Φ a ⟨B.root,.pending⟩ ∧ (Extends Φ ⟨B.root,.full⟩ H ∨ Extends Φ ⟨B.root,.empty⟩ H)
@@ -269,13 +272,15 @@ noncomputable def receive (m : Message sp.n) : State sp.n :=
   | .ptc v => {A with ptc := A.ptc.receive sp t (fun _ => True) v}
   | .bid b => if b ∈ A.offers then A else {A with offers := A.offers ++ [b]}
   | .envelope p => if A.holds p ∨ p.root = sp.genesisRoot then A else
-      {A with envelopes := (p,t) :: A.envelopes}
-  | .observation o => if ∃ u, (o,u) ∈ A.observations then A else
-      {A with observations := (o,t) :: A.observations}
+      let o : SampleObs := ⟨p.slot, p.root, p.payload⟩
+      {A with envelopes := (p,t) :: A.envelopes, observations :=
+        if ∃ u, (o,u) ∈ A.observations then A.observations else (o,t) :: A.observations}
+  | .observation _ => A
 
 open Classical in
 /-- An unresolved FULL ancestor holds up the early vote. At timeout retreat before
-the first unsampled ancestor. Origin votes leave the status pending. -/
+the first ancestor whose payload was not received before the deadline. Origin votes leave the
+status pending. -/
 noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let s := sp.slot t
   let deadline := sp.ts s + sp.Δ

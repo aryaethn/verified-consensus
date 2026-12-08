@@ -311,18 +311,7 @@ private theorem NoReport.recordOwn (L : Local ep p) (o : Object p.n) (ds) (d) :
     (NoReport.ingest M o ds _).append (NoReport.retry _ _)
   unfold CallLog.recordOwnLog
   dsimp only
-  cases hm : o.msg with
-  | item => exact h
-  | data x =>
-    cases x with
-    | fg | forwarded | forward | messageForward => exact h
-    | ac m =>
-      cases m <;> try exact h
-      refine noReport_ite ?_ h
-      dsimp only
-      refine NoReport.append (NoReport.append h ?_) ?_
-      · exact NoReport.entries _ _ _ (by simp [Node.onMessage, Node.acCall])
-      · exact NoReport.retry _ _
+  exact h
 
 private theorem act_noReport (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
     NoReport (CallLog.actLog L d).2 := by
@@ -637,13 +626,7 @@ private theorem recordOwn_record (L : Local ep p) (o : Object p.n) (ds) :
   have hp : recOf (Family.retry (if L.atTick then 0 else U.pending.length) U) = recOf L := by
     rw [retry_record, release_record, ingest_record]
     rfl
-  split
-  · generalize hW : Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · rw [retry_record]
-      exact hp
-    · exact hp
-  · exact hp
+  exact hp
 
 private theorem act_record (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
     (Family.act L d).1.node.record = L.node.record := by

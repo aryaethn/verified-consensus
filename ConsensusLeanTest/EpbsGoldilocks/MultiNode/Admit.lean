@@ -264,34 +264,11 @@ theorem Inv.processHeld {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
   let H := h.processSH ho hoS hds hs0 hm ha hgP hsh
   H.1 (H.2 _ hm)
 
-theorem retry_transition (U : Loc) (o) (r) (n : Nat) (hp : U.pending = []) :
-    Family.retry n (Family.publish U o r) = Family.publish U o r := by
-  cases n with
-  | zero => rfl
-  | succ k =>
-    unfold Family.retry
-    rw [show (Family.publish U o r).pending = U.pending from rfl, hp]
-    rfl
-
 /-- Recording an own object: the seen log is that of its admission step. -/
-theorem recordOwn_seen (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat))
-    (hp : let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-      (Family.retry (if L.atTick then 0 else V.pending.length) V).pending = []) :
+theorem recordOwn_seen (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat)) :
     let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
     (Family.recordOwn L o ds).seen =
-      (Family.retry (if L.atTick then 0 else V.pending.length) V).seen := by
-  classical
-  dsimp only at hp
-  unfold Family.recordOwn
-  dsimp only
-  let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-  generalize Family.retry (if L.atTick then 0 else V.pending.length) V = U at hp ⊢
-  split
-  next e hmo =>
-    split
-    next => rw [retry_transition _ _ _ _ hp]; rfl
-    next => rfl
-  next => rfl
+      (Family.retry (if L.atTick then 0 else V.pending.length) V).seen := rfl
 
 theorem Inv.recordOwnSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pub2.n} {L : Loc}
     (h : Inv b it k ph T R L) {x : Wire.Object pub2.n}
@@ -305,10 +282,10 @@ theorem Inv.recordOwnSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
       ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
   have hN := h.noteProposals [x] ds
   have hU := ((hN.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry L.atTick
-  rw [recordOwn_seen L x ds hU.pending]
+  rw [recordOwn_seen L x ds]
   intro hmem
   obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hgP hsh L.atTick hmem
-  exact ⟨τ, ((hU.addEnv hτ).recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
+  exact ⟨τ, ((hU.addEnv hτ).recordOwnOf).reqE _ List.mem_cons_self⟩
 
 open Classical in
 theorem lookup_item :
@@ -488,7 +465,6 @@ noncomputable abbrev oEnvE (cs : List (Wire.Object pub2.n)) : P2.Object := oEnv 
 
 /-- Recording its own envelope, `k1` samples `B2`'s payload by time `4`. -/
 theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
-    (hR : (B2, (4 : Time)) ∈ R.blocks) (hbk : bid1.builder = k1)
     {cs : List (Wire.Object pub2.n)} (ho : ObjGood bid1 it2 true (oEnv cs))
     (hoS : ∀ x ∈ (oEnv cs).parts, x ∈ R.objs)
     (hsh : oEnv cs ∈ L.seen → ∃ τ, (P2env, τ) ∈ L.node.ac.envelopes) :
@@ -516,46 +492,25 @@ theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2
   replace hU := hU.addEnv hτ
-  unfold Family.recordOwn
-  dsimp only
-  rw [show Obj.msg (oEnv cs) = .data (.ac (.envelope P2env)) from rfl]
-  dsimp only
-  rw [show Family.noteProposals L [oEnv cs] (digests (P := P2) hash2 (oEnv cs)) = L
-    from by cases L; rfl]
+  obtain ⟨u, hu⟩ := hU.stamped _ hτ
+  change ((⟨P2env.slot, P2env.root, P2env.payload⟩ : SampleObs), u) ∈ _ at hu
+  rw [show (⟨P2env.slot, P2env.root, P2env.payload⟩ : SampleObs) = payloadId B2 from
+    (payloadId_B2 hit).symm] at hu
   have hp := (h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
     (fun h => by cases h)).release.pending
-  have fuel : (if L.atTick then 0 else (Family.release (Family.ingest L (oEnv cs)
-      (digests (P := P2) hash2 (oEnv cs)))).pending.length) =
-      (Family.release (Family.ingest L (oEnv cs)
-        (digests (P := P2) hash2 (oEnv cs)))).pending.length := by
-    rw [hp, List.length_nil, ite_self]
-  rw [fuel]
-  let V := Family.release (Family.ingest L (oEnv cs) (digests (P := P2) hash2 (oEnv cs)))
-  change Inv bid1 it2 k1 true 4 _ (Family.retry V.pending.length V) at hU
-  generalize Family.retry V.pending.length V = U at hU ⊢
-  have hcond : P2env.signer = L.key ∧ Wire.authentic (oEnv cs) (.envelope P2env) ∧
-      ∃ B u, (B, u) ∈ U.node.ac.blocks ∧ P2env.Binds B id :=
-    ⟨h.key.symm, rfl, B2, 4, hU.reqB _ hR, P2env_binds hit hbk⟩
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-  have hA := hU.acCall (c := .message (.observation ⟨P2env.slot, P2env.root, P2env.payload⟩))
-    (fun m hm => by cases hm; trivial) (fun x hx => by cases hx)
-    (fun p hp => by cases hp; exact ⟨rfl, (payloadId_B2 hit).symm⟩) (fun P hP => by cases hP)
-    (fun hp => by cases hp)
-    (fun B hB => by cases hB) (fun hp => by cases hp) (fun h => by cases h)
-  obtain ⟨u, hu, hu'⟩ := obs_step (sp := Family.params U) U.key U.node.ac (Node.frame U.node) U.time
-    ⟨P2env.slot, P2env.root, P2env.payload⟩
-  have hob : (⟨P2env.slot, P2env.root, P2env.payload⟩ : SampleObs) = payloadId B2 :=
-    (payloadId_B2 hit).symm
-  refine ⟨u, ?_, ?_⟩
-  · rcases hu' with hu' | rfl
-    · exact (hU.obsT _ hu').trans (le_of_eq hU.now)
-    · exact le_of_eq hU.now
-  · rw [← hob]
-    exact ((hA.addObs hu).publish (origin := none) (fun x hx => by cases hx)).retry L.atTick
+  have hrec : Family.recordOwn L (oEnv cs) (digests (P := P2) hash2 (oEnv cs)) =
+      Family.retry (Family.release (Family.ingest L (oEnv cs)
+        (digests (P := P2) hash2 (oEnv cs)))).pending.length (Family.release
+          (Family.ingest L (oEnv cs) (digests (P := P2) hash2 (oEnv cs)))) := by
+    unfold Family.recordOwn
+    dsimp only
+    rw [show Family.noteProposals L [oEnv cs] (digests (P := P2) hash2 (oEnv cs)) = L
+      from by cases L; rfl, hp, List.length_nil, ite_self]
+  rw [hrec]
+  exact ⟨u, (hU.obsT _ hu).trans (le_of_eq hU.now), hU.addObs hu⟩
 
 /-- Releasing candidates among which is an envelope `oEnv cs`: `k1` records its sample. -/
-theorem releaseAll_env (hRb : (B2, (4 : Time)) ∈ R.blocks) (hbk : bid1.builder = k1)
-    {cs : List (Wire.Object pub2.n)} :
+theorem releaseAll_env {cs : List (Wire.Object pub2.n)} :
     ∀ (cands : List P2.Object) (nd : Model.Node P2), (∀ c ∈ cands, ObjGood bid1 it2 true c) →
       (∀ c ∈ cands, releasable nd.seen c = true) →
       Inv bid1 it2 k1 true 4 (Rs R nd.seen) nd.st → oEnv cs ∈ cands →
@@ -584,7 +539,7 @@ theorem releaseAll_env (hRb : (B2, (4 : Time)) ∈ R.blocks) (hbk : bid1.builder
       fun c' h' => releasable_mono (hr c' (List.mem_cons_of_mem _ h'))
     by_cases hc : c = oEnv cs
     · subst hc
-      obtain ⟨u, hu, hI⟩ := recordOwn_env hm' hRb hbk (hg _ List.mem_cons_self)
+      obtain ⟨u, hu, hI⟩ := recordOwn_env hm' (hg _ List.mem_cons_self)
         (parts_mem_closure nd.seen _) hsh
       obtain ⟨h1, -⟩ := Inv.releaseAll
         (R := {R with obs := (payloadId B2, u) :: R.obs, envReq := (P2env, 4) :: R.envReq})

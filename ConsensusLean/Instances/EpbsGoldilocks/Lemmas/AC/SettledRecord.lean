@@ -175,33 +175,22 @@ theorem receive_ptc_fields {sp : Goldilocks.AC.ACParams} (A : State sp.n) (τ : 
 theorem receive_envelope_fields {sp : Goldilocks.AC.ACParams} (A : State sp.n) (τ : Time)
     (E : Envelope sp.n) :
     (AC.receive sp A τ (.envelope E)).heads = A.heads ∧
-      (AC.receive sp A τ (.envelope E)).observations = A.observations ∧
+      (∀ P, (AC.receive sp A τ (.envelope E)).sampled P → A.sampled P ∨ P.root = E.root) ∧
       ∀ P, (AC.receive sp A τ (.envelope E)).holds P → A.holds P ∨ P = E := by
   classical
+  have hnew : ∀ P u, ((⟨P.slot, P.root, P.payload⟩ : SampleObs), u) ∈
+      (⟨E.slot, E.root, E.payload⟩, τ) :: A.observations → A.sampled P ∨ P.root = E.root :=
+    fun P u hu => (List.mem_cons.mp hu).elim
+      (fun h => Or.inr (congrArg PayloadId.root (Prod.mk.inj h).1)) (fun h => Or.inl ⟨u, h⟩)
+  have henv : ∀ P u, (P, u) ∈ (E, τ) :: A.envelopes → A.holds P ∨ P = E :=
+    fun P u hu => (List.mem_cons.mp hu).elim (fun h => Or.inr (Prod.mk.inj h).1)
+      (fun h => Or.inl ⟨u, h⟩)
   unfold AC.receive
   dsimp only
   split_ifs
-  · exact ⟨rfl, rfl, fun P h => Or.inl h⟩
-  · refine ⟨rfl, rfl, fun P ⟨u, hu⟩ => ?_⟩
-    rcases List.mem_cons.mp hu with h | h
-    · exact Or.inr (Prod.mk.inj h).1
-    · exact Or.inl ⟨u, h⟩
-
-theorem receive_observation_fields {sp : Goldilocks.AC.ACParams} (A : State sp.n) (τ : Time)
-    (x : SampleObs) :
-    (AC.receive sp A τ (.observation x)).heads = A.heads ∧
-      (AC.receive sp A τ (.observation x)).envelopes = A.envelopes ∧
-      ∀ P, (AC.receive sp A τ (.observation x)).sampled P →
-        A.sampled P ∨ (⟨P.slot, P.root, P.payload⟩ : SampleObs) = x := by
-  classical
-  unfold AC.receive
-  dsimp only
-  split_ifs
-  · exact ⟨rfl, rfl, fun P h => Or.inl h⟩
-  · refine ⟨rfl, rfl, fun P ⟨u, hu⟩ => ?_⟩
-    rcases List.mem_cons.mp hu with h | h
-    · exact Or.inr (Prod.mk.inj h).1
-    · exact Or.inl ⟨u, h⟩
+  · exact ⟨rfl, fun P h => Or.inl h, fun P h => Or.inl h⟩
+  · exact ⟨rfl, fun P h => Or.inl h, fun P ⟨u, hu⟩ => henv P u hu⟩
+  · exact ⟨rfl, fun P ⟨u, hu⟩ => hnew P u hu, fun P ⟨u, hu⟩ => henv P u hu⟩
 
 /-- The node chain and the lock-slot bound after an AC message call at a time of slot `s`. -/
 theorem message_chain_slot {s : Nat} {L : Local ep p} (hn : AC.NodeChain (sp := params L) L.node)
@@ -321,7 +310,7 @@ theorem ingest_final {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
       · rw [hm] at hE'; cases hE'; rw [hr, hXr]
       refine call _ L₁ hq₁ hnd (· = X.root) (rootOK_of_block hX hXs) hqe f1
         (fun P h => (f3 P h).imp_right fun h' => by rw [h', hXr])
-        (fun P ⟨u, hu⟩ => Or.inl ⟨u, f2 ▸ hu⟩) (Or.inr ?_)
+        (fun P h => (f2 P h).imp_right fun h' => by rw [h', hXr]) (Or.inr ?_)
       · obtain ⟨b, hb', hbs⟩ := fired_iff.mp hf
         exact fired_iff.mpr ⟨b, by rw [hk.2.2.2.1]; exact hb', by rw [hk.2.2.1]; exact hbs⟩
   · exact quiet (by rw [ingest_of_forwarding L ds hw]; exact Quietly.refl L)
@@ -397,59 +386,8 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
   rw [hnote]
   dsimp only
   generalize hW : retry k (release (ingest L o ds)) = W at hcW hqW hpW hnW hlW hsW
-  split
-  · rename_i e hoe
-    split
-    · rename_i hcond
-      -- the candidate is a safe envelope
-      have hE : Fired L ∧ Sett L ∧ ∃ X ∈ L.node.fg.tree, X.root = e.root ∧
-          X.slot = (params L).slot L.time := by
-        rcases hc with hc | hw | h'
-        · rcases candOK_iff.mp hc with ⟨v, h', -⟩ | ⟨v, h', -⟩ | ⟨E, h', hf, hS, -, hb⟩ <;>
-            rw [hoe] at h' <;> cases h'
-          exact ⟨hf, hS, envelope_block hh hb⟩
-        · obtain ⟨t, h' | ⟨m, h'⟩⟩ := hw <;> rw [hoe] at h' <;> cases h'
-        · rw [hoe] at h'; cases h'
-      obtain ⟨-, hS, X, hX, hXr, hXs⟩ := hE
-      have hkW := calm_iff.mp hcW
-      have hSW := hsW hS
-      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      obtain ⟨f1, f2, f3⟩ := receive_observation_fields (sp := params L) W.node.ac W.time
-        ⟨e.slot, e.root, e.payload⟩
-      have hqe := payload_quiet_at (s := s) (L := W) hnW hlW (by rw [hkW.2.2.1]; exact hs)
-        (hcW.headers hh) hSW (X := X) (by rw [hkW.2.2.2.2.2.2.1]; exact hX)
-        (by rw [hXs, hs]) m (Or.inr ⟨_, rfl, hXr.symm⟩)
-      have hR' : RootOK L (· = X.root) := rootOK_of_block hX hXs
-      obtain ⟨hcM, hsM⟩ := message_calm hnW (hcW.headers hh) none m (· = X.root) hqe f1
-        (fun P ⟨u, hu⟩ => Or.inl ⟨u, f2 ▸ hu⟩)
-        (fun P h => (f3 P h).imp_right fun h' => by
-          have := congrArg (·.root) h'; rw [← hXr] at this; exact this)
-        (Or.inl f2)
-      -- the first call's roots
-      have hcW' : Calm (· = X.root) L W :=
-        hcW.weaken fun r hr => by rw [hRe r hr e hoe, hXr]
-      have hcV' := hcW'.trans hcM
-      obtain ⟨hn₂, hl₂⟩ := message_chain_slot hnW hlW (by rw [hkW.2.2.1]; exact hs) none m
-      obtain ⟨hcF, hqF, hpF, hqqF⟩ := retry_after_calm hF hR' hcV' (if L.atTick then 0 else
-        (publish W none (Goldilocks.Node.onMessage W.key W.node W.time m)).pending.length)
-        (by by_cases h : L.atTick <;> simp [h])
-      obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcF hqF hpF (hqqF.nodeChain hn₂)
-        (hqqF.lockSlot hl₂)
-      refine ⟨h1, h2, h3, fun _ => hqqF.sett hsM, h4, blocks_of_eq h5 ?_⟩
-      dsimp only
-      exact ite_eq_left_of_eq_true _ _ (eq_true hcond)
-    · rename_i hcond
-      obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcW hqW hpW hnW hlW
-      refine ⟨h1, h2, h3, hsW, h4, blocks_of_eq h5 ?_⟩
-      dsimp only
-      exact ite_eq_right_of_eq_false _ _ (eq_false hcond)
-  · obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcW hqW hpW hnW hlW
-    refine ⟨h1, h2, h3, hsW, h4, blocks_of_eq h5 ?_⟩
-    split
-    · exfalso
-      rename_i hne _ e' he'
-      exact hne e' he'
-    · rfl
+  obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcW hqW hpW hnW hlW
+  exact ⟨h1, h2, h3, hsW, h4, blocks_of_eq h5 rfl⟩
 
 end Consensus.EpbsGoldilocks.Family
 

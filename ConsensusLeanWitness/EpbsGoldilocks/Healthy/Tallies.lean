@@ -213,9 +213,6 @@ theorem FrS.acMsg {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) (m : Message N) :
     FrS (acMsgS S o m) :=
   TallyFr.grow (A := S.ac) h (grows_msg _ _ _ _ _ _ _) hS.c_infix
 
-theorem FrS.obs {S : Sym} (h : FrS S) (hS : S.Ok) (p : SampleObs) : FrS (obsS S p) :=
-  TallyFr.grow (A := S.ac) h (grows_msg _ _ _ _ _ _ _) hS.c_infix
-
 theorem grows_acBlock (S : Sym) (A : State spH.n) (B : Blk) (c : List Blk) (F : Blk)
     (hr : List Nat) : Grows A (acBlock S A B c F hr).1 (chainFrame c F hr) := by
   unfold acBlock
@@ -262,17 +259,8 @@ theorem FrS.ingestN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (ingestN S
       · exact h
     · exact h
 
-theorem FrS.recordOwnN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (recordOwnN S o).1 := by
-  unfold Healthy.recordOwnN
-  dsimp only
-  have h : FrS (noteProposalsS S [o]) := h
-  have hS : (noteProposalsS S [o]).Ok := hS
-  have h1 := (h.ingestN hS o).release
-  split
-  · split
-    · exact h1.obs (hS.ingestN o).release _
-    · exact h1
-  · exact h1
+theorem FrS.recordOwnN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (recordOwnN S o).1 :=
+  (FrS.ingestN (S := noteProposalsS S [o]) h hS o).release
 
 mutual
 theorem FrS.pf (p : Sym × RC) (h : FrS p.1) (hS : p.1.Ok) :

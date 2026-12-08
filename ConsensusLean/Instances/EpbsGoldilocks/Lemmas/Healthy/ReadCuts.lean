@@ -358,16 +358,7 @@ private theorem recordOwn_readFields (L : Local ep p) (o : Wire.Object p.n)
   unfold recordOwn
   dsimp only
   generalize retry (if L.atTick then 0 else W₀.pending.length) W₀ = U at hu ⊢
-  split
-  · split
-    · rename_i e _ _
-      let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
-      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hW : W.time = L.time := hu.1
-      exact (retry_readFields W _ (by rw [hW]; exact ht)).2.trans
-        ((onMessage_readFields U m (by rw [hu.1]; exact ht)).trans hu.2)
-    · exact hu.2
-  · exact hu.2
+  exact hu.2
 
 private theorem process_readFields (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat))

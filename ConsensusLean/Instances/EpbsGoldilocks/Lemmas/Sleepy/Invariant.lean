@@ -1142,22 +1142,7 @@ private theorem RestartTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
       ((RestartTrace.release A.1).trans (RestartTrace.retry _ R))
   unfold recordOwnLog
   dsimp only
-  split
-  · rename_i P _
-    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
-      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
-    · let c : (epbsAC (params L)).Call :=
-        .message (.observation ⟨P.slot, P.root, P.payload⟩)
-      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
-      let U := publish B.1 none (a.1, [a.2])
-      dsimp only [B, R, A] at hcond
-      simp only [hcond]
-      exact (h.trans (RestartTrace.step B.1 (.own d o false) _ rfl _ c nofun [] U rfl)).trans
-        (RestartTrace.retry _ U)
-    · dsimp only [B, R, A] at hcond
-      simp only [hcond, ite_false]
-      exact h
-  · exact h
+  exact h
 
 private theorem RestartTrace.act (L : Local ep pub) (d : Duty) :
     RestartTrace L (actLog L d).1.1 (actLog L d).2 := by
@@ -3034,23 +3019,7 @@ private theorem FrameTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
   change trace (recordOwnLog L o ds d)
   unfold recordOwnLog
   dsimp only
-  split
-  · rename_i P _
-    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
-      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
-    · let c : (epbsAC (params L)).Call :=
-        .message (.observation ⟨P.slot, P.root, P.payload⟩)
-      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
-      let U := publish B.1 none (a.1, [a.2])
-      dsimp only [B, R, A] at hcond
-      simp only [hcond]
-      have hU : FrameTrace B.1 U (entries B.1 (.own d o false) (a.1, [a.2])) :=
-        .singleton (fun _ h => h) rfl rfl
-      exact (h.append hU).append (FrameTrace.retry (if L.atTick then 0 else U.pending.length) U)
-    · dsimp only [B, R, A] at hcond
-      simp only [hcond, ite_false]
-      exact h
-  · exact h
+  exact h
 
 private theorem FrameTrace.act (L : Local ep pub) (d : Duty) :
     FrameTrace L (actLog L d).1.1 (actLog L d).2 := by

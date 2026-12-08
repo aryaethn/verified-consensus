@@ -224,9 +224,9 @@ theorem step_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
     refine ⟨B, hB, hBr, ht.imp id (fun ⟨hr, hh⟩ => ⟨fun hs => ?_, hh⟩)⟩
     obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := hr hs
     refine ⟨P, ⟨u, ?_⟩, hb, ⟨w, ?_⟩⟩
-    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hu |
+    · cases m <;> simp only [receive] <;> (try split_ifs) <;> first | exact hu |
         exact List.mem_cons_of_mem _ hu
-    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hw |
+    · cases m <;> simp only [receive] <;> (try split_ifs) <;> first | exact hw |
         exact List.mem_cons_of_mem _ hw
   | block B =>
     let C := eraseBlock B

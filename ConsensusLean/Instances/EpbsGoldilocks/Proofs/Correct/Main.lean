@@ -82,6 +82,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 public section
 
@@ -545,8 +546,8 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon : Batch.OptimisticBeacon (V := V) ep := by
   classical
-  intro r avail hv hnc hadm₀ i b hP _ _ _ hB hRD hprop v hRR hAJ
-  have hadm := hadm₀.relayed
+  intro r hv hnc i b hP _ _ _ hB hRD hprop v hRR hAJ
+  have hadm := relayed_of_valid hv
   obtain ⟨g, aR, hD, -⟩ := hRD
   have : Nonempty V := ⟨v⟩
   have hΔ := r.1.ΔAC_pos

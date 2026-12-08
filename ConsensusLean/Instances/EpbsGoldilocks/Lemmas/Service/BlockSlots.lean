@@ -175,12 +175,7 @@ theorem BlockSlots.recordOwn {L : Local ep p} (h : BlockSlots L) (o : Object p.n
     ((hr.ingest o ds).release).retry _
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact BlockSlots.retry _ ((hu.onMessage _).same rfl)
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem BlockSlots.act {L : Local ep p} (h : BlockSlots L) (d : Duty) :
     BlockSlots (Family.act L d).1 := by
@@ -423,12 +418,7 @@ theorem NewAt.recordOwn (hS : ∀ f ∈ S, eraseBlock f.1 = f.1) {L : Local ep p
     rw [retry_time, hSt]
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S'.pending.length) S' = U at hu hut ⊢
-    split
-    · exact NewAt.retry hS _ ((hu.onMessage hS _).same rfl) hut
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem NewAt.act (hS : ∀ f ∈ S, eraseBlock f.1 = f.1) {L : Local ep p} (h : NewAt S T L)
     (d : Duty) (hrecv : ∀ t, d = .receive t → t = T) (hret : d = .retry → L.time = T) :

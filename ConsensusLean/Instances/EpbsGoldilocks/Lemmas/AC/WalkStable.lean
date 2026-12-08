@@ -402,7 +402,8 @@ theorem walk_head_beacon (A : State sp.n) (Φ : Frame sp.n) (t : Time) (p : Bool
     (walk sp A Φ t p).2.2.head = beacon sp Φ (walk sp A Φ t p).2.1 := by
   unfold walk; rfl
 
-/-- Receiving an envelope or a sample adds at most that entry and changes nothing else. -/
+/-- Receiving an envelope adds at most that envelope and its payload stamp, receiving a sample
+nothing, and neither changes anything else. -/
 theorem receive_payload (A : State sp.n) (t : Time) (m : Message sp.n)
     (hm : (∃ E, m = .envelope E) ∨ ∃ o, m = .observation o) :
     let R := receive sp A t m
@@ -411,22 +412,21 @@ theorem receive_payload (A : State sp.n) (t : Time) (m : Message sp.n)
       R.restartTime = A.restartTime ∧ R.voted = A.voted ∧ R.mayHead = A.mayHead ∧
       (∃ es, R.envelopes = es ++ A.envelopes ∧ ∀ e ∈ es, ∃ E, m = .envelope E ∧ e.1 = E) ∧
       (∃ os, R.observations = os ++ A.observations ∧
-        ∀ o ∈ os, ∃ x, m = .observation x ∧ o.1 = x) := by
+        ∀ o ∈ os, ∃ E, m = .envelope E ∧ o.1 = ⟨E.slot, E.root, E.payload⟩) := by
   classical
   rcases hm with ⟨E, rfl⟩ | ⟨o, rfl⟩
   · dsimp only [receive]
     split
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
         ⟨[], rfl, fun _ h => by cases h⟩⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        ⟨[(E, t)], rfl, fun e h => ⟨E, rfl, by rw [List.mem_singleton.mp h]⟩⟩,
-        ⟨[], rfl, fun _ h => by cases h⟩⟩
-  · dsimp only [receive]
-    split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
-        ⟨[], rfl, fun _ h => by cases h⟩⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
-        ⟨[(o, t)], rfl, fun x h => ⟨o, rfl, by rw [List.mem_singleton.mp h]⟩⟩⟩
+    · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        ⟨[(E, t)], rfl, fun e h => ⟨E, rfl, by rw [List.mem_singleton.mp h]⟩⟩, ?_⟩
+      split
+      · exact ⟨[], rfl, fun _ h => by cases h⟩
+      · exact ⟨[(⟨E.slot, E.root, E.payload⟩, t)], rfl,
+          fun x h => ⟨E, rfl, by rw [List.mem_singleton.mp h]⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
+      ⟨[], rfl, fun _ h => by cases h⟩⟩
 
 /-- **A payload message for a current-slot beacon on a settled state casts no HEAD.** Let the
 previous AC call have left `A₀ = optimistic R` with a HEAD attempt that emitted nothing. Receiving
@@ -470,10 +470,10 @@ theorem payload_message_quiet (hTree : Φ.tree.Finite)
     · rw [hmE] at h; cases h
   have hosX : ∀ o ∈ os, o.1.root = Xr := by
     intro o ho
-    obtain ⟨x, hmx, hox⟩ := hosm o ho
-    rcases hm with ⟨E, h, -⟩ | ⟨o', h, hr⟩
-    · rw [hmx] at h; cases h
-    · rw [hmx] at h; cases h; rw [hox]; exact hr
+    obtain ⟨E, hmE, hoE⟩ := hosm o ho
+    rcases hm with ⟨E', h, hr⟩ | ⟨o', h, -⟩
+    · rw [hmE] at h; cases h; rw [hoE]; exact hr
+    · rw [hmE] at h; cases h
   -- B₁ against R, for the optimistic re-run.
   have hER : ∃ es, B₁.envelopes = es ++ R.envelopes ∧ ∀ e ∈ es, e.1.root = Xr :=
     ⟨es, by rw [hes, f0e], hesX⟩

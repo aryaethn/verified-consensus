@@ -161,9 +161,10 @@ def receiveC (sp : ACParams) (A : State sp.n) (t : Time) (m : Message sp.n) : St
   | .ptc v => {A with ptc := poolC sp t A.ptc v}
   | .bid b => if b ∈ A.offers then A else {A with offers := A.offers ++ [b]}
   | .envelope p => if (∃ e ∈ A.envelopes, e.1 = p) ∨ p.root = sp.genesisRoot then A else
-      {A with envelopes := (p,t) :: A.envelopes}
-  | .observation o => if ∃ e ∈ A.observations, e.1 = o then A else
-      {A with observations := (o,t) :: A.observations}
+      let o : SampleObs := ⟨p.slot, p.root, p.payload⟩
+      {A with envelopes := (p,t) :: A.envelopes, observations :=
+        if ∃ e ∈ A.observations, e.1 = o then A.observations else (o,t) :: A.observations}
+  | .observation _ => A
 
 theorem receive_eq (A : State sp.n) (t : Time) (m : Message sp.n) :
     AC.receive sp A t m = receiveC sp A t m := by
@@ -175,12 +176,10 @@ theorem receive_eq (A : State sp.n) (t : Time) (m : Message sp.n) :
     simp only [AC.receive, receiveC, State.holds]
     have : (∃ u, (p, u) ∈ A.envelopes) ↔ ∃ e ∈ A.envelopes, e.1 = p :=
       ⟨fun ⟨u, h⟩ => ⟨(p, u), h, rfl⟩, fun ⟨⟨q, u⟩, h, he⟩ => ⟨u, by subst he; exact h⟩⟩
-    simp only [this]
-  | observation o =>
-    simp only [AC.receive, receiveC]
-    have : (∃ u, (o, u) ∈ A.observations) ↔ ∃ e ∈ A.observations, e.1 = o :=
-      ⟨fun ⟨u, h⟩ => ⟨(o, u), h, rfl⟩, fun ⟨⟨q, u⟩, h, he⟩ => ⟨u, by subst he; exact h⟩⟩
-    simp only [this]
+    have ho : ∀ o : SampleObs, (∃ u, (o, u) ∈ A.observations) ↔ ∃ e ∈ A.observations, e.1 = o :=
+      fun o => ⟨fun ⟨u, h⟩ => ⟨(o, u), h, rfl⟩, fun ⟨⟨q, u⟩, h, he⟩ => ⟨u, by subst he; exact h⟩⟩
+    simp only [this, ho]
+  | observation o => rfl
 
 end Consensus.EpbsGoldilocks.Healthy
 

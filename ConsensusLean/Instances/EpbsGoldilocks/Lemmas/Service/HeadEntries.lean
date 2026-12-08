@@ -181,22 +181,7 @@ private theorem HeadTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
   change trace (recordOwnLog L o ds d)
   unfold recordOwnLog
   dsimp only
-  split
-  · rename_i P _
-    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
-      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
-    · let c : (epbsAC (params L)).Call :=
-        .message (.observation ⟨P.slot, P.root, P.payload⟩)
-      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
-      let U := publish B.1 none (a.1, [a.2])
-      dsimp only [B, R, A] at hcond
-      simp only [hcond]
-      exact (h.append (HeadTrace.call B.1 (.own d o false) _ _ c)).append
-        (HeadTrace.retry (if L.atTick then 0 else U.pending.length) U)
-    · dsimp only [B, R, A] at hcond
-      simp only [hcond, ite_false]
-      exact h
-  · exact h
+  exact h
 
 private theorem HeadTrace.act (L : Local ep pub) (d : Duty) :
     HeadTrace (params L) (headList L.node.ac) (actLog L d).2
@@ -595,22 +580,7 @@ private theorem EnvTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
   change trace (recordOwnLog L o ds d)
   unfold recordOwnLog
   dsimp only
-  split
-  · rename_i P _
-    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
-      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
-    · let c : (epbsAC (params L)).Call :=
-        .message (.observation ⟨P.slot, P.root, P.payload⟩)
-      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
-      let U := publish B.1 none (a.1, [a.2])
-      dsimp only [B, R, A] at hcond
-      simp only [hcond]
-      exact (h.append (EnvTrace.call B.1 (.own d o false) _ _ c)).append
-        (EnvTrace.retry (if L.atTick then 0 else U.pending.length) U)
-    · dsimp only [B, R, A] at hcond
-      simp only [hcond, ite_false]
-      exact h
-  · exact h
+  exact h
 
 private theorem EnvTrace.act (L : Local ep pub) (d : Duty) :
     EnvTrace (params L) (envList L.node.ac) (actLog L d).2

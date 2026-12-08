@@ -22,7 +22,8 @@ theorem Inv.act_propose0 {L : Loc} {s : Nat} (h : Inv it false T R L) :
     (fun _ e he => h.votes0 rfl e (by rwa [heads_proposal] at he))
     (obsKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal (fun h => by cases h))
     (fun e he => by rw [blocks_proposal]; exact h.reqB_erase e he)
-    ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
+    ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono
+      (by rintro _ ⟨_, ⟨⟩, _⟩))
     ((envFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
     (envKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal)
   simp only [Family.act]
@@ -176,7 +177,7 @@ noncomputable def Ro (R : Req) (u : Time) : Req :=
   {R with obs := (obs1, u) :: R.obs, envReq := (P4, 4) :: R.envReq}
 
 /-- Releasing candidates among which is the envelope binding `B1`: the node records its sample. -/
-theorem releaseAll_env {R : Req} (hRb : (B1, (4 : Time)) ∈ R.blocks) {P : Envelope pub1.n}
+theorem releaseAll_env {R : Req} {P : Envelope pub1.n}
     (hP : P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input) {cs' : List (Wire.Object pub1.n)} :
     ∀ (cands : List P1.Object) (nd : Model.Node P1), (∀ c ∈ cands, ObjGood it1 true c) →
       (∀ c ∈ cands, releasable nd.seen c = true) → Inv it1 true 4 (Rs R nd.seen) nd.st →
@@ -203,7 +204,7 @@ theorem releaseAll_env {R : Req} (hRb : (B1, (4 : Time)) ∈ R.blocks) {P : Enve
       fun c' h' => releasable_mono (hr c' (List.mem_cons_of_mem _ h'))
     by_cases hc : c = oEnv P cs'
     · subst hc
-      obtain ⟨u, hu, hI⟩ := recordOwn_env hm' hRb hP (hg _ List.mem_cons_self)
+      obtain ⟨u, hu, hI⟩ := recordOwn_env hm' hP (hg _ List.mem_cons_self)
         (parts_mem_closure nd.seen _) hsh
       obtain ⟨h1, -⟩ :=
         Inv.releaseAll (R := Ro R u) (fun h => by cases h) cs ⟨_, nd.seen ++ [_]⟩ hg' hI
@@ -220,7 +221,7 @@ theorem releaseAll_env {R : Req} (hRb : (B1, (4 : Time)) ∈ R.blocks) {P : Enve
 
 /-- The receive duty at time `4` releases the queued envelope and records the own sample. -/
 theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd.seen) nd.st)
-    (hRb : (B1, (4 : Time)) ∈ R.blocks) {P : Envelope pub1.n} {cs' : List (Wire.Object pub1.n)}
+    {P : Envelope pub1.n} {cs' : List (Wire.Object pub1.n)}
     (hmem : (Model.Msg.data (.ac (.envelope P)), cs') ∈ nd.st.outbox)
     (hP : P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input)
     (hcs' : cs' = nd.st.seen.filter (fun o => o.auth ≠ .none)) :
@@ -282,7 +283,7 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
   rw [ite_eq_left_of_eq_true _ _ (eq_true (hsel _))]
   dsimp only
   rw [hsplit, Consensus.Model.releaseAll_append]
-  obtain ⟨u, hu, h1, h2⟩ := releaseAll_env hRb hP _ ⟨(P1.act nd.st (.receive 4)).1, nd.seen⟩
+  obtain ⟨u, hu, h1, h2⟩ := releaseAll_env hP _ ⟨(P1.act nd.st (.receive 4)).1, nd.seen⟩
     (fun c hc => (hcs c hc).1)
     (fun c hc => (hcs c hc).2) hA hin (fun hm => by
       exfalso
@@ -334,7 +335,7 @@ theorem inv_event4 : ∃ u ≤ (4 : Time), ∃ (P : Envelope pub1.n) (cs cs' : L
   have hit : ItemOK it1 := itemOf_ok h1 (by rw [show L4.time = 4 from h1.now]; decide)
   obtain ⟨h2, r2, P, cs', hcs', hmem, hP⟩ := propose_step h1 rfl hit
   obtain ⟨-, g3⟩ := Inv.dutyStep (fun h => by cases h) h2 h2.act_receive
-  obtain ⟨u, hu, h3', r3⟩ := receive_step h2 List.mem_cons_self hmem hP hcs'
+  obtain ⟨u, hu, h3', r3⟩ := receive_step h2 hmem hP hcs'
   obtain ⟨h4, g4⟩ := Inv.dutyStep (fun h => by cases h) h3' h3'.act_release
   obtain ⟨h5, g5⟩ := Inv.dutyStep (fun h => by cases h) h4 h4.act_attest
   obtain ⟨h6, g6⟩ := Inv.dutyStep (fun h => by cases h) h5 h5.act_retry

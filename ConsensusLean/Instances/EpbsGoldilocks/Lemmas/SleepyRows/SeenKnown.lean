@@ -173,10 +173,7 @@ theorem known_recordOwn {L : Local ep p} (h : KnownFrom S L) (o : Wire.Object p.
     known_retry (known_release (known_ingest hR o ds ho)) _
   unfold Family.recordOwn
   dsimp only
-  generalize hgU : retry (if L.atTick then 0 else W.pending.length) W = U
-  repeat' split
-  all_goals (subst hgU; first | exact hU _ |
-    exact known_retry (known_publish (hU _) _ _) _)
+  exact hU _
 
 /-- Every duty keeps the log known, once the inbox objects' parts are known. -/
 theorem known_act {L : Local ep p} (h : KnownFrom S L) (d : Duty)

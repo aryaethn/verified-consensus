@@ -99,7 +99,7 @@ def authentic {n : Nat} (o : Object n) (msg : Message n) : Prop := match msg wit
   | .ptc v => o.auth = .signed v.signer (.ptc v.slot)
   | .bid b => o.auth = .signed b.builder .builder
   | .envelope p => o.auth = .signed p.signer .builder
-  | .observation _ => True
+  | .observation _ => False
 
 def backed {n : Nat} (objects : List (Object n)) (v : Message n) : Prop :=
   ∃ o ∈ objects, o.msg = .data (.ac v) ∧ authentic o v
@@ -350,22 +350,12 @@ noncomputable def process (L : Local ep p) (o : Object p.n)
     let v := release (ingest u x ds)
     retry v.pending.length v) (noteProposals L o.parts ds)
 
-open Classical in
-/-- Only the sender observes its own data at actual authenticated release. This is a local
-observation, not a second broadcast or a completion at a remote reader. The sender records only
-the released object itself: its carried parts authenticate and back it, but are not processed
-again (incoming objects go through `process`). -/
+/-- The sender processes its own released object at actual authenticated release, so a released
+envelope is received, and its payload stamped, by its own sender. Its carried parts authenticate
+and back it, but are not processed again (incoming objects go through `process`). -/
 noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :=
-  let U := let v := release (ingest (noteProposals L [o] ds) o ds)
-           retry (if L.atTick then 0 else v.pending.length) v
-  match o.msg with
-  | .data (.ac (.envelope e)) =>
-    if e.signer = L.key ∧ authentic o (.envelope e) ∧
-        (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-        (.observation ⟨e.slot,e.root,e.payload⟩))
-      retry (if L.atTick then 0 else V.pending.length) V else U
-  | _ => U
+  let v := release (ingest (noteProposals L [o] ds) o ds)
+  retry (if L.atTick then 0 else v.pending.length) v
 
 open Classical in
 noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidate p.n) :=

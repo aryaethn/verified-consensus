@@ -169,39 +169,11 @@ private theorem recordOwnLog_replay (L : Local ep p) (o : Wire.Object p.n)
     dsimp only [R, a]
     rw [release_time, ingestLog_state]
     exact congrArg Prod.snd (ingest_key_time _ _ _)
-  obtain ⟨hbt, hb⟩ := retryLog_replay (if L.atTick then 0 else R.pending.length) R
+  obtain ⟨-, hb⟩ := retryLog_replay (if L.atTick then 0 else R.pending.length) R
   have hbase : ∀ e ∈ a.2 ++ b.2, Replays L.time e := by
     intro e he
     exact (List.mem_append.mp he).elim (ingestLog_replay _ o ds _ e) (fun h => ht ▸ hb e h)
-  have htime : b.1.time = L.time := hbt.trans ht
-  intro e he
-  unfold recordOwnLog at he
-  dsimp only at he
-  generalize Model.Obj.msg o = msg at he
-  rcases msg with i | b'
-  · exact hbase e he
-  rcases b' with m | a' | _
-  · cases m <;> try exact hbase e he
-    rename_i P
-    have mem_ite : ∀ {c : Prop} [Decidable c] {X Y : List (LogEntry (params L))},
-        e ∈ (if c then X else Y) → e ∈ X ∨ e ∈ Y := by
-      intro c _ X Y h
-      by_cases hc : c
-      · simp only [hc, ↓reduceIte] at h; exact Or.inl h
-      · simp only [hc, ↓reduceIte] at h; exact Or.inr h
-    rw [apply_ite Prod.snd] at he
-    rcases mem_ite he with he | he
-    · rcases List.mem_append.mp he with he | he
-      · rcases List.mem_append.mp he with he | he
-        · exact hbase e he
-        · exact htime ▸ entries_replay b.1 (.own d o false) b.1.node rfl b.1.time
-            (.message (.observation ⟨P.slot, P.root, P.payload⟩)) [] (fun _ h => by cases h) e he
-      · let U := publish b.1 none (Goldilocks.Node.onMessage b.1.key b.1.node b.1.time
-          (.observation ⟨P.slot, P.root, P.payload⟩))
-        have h := (retryLog_replay _ U).2 e he
-        exact htime ▸ h
-    · exact hbase e he
-  all_goals exact hbase e he
+  exact hbase
 
 private theorem actLog_replay (L : Local ep p) (d : Duty) {t : Time}
     (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)

@@ -165,12 +165,7 @@ theorem AttsSeen.recordOwn {L : Local ep p} (h : AttsSeen L) (o : Object p.n)
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact AttsSeen.retry _ (L := Family.publish U none _) hu
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem AttsSeen.act {L : Local ep p} (h : AttsSeen L) (d : Duty) :
     AttsSeen (Family.act L d).1 := by

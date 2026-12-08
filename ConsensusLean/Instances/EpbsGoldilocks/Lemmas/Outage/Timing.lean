@@ -898,11 +898,7 @@ private theorem recordOwn_savedRow (L : Local ep p) (o : Wire.Object p.n)
   unfold recordOwn
   dsimp only
   generalize retry (if L.atTick then 0 else W.pending.length) W = U at hw ⊢
-  split
-  · split
-    · rw [retry_savedRow, onMessage_savedRow, hw]
-    · exact hw
-  · exact hw
+  exact hw
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem act_savedRow (L : Local ep p) (d : Duty)

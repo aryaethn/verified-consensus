@@ -267,10 +267,7 @@ theorem carriedSeen_recordOwn {L : Local ep p} (h : CarriedSeen L) (o : Object p
       (h.of_eq rfl rfl rfl rfl rfl rfl) o ds))
   unfold Family.recordOwn
   dsimp only
-  split
-  · exact carriedSeen_ite (carriedSeen_retry _
-      (carriedSeen_publish hU none (fun _ h => by cases h) _)) hU
-  · exact hU
+  exact hU
 
 /-- What a duty hands to the engine carries only objects owned by the resulting node. -/
 def CandOwned (U : Local ep p) (cs : List (Candidate p.n)) : Prop :=

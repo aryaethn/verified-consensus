@@ -16,7 +16,7 @@ theorem laws_unrestricted : (epbsSystem ep V).Laws := Model.sysOf_laws epbsSchem
 
 theorem laws : Laws ep V := by
   have h := laws_unrestricted (ep := ep) (V := V)
-  exact ⟨fun r hv => h.trace r hv.1, h.convicts_mono, h.view_mono⟩
+  exact ⟨fun r hv => h.trace r hv, h.convicts_mono, h.view_mono⟩
 
 theorem serves : Serves := by
   exact Or.inl (by decide)

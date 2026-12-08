@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -646,8 +647,9 @@ theorem optimisticBeacon_of_inputs
       (b ∈ (localAt ep r v u).node.fg.tree →
         (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
     Batch.OptimisticBeacon (V := V) ep := by
-  intro r avail hv hnc hadm i b hP _ _ _ hHB hRD hprop v hRR hAJ
-  have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm.relayed, hP, hHB, hRD, hprop⟩
+  intro r hv hnc i b hP _ _ _ hHB hRD hprop v hRR hAJ
+  let avail := availFromSamples r
+  have hc : OptCtx ep r avail i b := ⟨hv, hnc, relayed_of_valid hv, hP, hHB, hRD, hprop⟩
   obtain ⟨hFk, hnext, H, hseed, hruns⟩ := hFLC r avail i b hc
   exact optimisticBeacon_of_parts hv hnc (hs0 r avail i b hc) hHB hRD v hRR hAJ
     (i := i) ⟨hP, hprop⟩ (H := H) hFk hseed hnext hruns

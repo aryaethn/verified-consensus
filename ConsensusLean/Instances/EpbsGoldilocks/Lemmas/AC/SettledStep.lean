@@ -699,18 +699,7 @@ theorem recordOwn_step {L : Local ep p} (hI : InvG (fun _ => True) G Q L) (hh : 
   unfold recordOwn
   dsimp only
   generalize retry (if L.atTick then 0 else S.pending.length) S = U at hIU hhU hmU hgU ⊢
-  split
-  · split
-    · rename_i e _ _
-      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      obtain ⟨hm₄, hs₄, ho₄⟩ := message_step (L := U) (invG_iff.mp hIU).1.1.2 hhU none m
-      have hI₄ := invG_message H hIU m ⟨_, rfl⟩ none
-      have hh₄ := message_headers hhU none m
-      obtain ⟨hm₅, hg₅⟩ := retry_step H (if L.atTick then 0 else
-        (publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)).pending.length) hI₄ hh₄
-      exact ⟨hmU.trans (hm₄.trans hm₅), fun hg => hg₅ ⟨Or.inr hs₄, ho₄ (hgU hg).2⟩⟩
-    · exact ⟨hmU, hgU⟩
-  · exact ⟨hmU, hgU⟩
+  exact ⟨hmU, hgU⟩
 
 end Composite2
 

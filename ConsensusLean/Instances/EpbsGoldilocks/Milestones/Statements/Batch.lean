@@ -12,11 +12,11 @@ namespace Consensus.EpbsGoldilocks.Batch
 
 variable {V : Type} [Fintype V] [DecidableEq V] (ep : EpbsParams)
 
-/-- Common G4(b) quantifiers: every valid excuse-free execution and admissible availability
-predicate, every actual proposal, with its proposer ready at that slot's start. -/
+/-- Common G4(b) quantifiers: every valid excuse-free execution, every actual proposal, with its
+proposer ready at that slot's start. -/
 def ForProposal (claim : (epbsSystem ep V).Run → Beacon (Fintype.card V) → Prop) : Prop :=
-  ∀ r avail, (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
-    Admissible ep r avail → ∀ i b, Proposed ep r i b →
+  ∀ r, (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
+    ∀ i b, Proposed ep r i b →
     ReadyRead ep r (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot) → claim r b
 
 /-- Regular beacon inclusion is at the exact six-delay read, with no restriction on the
@@ -38,8 +38,10 @@ def HealthyBeacon : Prop := ∀ r, (epbsSystem ep V).Valid r → ¬ (epbsSystem 
     r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) → BeaconAtSix ep r b
 
 /-- Conjunct 1, Sleepy (B5): if the ready proposer is still honest one delay later,
-the same six-delay read holds without assuming a Healthy batch or `PromptHeads`. -/
-def SleepyBeacon : Prop := ForProposal (V := V) ep fun r b =>
+the same six-delay read holds without assuming a Healthy batch or `PromptHeads`. It holds on
+every valid excuse-free run, with no availability predicate. -/
+def SleepyBeacon : Prop := ∀ r, (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
+  ∀ i b, Proposed ep r i b → ReadyRead ep r (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot) →
   (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
   r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) → BeaconAtSix ep r b
 
@@ -51,8 +53,10 @@ def AwakeJoined (r : (epbsSystem ep V).Run) (v : V) (a z : Time) : Prop :=
     AC.joined (Family.params L) L.node.ac d
 
 /-- Optimistic beacon read in a recovered batch. The earlier read
-must be honest and in this slot's first two delays, strictly before the cutoff. -/
-def OptimisticBeacon : Prop := ForProposal (V := V) ep fun r b =>
+must be honest and in this slot's first two delays, strictly before the cutoff. It holds on every
+valid excuse-free run, with no availability predicate. -/
+def OptimisticBeacon : Prop := ∀ r, (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
+  ∀ i b, Proposed ep r i b → ReadyRead ep r (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot) →
     let Δ := r.1.ΔAC
     let t : Time := 4 * Δ * b.slot
     HealthyBatch ep r b.slot 4 ⟨b.root,.pending⟩ → RecoveredDrained ep r b.slot (t+2*Δ) →

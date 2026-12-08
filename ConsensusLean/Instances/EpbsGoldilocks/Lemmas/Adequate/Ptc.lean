@@ -1,7 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
+public import ConsensusLean.Lemmas.Model.Truncate
+import ConsensusLean.Lemmas.Model.Canonical.Events
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
@@ -380,27 +381,7 @@ private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
       (localAppend_time_eq (ptc_release I) hI.1) hW.2.1)
       (localAppend_time_eq (ptc_retry W k) (hW.1.trans hI.1)) hU.2.1
   simp only [Family.recordOwn]
-  split
-  · rename_i e he
-    generalize (Family.retry (if L.atTick then 0 else W.pending.length) W) = V at h hUL ⊢
-    split
-    · let m := (fun {n} (e : Envelope n) => (Message.observation ⟨e.slot,e.root,e.payload⟩ :
-        Message n)) e
-      let Z := Family.publish V none (Goldilocks.Node.onMessage V.key V.node V.time m)
-      let fuel := if L.atTick then 0 else Z.pending.length
-      have hZ : Z.time = V.time := rfl
-      refine localAppend_trans
-        (localAppend_trans h (localAppend_time_eq (ptc_onMessage V m) hUL) ?_)
-        (localAppend_time_eq (ptc_retry Z fuel) (hZ.trans hUL))
-        (receipts_retry Z fuel).2.1
-      have hm := onMessage_envelopes V m
-      have hr : (AC.receive (params V) (eraseState V.node.ac) V.time m).envelopes =
-          V.node.ac.envelopes := by
-        simp only [m, AC.receive]
-        split <;> rfl
-      exact fun _ hx => (hm.trans hr).symm ▸ hx
-    · exact h
-  · exact h
+  exact h
 
 private theorem ptc_act (L : Local ep p) (d : Duty) (t : Time) (ht : L.time = t)
     (hR : ∀ u, d = .receive u → u = t) (hT : ∀ u, d = .tick u → u = t) :
@@ -535,21 +516,6 @@ theorem tally_frame_retained (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionVali
       q.frame.tree ⊆ eraseBlock '' (Reads.atCut ⟨E, ρ⟩ v (i+1)).node.fg.tree :=
   let h := new_tally ρ hv v hi hq
   ⟨h.1, h.2.2⟩
-
-/-- Positive PTC tallies in the covering run certify an actual prior envelope release. -/
-theorem injected_ptcOracle (base : Run (epbsFamily ep) E) (g : Time)
-    (hv : (base.injectGST g envelopeObservations).ExecutionValid) :
-    let r : (epbsSystem ep V).Run := ⟨E, base.injectGST g envelopeObservations⟩
-    PtcOracle r (ReleasedPayload r) := by
-  intro r v i hi q hq _ p hp B hB _ hm
-  let ρ := base.injectGST g envelopeObservations
-  obtain ⟨ht, hback, _⟩ := new_tally ρ hv v hi hq
-  obtain ⟨P, hP, hb⟩ := hback p hp B hB hm
-  obtain ⟨w, t, o, d, hle, hdisc, hc, hmsg⟩ :=
-    held_envelope_disclosed_by ρ hv v (Nat.succ_le_of_lt hi) hP
-  have ha := (injected_available_of_disclosure base g hv hdisc hc hmsg).mono (hle.trans_eq ht.symm)
-  exact Eq.mp (congrArg (fun b => ReleasedPayload (⟨E, ρ⟩ : (epbsSystem ep V).Run) b q.time)
-    (payloadId_of_binds hb).symm) ha
 
 end Consensus.EpbsGoldilocks
 

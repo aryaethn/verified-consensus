@@ -434,7 +434,7 @@ private theorem receive_pools (A : State sp.n) (t : Time) (m : Message sp.n) :
     dsimp only
     split <;> exact ⟨List.Subset.refl _,
       fun _ h => by first | exact h | exact List.mem_cons_of_mem _ h⟩
-  all_goals split <;> exact ⟨List.Subset.refl _, List.Subset.refl _⟩
+  all_goals (try split) <;> exact ⟨List.Subset.refl _, List.Subset.refl _⟩
 
 private theorem receive_heads (A : State sp.n) (t : Time) (m : Message sp.n) :
     ∀ x ∈ (AC.receive sp A t m).heads, x ∈ A.heads ∨ ∃ a, m = .head a ∧ x.1 = a := by
@@ -453,7 +453,7 @@ private theorem receive_heads (A : State sp.n) (t : Time) (m : Message sp.n) :
   | ptc _ => exact Or.inl hx
   | bid _ | envelope _ | observation _ =>
     simp only [AC.receive] at hx
-    split at hx <;> exact Or.inl hx
+    (try split at hx) <;> exact Or.inl hx
 
 private theorem receive_voted (A : State sp.n) (t : Time) (m : Message sp.n) :
     (AC.receive sp A t m).voted = A.voted := by
@@ -469,12 +469,11 @@ private theorem receive_payload (A : State sp.n) (t : Time) (m : Message sp.n) :
     simp only [AC.receive]
     split
     · exact PayloadKept.refl A
-    · exact ⟨fun _ h => List.mem_cons_of_mem _ h, List.Subset.refl _⟩
-  | observation _ =>
-    simp only [AC.receive]
-    split
-    · exact PayloadKept.refl A
-    · exact ⟨List.Subset.refl _, fun _ h => List.mem_cons_of_mem _ h⟩
+    · refine ⟨fun _ h => List.mem_cons_of_mem _ h, ?_⟩
+      split
+      · exact List.Subset.refl _
+      · exact fun _ h => List.mem_cons_of_mem _ h
+  | observation _ => exact PayloadKept.refl A
 
 private theorem tryHead_pools (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     A.heads ⊆ (AC.tryHead sp A Φ t k).1.heads ∧ A.ptc ⊆ (AC.tryHead sp A Φ t k).1.ptc := by
@@ -1355,31 +1354,7 @@ private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
       (hZ ▸ (retry (M := M) Z (if L.atTick then 0 else Z.pending.length) hZb).1)
   unfold Family.recordOwn
   dsimp only
-  cases hm : o.msg with
-  | item _ => exact hp
-  | data b =>
-    cases b with
-    | ac m =>
-      cases m <;> try exact hp
-      case envelope e =>
-        dsimp only
-        let U := Family.retry (if L.atTick then 0 else Z.pending.length) Z
-        by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-            ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
-        · rw [ite_eq_left he]
-          let m : Message p.n := Message.observation ⟨e.slot,e.root,e.payload⟩
-          let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-          have hUb : Corr U := hZb.retry _
-          have hU : U.time = L.time :=
-            (retry (M := M) Z (if L.atTick then 0 else Z.pending.length) hZb).2.trans hZ
-          have hT : T.time = L.time := hU
-          exact (hp.trans _ (hU ▸ onMessage U m hUb
-            fun a h => by simp [m] at h)).trans _
-            (hT ▸ (retry (M := M) T (if L.atTick then 0 else T.pending.length)
-              (hUb.onMessage m)).1)
-        · rw [ite_eq_right he]
-          exact hp
-    | _ => exact hp
+  exact hp
 
 set_option maxHeartbeats 800000 in
 -- The duty cases reduce both the AC adapter and the dependent node projections.

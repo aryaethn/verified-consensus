@@ -185,19 +185,8 @@ theorem held_process {L : Local ep p} (h : Held ok L) (o : Object p.n)
   exact held_retry _ (held_release (held_ingest hU x ds (ho.part (List.mem_reverse.mp hx))))
 
 theorem held_recordOwn {L : Local ep p} (h : Held ok L) (o : Object p.n)
-    (ds : List (Item p.n × Nat)) (ho : AllParts ok o) : Held ok (recordOwn L o ds) := by
-  classical
-  have hU := held_retry (if L.atTick then 0 else
-      (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
-    (held_release (held_ingest (L := noteProposals L [o] ds) h o ds ho))
-  have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, Held ok X → Held ok Y →
-      Held ok (if c then X else Y) := by
-    intro c _ X Y hX hY; split; exacts [hX, hY]
-  unfold Family.recordOwn
-  dsimp only
-  split
-  · exact hite (held_retry _ (held_publish hU _ _)) hU
-  · exact hU
+    (ds : List (Item p.n × Nat)) (ho : AllParts ok o) : Held ok (recordOwn L o ds) :=
+  held_retry _ (held_release (held_ingest (L := noteProposals L [o] ds) h o ds ho))
 
 /-- A duty keeps `Held`. What its candidates carry is checked at release (`held_releaseAll`). -/
 theorem held_act {L : Local ep p} (h : Held ok L) (d : Duty) : Held ok (act L d).1 := by

@@ -375,15 +375,7 @@ theorem recordOwnLog_wrapNew (L : Local ep p) (o : Object p.n) (ds) (d : Option 
   have h₀ := WrapNew.trans hA.release (retryLog_wrapNew k (release A.1) hAp)
   have hRp := (retryLog_itemLogged (hash := hash) k (release A.1) hAp).2
   generalize retryLog k (release A.1) = R at h₀ hRp ⊢
-  split
-  · refine WrapNew.ite ?_ h₀
-    refine (WrapNew.trans (WrapNew.trans h₀
-      (publish_wrapNew R.1 none _ (.own d o false) (fun _ _ h => by cases h)))
-      (retryLog_wrapNew _ _ (hRp.of_sub (fun _ h => h)))).mono ?_
-    intro e he
-    simp only [List.mem_append] at he ⊢
-    tauto
-  · exact h₀
+  exact h₀
 
 theorem actLog_wrapNew (L : Local ep p) (d : Duty) (h : PendDs hash L) (hin : InboxDs hash L) :
     WrapNew hash L (actLog L d).1.1 (actLog L d).2 := by

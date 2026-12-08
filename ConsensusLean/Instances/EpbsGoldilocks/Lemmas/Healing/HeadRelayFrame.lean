@@ -121,7 +121,7 @@ theorem headStep_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
   | ptc _ => exact HeadStep.of_eq rfl
   | bid _ => dsimp only [receive]; split <;> exact HeadStep.of_eq rfl
   | envelope _ => dsimp only [receive]; split <;> exact HeadStep.of_eq rfl
-  | observation _ => dsimp only [receive]; split <;> exact HeadStep.of_eq rfl
+  | observation _ => exact HeadStep.of_eq rfl
 
 /-- **A HEAD receipt in its window leaves it pooled or capped.** -/
 theorem headIn_receive {A : State sp.n} {T t : Time} (hA : ∀ x ∈ A.heads, x.2 ≤ T) (ht : t ≤ T)
@@ -285,7 +285,7 @@ private theorem receive_new (A : State sp.n) (t : Time) (m : Message sp.n) :
   | ptc _ => exact absurd hx hn
   | bid _ => dsimp only [receive] at hx; split at hx <;> exact absurd hx hn
   | envelope _ => dsimp only [receive] at hx; split at hx <;> exact absurd hx hn
-  | observation _ => dsimp only [receive] at hx; split at hx <;> exact absurd hx hn
+  | observation _ => exact absurd hx hn
 
 /-- A HEAD attempt adds to the pool only its emitted ballot, stamped at the call. -/
 private theorem tryHead_new (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
@@ -1070,7 +1070,7 @@ private theorem OB.of_eq {A U : State sp.n} (ho : U.observations = A.observation
 
 private theorem receive_ob (A : State sp.n) (t : Time) (m : Message sp.n) :
     OB A (receive sp A t m) := by
-  cases m <;> simp only [receive] <;> (try split) <;>
+  cases m <;> simp only [receive] <;> (try split_ifs) <;>
     first | exact OB.of_eq rfl rfl | exact ⟨fun x hx => List.mem_cons_of_mem _ hx, rfl⟩
 
 private theorem optimistic_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
@@ -2563,22 +2563,7 @@ private theorem HeadFrame.recordOwn {t : Time} (L : Local ep p) (o : Object p.n)
             (hfg := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])
             (hob := by rw [(FGProjection.Calls.release_node a.1).1])
             (hbl := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])))
-  unfold CallLog.recordOwnLog
-  dsimp only
-  split <;> try exact h
-  rename_i e _
-  by_cases he : e.signer = L.key ∧ authentic o (.envelope e) ∧
-      (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
-  · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true he)]
-    let result := Goldilocks.Node.onMessage c.1.key c.1.node c.1.time
-      (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := Family.publish c.1 none result
-    have hs : HeadFrame t c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      (HeadFrame.acCall c.1 _ c.1.node rfl c.1.time (fun h0 ht => ⟨h0, ht⟩) _
-        (by intro h; cases h) (by intro a h; cases h) [] (by simp)).congr rfl rfl
-    exact (h.append hs).append (HeadFrame.retry _ U)
-  · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false he)]
-    exact h
+  exact h
 
 
 private theorem proposal_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)

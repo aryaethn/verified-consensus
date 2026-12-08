@@ -21,7 +21,7 @@ structure Node where
   status : Status
   deriving DecidableEq
 
-/-- Positive and negative payload samples both name the reassessed head and digest. -/
+/-- Positive and negative payload-receipt votes both name the reassessed head and digest. -/
 structure Sample where
   root : Nat
   digest : Nat
@@ -131,14 +131,14 @@ structure Bid (n : Nat) where
   value : Nat
   deriving DecidableEq
 
-/-- Payload identity observed by sampling and availability. -/
+/-- Payload identity (slot, root, digest) bound by an envelope and stamped on receipt. -/
 structure PayloadId where
   slot : Nat
   root : Nat
   digest : Nat
   deriving DecidableEq
 
-/-- An observation is a delivered object, never an ambient availability query. -/
+/-- A payload receipt stamp, recorded on envelope receipt, never an ambient availability query. -/
 abbrev SampleObs := PayloadId
 
 /-- One exact-root C1 certificate carried independently of consensus declarations. -/
@@ -170,8 +170,8 @@ def Envelope.Binds (P : Envelope n) (B : Beacon n) (digest : Nat → Nat) : Prop
   P.signer = B.acPayload.bid.builder ∧ P.slot = B.slot ∧ P.root = B.root ∧
     digest P.payload = B.acPayload.bid.digest
 
-/-- Positive observation on the exact locally verified envelope. The sampling service is
-an input, not a proof of availability and not an optimistic confirmation. -/
+/-- A held binding envelope whose payload the node has received (`sampled`, a receipt stamp).
+Receipt is local, not a proof of availability elsewhere and not an optimistic confirmation. -/
 def ReadyPayload (B : Beacon n) (signed sampled : Envelope n → Prop) (digest : Nat → Nat) :=
   ∃ P, signed P ∧ P.Binds B digest ∧ sampled P
 

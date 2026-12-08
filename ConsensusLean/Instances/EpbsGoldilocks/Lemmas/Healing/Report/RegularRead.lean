@@ -179,28 +179,7 @@ private theorem late_recordOwn_fields (L : Local ep p) (o : Wire.Object p.n) (ds
     (release (ingest S o ds))
   have h : closeFields U = closeFields L := late_ingest_release_fields S o ds _ ht
   have hu : U.time = L.time := congrArg (Prod.snd ∘ Prod.snd) h
-  change closeFields (match o.msg with
-    | .data (.ac (.envelope e)) =>
-      if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-        let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-          (.observation ⟨e.slot,e.root,e.payload⟩))
-        retry (if L.atTick then 0 else W.pending.length) W else U
-    | _ => U) = closeFields L
-  split
-  · rename_i e _
-    split
-    · let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hlate : (params U).ts ((params U).slot U.time) + 2 * (params U).Δ ≤ U.time := by
-        rwa [hu]
-      have hw : closeFields W = closeFields U :=
-        Prod.ext (CallLog.late_message_locks U.node U.key m hlate)
-          (Prod.ext (late_message_record U.node U.key m hlate) rfl)
-      have hW : W.time = L.time := hu
-      exact (late_retry_fields _ W (by rwa [hW])).trans (hw.trans h)
-    · exact h
-  · exact h
+  exact h
 
 private theorem late_act_fields (L : Local ep p) (d : Duty)
     (hd : (∀ t, d ≠ .tick t) ∧ (∀ t, d = .receive t → t = L.time))

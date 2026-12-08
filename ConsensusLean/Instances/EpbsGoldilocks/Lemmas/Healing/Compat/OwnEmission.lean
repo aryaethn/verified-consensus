@@ -56,7 +56,7 @@ private theorem receive_heads (A : State sp.n) (t : Time) (m : Message sp.n) :
   | ptc _ => exact Or.inl he
   | bid _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
   | envelope _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
-  | observation _ => simp only [AC.receive] at he; split at he <;> exact Or.inl he
+  | observation _ => exact Or.inl he
 
 /-- One AC call from `A` to `U` with emissions `es`: a prefix `qs` of new tallies records every
 emitted HEAD, and every new pool entry is the received ballot or a recorded emission. -/
@@ -507,12 +507,7 @@ private theorem eOut_recordOwn (L : Local ep p) (o : Wire.Object p.n)
       (eOut_ingest R o ds)).trans ((eOut_release _).trans (eOut_retry _ _))
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else W.pending.length) W = U at hf ⊢
-    split
-    · exact (hf.trans (eOut_onMessage U _ fun _ h => by cases h)).trans (eOut_retry _ _)
-    · exact hf
-  · exact hf
+  exact hf
 
 private theorem eOut_act (L : Local ep p) (d : Duty) :
     EOut L {(Family.act L d).1 with

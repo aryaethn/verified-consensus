@@ -176,14 +176,8 @@ theorem closed_ingest {S : Sym} {o : Obj} (hc : Closed S) (hi : IngestOk S o)
     · exact List.mem_cons_of_mem _ (hc x hx y hy)
 
 theorem recordOwnN_seen (S : Sym) (o : Obj) :
-    (recordOwnN S o).1.seen = (ingestN (noteProposalsS S [o]) o).seen := by
-  unfold recordOwnN
-  dsimp only
-  split
-  · split
-    · exact releaseS_seen _
-    · exact releaseS_seen _
-  · exact releaseS_seen _
+    (recordOwnN S o).1.seen = (ingestN (noteProposalsS S [o]) o).seen :=
+  releaseS_seen _
 
 theorem closed_recordOwn {S : Sym} {o : Obj} (hc : Closed S)
     (hi : IngestOk (noteProposalsS S [o]) o)

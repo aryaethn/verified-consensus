@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relay
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 /-! # Healthy ready-reader safety from one drained opening -/
 
@@ -26,9 +27,9 @@ theorem healedSafe_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
   by_cases hc : (epbsSystem ep V).Excuse r
   · exact Or.inr hc
   left
-  have hv : r.2.ExecutionValid := hr.1
-  have clean : CleanRun r := ⟨hr.1, hc⟩
-  have hrel := Admissible.exists_relayed hr.2
+  have hv : r.2.ExecutionValid := hr
+  have clean : CleanRun r := ⟨hr, hc⟩
+  have hrel : ∃ avail, Relayed r avail := ⟨_, relayed_of_valid hr⟩
   let heal := (epbsSystem ep V).heal (epbsContract ep) cap X g r
   have hcut : ∀ j ≤ r.2.events.length, r.2.cutTime j ≤ r.2.horizon := by
     intro j hj

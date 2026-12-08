@@ -61,8 +61,7 @@ private theorem receive_ptc (A : State sp.n) (t : Time) (m : Message sp.n) :
     dsimp only [receive]
     split <;> exact ⟨fun x hx => hx, fun x hx hn => absurd hx hn⟩
   | observation _ =>
-    dsimp only [receive]
-    split <;> exact ⟨fun x hx => hx, fun x hx hn => absurd hx hn⟩
+    exact ⟨fun x hx => hx, fun x hx hn => absurd hx hn⟩
 
 private theorem tryHead_ptc (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     (tryHead sp A Φ t i).1.ptc = A.ptc := by
@@ -220,8 +219,7 @@ private theorem receive_more (A : State sp.n) (t : Time) (m : Message sp.n) :
     dsimp only [receive]
     split <;> exact ⟨id, fun x hx hn => absurd hx hn, fun _ _ h => by cases h⟩
   | observation _ =>
-    dsimp only [receive]
-    split <;> exact ⟨id, fun x hx hn => absurd hx hn, fun _ _ h => by cases h⟩
+    exact ⟨id, fun x hx hn => absurd hx hn, fun _ _ h => by cases h⟩
 
 private theorem tryHead_emits' (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     ∀ em ∈ (tryHead sp A Φ t i).2, ∃ v, em.msg = .head v := by
@@ -697,22 +695,7 @@ private theorem PtcFrame.recordOwn {t : Time} (L : Local ep p) (o : Object p.n) 
       (PtcFrame.pre (L := a.1) (M := b) (by rw [(FGProjection.Calls.release_node a.1).1])
             (FGProjection.Calls.release_node a.1).2.2
         (PtcFrame.retry _ b)))
-  unfold CallLog.recordOwnLog
-  dsimp only
-  split <;> try exact h
-  rename_i e _
-  by_cases he : e.signer = L.key ∧ authentic o (.envelope e) ∧
-      (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
-  · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true he)]
-    let result := Goldilocks.Node.onMessage c.1.key c.1.node c.1.time
-      (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := Family.publish c.1 none result
-    have hs : PtcFrame t c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      (PtcFrame.acCall c.1 _ c.1.node rfl c.1.time (fun h0 ht => ⟨h0, ht⟩) _
-        (by intro h; cases h) (fun a h => by cases h) [] (by simp)).congr rfl
-    exact (h.append hs).append (PtcFrame.retry _ U)
-  · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false he)]
-    exact h
+  exact h
 
 private theorem proposal_ptc {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) : (AC.proposal sp (eraseState A) Φ t).1.ptc = A.ptc := by

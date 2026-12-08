@@ -246,17 +246,7 @@ theorem recordOwn {L : Family.Local ep p} (h : FullParentsReady L) (o : Wire.Obj
   let U := Family.release (Family.ingest R o ds)
   have hp := retry (release (ingest hr o ds)) (if L.atTick then 0 else U.pending.length)
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · refine retry ?_ _
-      rename_i e _ _
-      exact hp.keep rfl (fun x hx => (AC.envelopes_step (sp := Family.params W) W.node.ac
-        (Goldilocks.Node.frame W.node) W.time W.key
-        (.message (.observation ⟨e.slot, e.root, e.payload⟩)) (by intro h; cases h)).1 x hx)
-        (observations_onMessage _ _)
-    · exact hp
-  · exact hp
+  exact hp
 
 theorem act {L : Family.Local ep p} (h : FullParentsReady L) (d : Duty) :
     FullParentsReady (Family.act L d).1 := by

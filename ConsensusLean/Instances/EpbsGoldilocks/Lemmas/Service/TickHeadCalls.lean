@@ -202,22 +202,7 @@ theorem recordOwnLog_headOwn (k : Fin p.n) (L : Local ep p) (o : Object p.n)
   obtain ⟨hR, hRp⟩ := retryLog_headOwn k n (release A.1) hAp
   have h₀ : HeadOwn k (A.2 ++ (retryLog n (release A.1)).2) := hA.append hR
   generalize retryLog n (release A.1) = R at h₀ hRp ⊢
-  split
-  · rename_i ev hev
-    split
-    · have h₅ := fun n => retryLog_headOwn k n (publish R.1 none
-        (Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-          (.observation ⟨ev.slot, ev.root, ev.payload⟩))) (hRp.of_sub (fun _ h => h))
-      have hobs : HeadOwn k (entries R.1 (.own d o false) (Goldilocks.Node.onMessage R.1.key
-          R.1.node R.1.time (.observation ⟨ev.slot, ev.root, ev.payload⟩))) := by
-        refine HeadOwn.entries _ _ _ ?_
-        intro ℓ hℓ b hb
-        simp only [Goldilocks.Node.onMessage, Goldilocks.Node.acCall, List.mem_singleton] at hℓ
-        cases hℓ
-        cases hb
-      exact ⟨(h₀.append hobs).append (h₅ _).1, (h₅ _).2⟩
-    · exact ⟨h₀, hRp⟩
-  · exact ⟨h₀, hRp⟩
+  exact ⟨h₀, hRp⟩
 
 theorem actLog_headOwn (k : Fin p.n) (L : Local ep p) (d : Duty) (h : PendItems L)
     (hin : L.inbox = []) : HeadOwn k (actLog L d).2 ∧ PendItems (actLog L d).1.1 := by

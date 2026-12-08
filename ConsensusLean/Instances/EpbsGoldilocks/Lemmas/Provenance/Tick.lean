@@ -138,9 +138,7 @@ theorem keeps_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, Keeps L X → Keeps L Y →
       Keeps L (if c then X else Y) := by
     intro c _ X Y hX hY; split; exacts [hX, hY]
-  split
-  · exact hite ((hU.trans (keeps_publish _ _ _)).trans (keeps_retry _ _)) hU
-  · exact hU
+  exact hU
 
 /-- Every duty but `.receive` keeps the tick flag, the delivery queue and `OutAc`; `.receive`
 keeps the tick flag and `OutAc` and empties the queue. Every duty outputs, besides the flushed

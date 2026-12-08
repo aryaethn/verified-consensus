@@ -233,9 +233,7 @@ theorem TreeFrom.recordOwn {L : Local ep p} (h : TreeFrom hn hash L) (o : Object
   have hite : ∀ {c : Prop} [Decidable c] {A B : Local ep p}, TreeFrom hn hash A →
       TreeFrom hn hash B → TreeFrom hn hash (if c then A else B) := by
     intro c _ A B hA hB; split; exacts [hA, hB]
-  split
-  · exact hite ((hU.publish _ _ (fun _ hX => hX)).retry _) hU
-  · exact hU
+  exact hU
 
 theorem TreeFrom.act {L : Local ep p} (h : TreeFrom hn hash L) (d : Duty) :
     TreeFrom hn hash (act L d).1 := by

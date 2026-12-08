@@ -657,7 +657,7 @@ private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype
       omega
   · rw [hbeacon] at hc
     obtain ⟨n, U, hrec⟩ := CallLog.recordOwnLog_item (act L (.propose B.slot)).1 O
-      (Model.digests r.2.hash O) (some (.propose B.slot)) hm
+      (Model.digests r.2.hash O) (some (.propose B.slot))
     have hmem' : e ∈ (CallLog.recordOwnLog (act L (.propose B.slot)).1 O
         (Model.digests r.2.hash O) (some (.propose B.slot))).2 := by
       rw [hrec]; exact List.mem_append_left _ he
@@ -923,8 +923,8 @@ theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
     exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨e, e', ℓ, he, ho, hc, hc', hcall, hf⟩ := hfirst
   refine ⟨e, e', ℓ, ?_, ?_, ho, hc, hc', hcall, ?_⟩
-  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_zero]
-  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_succ,
+  · simp only [CallLog.recordOwnLog, he, List.cons_append, List.getElem?_cons_zero]
+  · simp only [CallLog.recordOwnLog, he, List.cons_append, List.getElem?_cons_succ,
       List.getElem?_cons_zero]
   · rw [hpost, Option.map_some, hf]
 

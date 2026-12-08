@@ -457,34 +457,11 @@ theorem Inv.stepHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
     (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
     (by simp [hm])) ds
 
-theorem retry_transition (U : Loc) (o) (r) (n : Nat) (hp : U.pending = []) :
-    Family.retry n (Family.publish U o r) = Family.publish U o r := by
-  cases n with
-  | zero => rfl
-  | succ k =>
-    unfold Family.retry
-    rw [show (Family.publish U o r).pending = U.pending from rfl, hp]
-    rfl
-
 /-- Recording an own object: the seen log is that of its admission step. -/
-theorem recordOwn_seen (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat))
-    (hp : let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-      (Family.retry (if L.atTick then 0 else V.pending.length) V).pending = []) :
+theorem recordOwn_seen (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat)) :
     let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
     (Family.recordOwn L o ds).seen =
-      (Family.retry (if L.atTick then 0 else V.pending.length) V).seen := by
-  classical
-  dsimp only at hp
-  unfold Family.recordOwn
-  dsimp only
-  let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-  generalize Family.retry (if L.atTick then 0 else V.pending.length) V = U at hp ⊢
-  split
-  next e hmo =>
-    split
-    next => rw [retry_transition _ _ _ _ hp]; rfl
-    next => rfl
-  next => rfl
+      (Family.retry (if L.atTick then 0 else V.pending.length) V).seen := rfl
 
 theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
@@ -497,7 +474,7 @@ theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
   let U := Family.noteProposals L [x] ds
   have hN := h.noteProposals [x] ds
   have hU := ((hN.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry L.atTick
-  rw [recordOwn_seen L x ds hU.pending]
+  rw [recordOwn_seen L x ds]
   intro hmem
   obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hgP hsh L.atTick hmem
   have hE : Inv it ph T {R with envReq := (P, τ) :: R.envReq}
@@ -508,13 +485,12 @@ theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
         rcases List.mem_cons.1 he' with rfl | he'
         · exact hτ
         · exact hU.reqE e' he' }
-  exact ⟨τ, (hE.recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
+  exact ⟨τ, (hE.recordOwnOf).reqE _ List.mem_cons_self⟩
 
 end Held
 
 /-- Recording its own envelope, the node samples `B1`'s payload by time `4`. -/
 theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
-    (hR : (B1, (4 : Time)) ∈ R.blocks)
     {P : Envelope pub1.n}
     (hP : P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input ∧ P.signer = k0)
     {cs : List (Wire.Object pub1.n)} (ho : ObjGood it1 true (oEnv P cs))
@@ -526,7 +502,6 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
   classical
   have hU := ((h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv P cs))
     (fun h => by cases h)).release).retry
-  have hit := h.item rfl
   have hauth : Wire.authentic (oEnv P cs) (.envelope P) := by
     change (oEnv P cs).auth = _
     rw [hP.2.2.2]; rfl
@@ -550,49 +525,18 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     generalize (Family.retry _ _).node.ac.envelopes = E
     intro hτ; rw [hP4] at hτ; exact hτ
   replace hU := hU.addEnv hτ'
-  unfold Family.recordOwn
-  dsimp only
-  rw [show Obj.msg (oEnv P cs) = .data (.ac (.envelope P)) from rfl]
-  dsimp only
-  rw [show Family.noteProposals L [oEnv P cs] (digests (P := P1) hash1 (oEnv P cs)) = L
-    from by cases L; rfl]
+  obtain ⟨u, hu⟩ := hU.stamped _ hτ'
   have hp := (h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv P cs))
     (fun h => by cases h)).release.pending
-  have fuel : (if L.atTick then 0 else (Family.release (Family.ingest L (oEnv P cs)
-      (digests (P := P1) hash1 (oEnv P cs)))).pending.length) =
-      (Family.release (Family.ingest L (oEnv P cs)
-        (digests (P := P1) hash1 (oEnv P cs)))).pending.length := by
-    rw [hp, List.length_nil, ite_self]
-  rw [fuel]
-  let V := Family.release (Family.ingest L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs)))
-  change Inv it1 true 4 _ (Family.retry V.pending.length V) at hU
-  generalize Family.retry V.pending.length V = U at hU ⊢
-  have hcond : P.signer = L.key ∧ Wire.authentic (oEnv P cs) (.envelope P) ∧
-      ∃ B u, (B, u) ∈ U.node.ac.blocks ∧ P.Binds B id := by
-    refine ⟨hP.2.2.2.trans h.key.symm, hauth, B1, 4, hU.reqB _ hR, ?_⟩
-    · refine ⟨hP.2.2.2.trans (by change k0 = it1.header.bid.builder; rw [hit.bid]),
-        hP.1.trans hit.slot.symm, hP.2.1, ?_⟩
-      change P.payload = it1.header.bid.digest
-      rw [hit.bid, hP.2.2.1]; rfl
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-  have hA := hU.acCall (c := .message (.observation ⟨P.slot, P.root, P.payload⟩))
-    (fun m hm => by cases hm; trivial) (fun hp => by cases hp) (fun B hB => by cases hB)
-    (fun hp => by cases hp) (fun h => by cases h)
-    (fun o ho => by
-      cases ho; refine ⟨?_, le_of_eq hU.now.symm⟩
-      change (⟨P.slot,P.root,P.payload⟩ : PayloadId) = ⟨B1.slot,B1.root,it1.header.bid.digest⟩
-      rw [hP.1, hP.2.1, hP.2.2.1, hit.bid]
-      exact congrArg (fun s => (⟨s,B1.root,B1.input⟩ : PayloadId)) hit.slot.symm)
-    (fun P hP => by cases hP) (fun b hb => by cases hb)
-  obtain ⟨u, hu, hu'⟩ := obs_step (sp := Family.params U) U.key U.node.ac (Node.frame U.node) U.time
-    ⟨P.slot, P.root, P.payload⟩
-  have hob : (⟨P.slot, P.root, P.payload⟩ : SampleObs) = obs1 := by
-    rw [hP.1, hP.2.1, hP.2.2.1]; rfl
-  refine ⟨u, ?_, ?_⟩
-  · rcases hu' with hu' | rfl
-    · exact (hU.obsT _ hu').trans (le_of_eq hU.now)
-    · exact le_of_eq hU.now
-  · rw [← hob]
-    exact ((hA.addObs hu).publish (origin := none) (fun x hx => by cases hx)).retry L.atTick
+  have hrec : Family.recordOwn L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs)) =
+      Family.retry (Family.release (Family.ingest L (oEnv P cs)
+        (digests (P := P1) hash1 (oEnv P cs)))).pending.length (Family.release
+          (Family.ingest L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs)))) := by
+    unfold Family.recordOwn
+    dsimp only
+    rw [show Family.noteProposals L [oEnv P cs] (digests (P := P1) hash1 (oEnv P cs)) = L
+      from by cases L; rfl, hp, List.length_nil, ite_self]
+  rw [hrec]
+  exact ⟨u, (hU.obsT _ hu).trans (le_of_eq hU.now), hU.addObs hu⟩
 
 end Consensus.EpbsGoldilocks.MultiNode.LongRun

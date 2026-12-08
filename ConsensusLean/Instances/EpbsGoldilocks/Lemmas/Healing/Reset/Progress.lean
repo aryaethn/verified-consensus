@@ -347,10 +347,7 @@ private theorem HeldAt.recordOwn {p : Model.Public} {held : Set (Wire.Object p.n
   have hU (n : Nat) : HeldAt held (Family.retry n W) := (hR.ingest o ds ho).release.retry _
   unfold Family.recordOwn
   dsimp only
-  generalize he : Family.retry (if L.atTick then 0 else W.pending.length) W = U
-  repeat' split
-  all_goals (subst he; first | exact hU _ |
-    exact (show HeldAt held (Family.publish _ none _) from hU _).retry _)
+  exact hU _
 
 private theorem HeldAt.act {p : Model.Public} {held : Set (Wire.Object p.n)}
     {L : Family.Local ep p} (h : HeldAt held L) (d : Duty) :

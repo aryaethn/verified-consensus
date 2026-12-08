@@ -63,6 +63,7 @@ theorem Inv.lift {L : Loc} (h : Inv b it k false T R L) (ht : 4 ≤ L.time ∧ L
   envSnap := h.envSnap
   envT := h.envT
   envLe := h.envLe
+  stamped := h.stamped
   released0 := by simp
   res0 := by simp
   pk := h.pk
@@ -107,7 +108,9 @@ theorem Inv.transition {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
     (hk : ObsKeep L.time L.node.ac st.ac) (ho : OfferKeep (· = b) L.node.ac st.ac)
     (hob : ObsFrom (fun p => ph = true ∧ p = payloadId (blk it)) L.node.ac st.ac)
     (hen : EnvFrom (fun P => ph = true ∧ P.Binds (blk it) id) L.time L.node.ac st.ac)
-    (hek : EnvKeep L.node.ac st.ac) (hreqB : ∀ e ∈ R.blocks, e ∈ st.ac.blocks) :
+    (hek : EnvKeep L.node.ac st.ac) (hreqB : ∀ e ∈ R.blocks, e ∈ st.ac.blocks)
+    (hst : ∀ e ∈ st.ac.envelopes,
+      ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈ st.ac.observations) :
     Inv b it k ph T R (Family.transition L (st, cuts)) where
   key := h.key
   now := h.now
@@ -155,6 +158,7 @@ theorem Inv.transition {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
     · exact absurd hlt (not_lt.2 (ht ▸ h.envT))
   envT := h.envT
   envLe e he := (hen e he).elim (h.envLe e) fun hx => le_of_eq hx.2
+  stamped := hst
   released0 := h.released0
   res0 := h.res0
   pk := ho.1.trans h.pk
@@ -284,7 +288,6 @@ theorem step_at4 {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) (hp : ph = fals
 theorem Inv.acCall {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
     {c : (epbsAC (Family.params L)).Call}
     (hc : ∀ m, c = .message m → GoodMsg 0 m) (hbid : ∀ x, c = .message (.bid x) → x = b)
-    (hobm : ∀ p, c = .message (.observation p) → ph = true ∧ p = payloadId (blk it))
     (henm : ∀ P, c = .message (.envelope P) → ph = true ∧ P.Binds (blk it) id)
     (hm : ph = false → ∀ m v, c = .message m → m = .head v → v.slot = 0)
     (hb : ∀ B, c = .block B → ph = true ∧ eraseBlock B = blk it ∧ 4 ≤ L.time)
@@ -299,8 +302,13 @@ theorem Inv.acCall {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
     rcases (hl hp).2 with h' | ⟨m, h'⟩ <;> rw [h'] at hB <;> cases hB
   refine h.transition hs.1 h.fg0 h.fg1 (h.blocks_step hb) (fun hp => ?_) (fun hp => ?_) ?_ ?_
     (obsKeep_step _ _ _ _ _ hr) ((offerKeep_step _ _ _ _ _).mono hbid)
-    ((obsFrom_step _ _ _ _ _).mono hobm) ((envFrom_step _ _ _ _ _).mono henm)
+    ((obsFrom_step _ _ _ _ _).mono fun _ ⟨P, hP, hq⟩ =>
+      ⟨(henm P hP).1, hq.trans (by
+        obtain ⟨-, h1, h2, h3⟩ := (henm P hP).2
+        simp only [payloadId, h1, h2, ← h3, id_eq])⟩) ((envFrom_step _ _ _ _ _).mono henm)
     (envKeep_step _ _ _ _ _) h.reqB_step
+    (stamped_step _ _ _ _ _ hr
+      (fun P hP => by rw [(henm P hP).2.2.2.1]; exact blk_root_ne it) h.stamped)
   · rcases (hl hp).1 with h0 | h4
     · exact locks_step (h.locks hp) h0 _ (hnb hp)
     · exact (step_at4 h hp h4 (hl hp).2 (hm hp)).2.1
@@ -353,6 +361,7 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv b it k ph T R L) (hk : L'.k
   envSnap := hac ▸ h.envSnap
   envT := ht ▸ h.envT
   envLe := by rw [hac, ht]; exact h.envLe
+  stamped := by rw [hac]; exact h.stamped
   released0 := hrel ▸ h.released0
   res0 := hres ▸ h.res0
   pk := hac ▸ h.pk
@@ -491,6 +500,7 @@ theorem Inv.acceptItem {L : Loc} (h : Inv b it k true T R L)
   · exact hL2.transition hL2.clean hL2.fg0 hL2.fg1 hL2.blocks hL2.locks hL2.votes0
       (fun _ hl => absurd hl List.not_mem_nil) (fun _ _ hl => absurd hl List.not_mem_nil)
       (.refl' rfl rfl) (.refl' rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) hL2.reqB
+      hL2.stamped
   · rw [has]
     split
     · rename_i heq; cases heq.symm.trans hon
@@ -504,9 +514,10 @@ theorem Inv.acceptItem {L : Loc} (h : Inv b it k true T R L)
       (fun _ => Or.inr hs1) ?_ (by simp) (by simp) ?_ (by simp)
       (obsKeep_step _ _ _ _ _ (fun h => by cases h))
       ((offerKeep_step _ _ _ _ _).mono fun x hx => by cases hx)
-      ((obsFrom_step _ _ _ _ _).mono fun p hp => by cases hp)
+      ((obsFrom_step _ _ _ _ _).mono fun _ ⟨_, h, _⟩ => by cases h)
       ((envFrom_step _ _ _ _ _).mono fun p hp => by cases hp) (envKeep_step _ _ _ _ _)
       hL2.reqB_step
+      (stamped_step _ _ _ _ _ (fun h => by cases h) (fun _ h => by cases h) hL2.stamped)
     · exact hL2.blocks_step (fun B hB => by cases hB; exact ⟨rfl, rfl, ht.1⟩)
     · intro l hl e he
       rcases List.mem_cons.1 hl with hl | hl
@@ -559,7 +570,6 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
       · refine Inv.publish ((hL.relayIf ho hoS (∀ x, m ≠ Message.observation x)).acCall
           (fun m' hm' => by cases hm'; exact hm.1)
           (fun x hx => hm.2.2.2.1 x (ACInterface.Call.message.inj hx))
-          (fun p hp => hm.2.2.2.2 p (ACInterface.Call.message.inj hp))
           (fun P hP => hm.2.1 P (ACInterface.Call.message.inj hP))
           (fun hp m' v hm' hv => by cases hm'; exact hm.2.2.1 hp v hv) (fun B hB => by cases hB)
           (fun hp => ⟨h.now ▸ hs0 hp, Or.inr ⟨m, rfl⟩⟩) (fun h => by cases h))
@@ -573,6 +583,7 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
           (fun hp => by rw [hm] at hp; cases hp) (fun hp => by rw [hm] at hp; cases hp)
           (fun l hl => by simp at hl) (fun hp => by rw [hm] at hp; cases hp)
           (.refl' rfl rfl) (.refl' rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) h.reqB
+          h.stamped
         rcases h.fg1 hm with h0 | h1
         · exact Or.inl (store0_onAttestation h0)
         · exact Or.inr (store1_onAttestation h1)
@@ -697,37 +708,12 @@ theorem Inv.retry {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) (atTick := fal
   rw [h.pending]
   cases atTick <;> exact h
 
-/-- Recording an own released object, given the invariant after processing it: the own sample
-of an own envelope, then a retry. -/
+/-- Recording an own released object, given the invariant after processing it. -/
 theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub2.n}
     {ds : List (Wire.Item pub2.n × Nat)}
     (hU : let U := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-      Inv b it k ph T R (Family.retry (if L.atTick then 0 else U.pending.length) U))
-    (ho : ObjGood b it ph o) (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4) :
-    Inv b it k ph T R (Family.recordOwn L o ds) := by
-  classical
-  have hm := ho.self
-  unfold Family.recordOwn
-  dsimp only
-  let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-  change Inv b it k ph T R (Family.retry (if L.atTick then 0 else V.pending.length) V) at hU
-  generalize Family.retry (if L.atTick then 0 else V.pending.length) V = U at hU ⊢
-  split
-  next e hmo =>
-    rw [hmo] at hm
-    obtain ⟨hph, hbind⟩ := hm.2.1 e rfl
-    split
-    next =>
-      refine Inv.retry (Inv.publish (origin := none) (hU.acCall
-        (c := .message (.observation ⟨e.slot, e.root, e.payload⟩))
-        (fun m hm => by cases hm; trivial) (fun x hx => by cases hx)
-        (fun p hp => ?_) (fun P hP => by cases hP) (fun _ m v hm hv => by cases hm; cases hv)
-        (fun B hB => by cases hB) (fun hp => ⟨hU.now ▸ hs0 hp, Or.inr ⟨_, rfl⟩⟩)
-        (fun h => by cases h)) (fun x hx => by cases hx)) L.atTick
-      cases hp
-      exact ⟨hph, (payloadId_of_binds hbind).symm⟩
-    next => exact hU
-  next => exact hU
+      Inv b it k ph T R (Family.retry (if L.atTick then 0 else U.pending.length) U)) :
+    Inv b it k ph T R (Family.recordOwn L o ds) := hU
 
 theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Object pub2.n}
     (ho : ObjGood b it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs)
@@ -737,7 +723,6 @@ theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.
   Inv.recordOwnOf
     (((h.noteProposals [o] ds).ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry
       L.atTick)
-    ho hs0
 
 /-! ## Duties -/
 
@@ -767,7 +752,7 @@ theorem Inv.act_tick {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
     Inv b it k ph T R (Family.act L (.tick T)).1 ∧
       OutGood b it ph R (Family.act L (.tick T)).2 := by
   have hU := h.acCall (c := .tick) (fun m hm => by cases hm) (fun x hx => by cases hx)
-    (fun p hp => by cases hp) (fun P hP => by cases hP) (fun _ m v hm => by cases hm)
+    (fun P hP => by cases hP) (fun _ m v hm => by cases hm)
     (fun B hB => by cases hB) (fun hp => ⟨h.now ▸ hs0 hp, Or.inl rfl⟩) (fun h => by cases h)
   rw [h.now] at hU
   have hU' := hU.publish (origin := none) (fun x hx => by cases hx)

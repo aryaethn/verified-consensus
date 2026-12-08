@@ -201,24 +201,7 @@ theorem recordOwnLog_le {c : Nat} (L : Local ep p) (o : Object p.n) (ds) (d : Op
     · exact ofLe hb.2 e he
   unfold recordOwnLog
   dsimp only
-  split
-  · rename_i en _
-    set U := (retryLog (if L.atTick then 0 else
-      (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1).pending.length)
-      (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1)).1 with hU
-    set R := Goldilocks.Node.onMessage U.key U.node U.time
-      (.observation ⟨en.slot, en.root, en.payload⟩) with hR
-    have hc := retryLog_le (c := c) (if L.atTick then 0 else (publish U none R).pending.length)
-      (publish U none R) hb.1
-    refine key _ _ _ ⟨hc.1, fun e he => ?_⟩ base
-    simp only [List.mem_append] at he
-    rcases he with ((he | he) | he) | he
-    · exact hi e he
-    · exact ofLe hb.2 e he
-    · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
-      exact hl _ fun D acc hc => (onMessage_noBlock _ _ _ _ x hx D acc hc).elim
-    · exact hl e (hc.2 e he)
-  · exact base
+  exact base
 
 /-- Recording an object of slot at most `c` makes block calls of slot at most `c`. -/
 theorem recordOwnLog_objLe {c : Nat} (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty)

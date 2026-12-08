@@ -5,14 +5,12 @@ public section
 
 namespace Consensus.EpbsGoldilocks
 
-/-- The proposer sampled every FULL ancestor of its parent in its frame, and its samples are
-available at the proposal time. -/
+/-- The proposer holds a binding envelope of every FULL ancestor of its parent in its frame. -/
 theorem laterProposalRejectsUnavailableFull
     {V : Type} [Fintype V] [DecidableEq V] (ep : EpbsParams) :
     LaterProposalRejectsUnavailableFull (V := V) ep := by
-  intro r avail hv _ hAdm i B C hC hslot v t q hq hk Φ full honest hB hext
-  obtain ⟨τ, hτ⟩ := proposed_full_ancestor_sample hC (by omega) q hq hk hB hext
-  exact proposal_sample_available hv hC hAdm.relayed honest hτ
+  intro r _ _ i B C hC hslot v t q hq hk Φ full _ hB hext
+  exact proposed_full_ancestor_ready hC (by omega) q hq hk hB hext
 
 end Consensus.EpbsGoldilocks
 

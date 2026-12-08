@@ -270,7 +270,7 @@ theorem Q.process {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
     exact hv
 
 theorem Q.recordOwn {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
-    (hm : ∀ e, o.msg ≠ .data (.ac (.envelope e))) (ds : List (Wire.Item NW × Nat)) :
+    (ds : List (Wire.Item NW × Nat)) :
     Q (Family.recordOwn L o ds) := by
   let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
   have hv := (h.noteProposals [o] ds).ingest_ok (ho o (Obj.Contains.refl o)) ds
@@ -281,9 +281,7 @@ theorem Q.recordOwn {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
     exact hv
   unfold Family.recordOwn
   dsimp only
-  split
-  · rename_i e he; exact absurd he (hm e)
-  · exact hU
+  exact hU
 
 theorem Q.flush {L : Loc} (h : Q L) : Q { L with outbox := [], forwards := [] } :=
   { h with outbox := rfl, fwd := fun _ hf => by cases hf }
@@ -420,7 +418,7 @@ theorem releaseAll_fwd : ∀ (cs : List Obj) (nd : Model.Node PW), Q nd.st → (
     · obtain ⟨rl, -, rfl⟩ := hc
       have h' : Q (PW.recordOwn nd.st (.mk .none (.data .forwarded) rl)
           (digests hashW (.mk .none (.data .forwarded) rl))) :=
-        h.recordOwn (hcs _ List.mem_cons_self).ok (fun e he => by cases he) _
+        h.recordOwn (hcs _ List.mem_cons_self).ok _
       obtain ⟨h1, h2⟩ := releaseAll_fwd cs ⟨_, nd.seen ++ [.mk .none (.data .forwarded) rl]⟩ h' hcs'
       refine ⟨h1, fun o ho => ?_⟩
       rcases List.mem_cons.1 ho with rfl | ho
@@ -459,7 +457,7 @@ theorem dutyStep_offer (nd : Model.Node PW) (h : Q nd.st) :
   erw [hs]
   simp only [Consensus.Model.releaseAll]
   rw [ite_eq_left (by rfl)]
-  exact ⟨h1.recordOwn oBid_ok (fun e he => by cases he) _, rfl⟩
+  exact ⟨h1.recordOwn oBid_ok _, rfl⟩
 
 /-- The builder's duties at `2`. -/
 def Duty2 (d : PW.Duty) : Prop :=

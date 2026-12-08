@@ -324,11 +324,7 @@ theorem Covered.recordOwn {L : Local ep p} (h : Covered L) (o : Object p.n)
   unfold Family.recordOwn
   dsimp only
   generalize Family.retry (if L.atTick then 0 else v.pending.length) v = U at hu ⊢
-  split
-  · split
-    · exact (hu.onMessage_publish _).retry _
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem Covered.act {L : Local ep p} (h : Covered L) (d : Duty) :
     Covered (Family.act L d).1 := by

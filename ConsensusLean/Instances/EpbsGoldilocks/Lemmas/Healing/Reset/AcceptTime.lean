@@ -187,33 +187,7 @@ private theorem recordOwnLog_time (L : Local ep p) (o : Object p.n) (ds) (d) :
       (CallLog.retryLog (if L.atTick then 0 else b.pending.length) b).2) := h₂.append k₂
   unfold CallLog.recordOwnLog
   dsimp only
-  cases hm : o.msg with
-  | item => exact h
-  | data x =>
-    cases x with
-    | fg | forwarded | forward | messageForward => exact h
-    | ac m =>
-      cases m <;> try exact h
-      rename_i env
-      refine SlotOK.ite ?_ h
-      dsimp only
-      set c := CallLog.retryLog (if L.atTick then 0 else b.pending.length) b
-      have hc : c.1.time = L.time := k₁
-      refine SlotOK.append (SlotOK.append h ?_) ?_
-      · rw [← hc]
-        exact SlotOK.noBlock c.1 (.own d o false)
-          (Node.onMessage c.1.key c.1.node c.1.time
-            (.observation ⟨env.slot, env.root, env.payload⟩))
-          (by intro B hB; simp [Node.onMessage, Node.acCall] at hB)
-      · obtain ⟨-, k₂'⟩ := retryLog_time (if L.atTick then 0 else
-          (publish c.1 none (Node.onMessage c.1.key c.1.node c.1.time
-            (.observation ⟨env.slot, env.root, env.payload⟩))).pending.length)
-          (publish c.1 none (Node.onMessage c.1.key c.1.node c.1.time
-            (.observation ⟨env.slot, env.root, env.payload⟩)))
-        have hp : (publish c.1 none (Node.onMessage c.1.key c.1.node c.1.time
-            (.observation ⟨env.slot, env.root, env.payload⟩))).time = L.time := hc
-        rw [hp] at k₂'
-        exact k₂'
+  exact h
 
 private theorem actLog_time (L : Local ep p) (d : Duty) :
     SlotOK (CallLog.actLog L d).1.1.time (CallLog.actLog L d).2 := by

@@ -14,7 +14,7 @@ inside a regular confirmation of the tick that is not vetoed; the selection does
 record it replaces. `RecordWrite` states this at a logged AC entry, with the exact view, frame
 and input. -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 1800
 
 public section
 
@@ -738,59 +738,12 @@ private theorem recordOwnLog_ok (L : Local ep p) (o : Wire.Object p.n)
   have h2 : ∀ k, ∀ e ∈ (retryLog k
       (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1)).2, EntryOk t e :=
     fun k => retryLog_ok k _ hti
-  have htU : ∀ k, (retryLog k
-      (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1)).1.time = t := by
-    intro k
-    rw [retryLog_state, retry_time]
-    exact hti
   let R := release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1
-  have hobs : ∀ (k : Nat) (m : Message p.n) (e : LogEntry (params L)),
-      e ∈ entries (retryLog k R).1 (.own d o false)
-        (Goldilocks.Node.onMessage (retryLog k R).1.key (retryLog k R).1.node
-          (retryLog k R).1.time m) → EntryOk t e := by
-    intro k m e he
-    have h := entries_ok (retryLog k R).1 (.own d o false) (retryLog k R).1.node rfl
-      (retryLog k R).1.time (.message m) nofun [] (fun _ h => by cases h) e he
-    rw [htU k] at h
-    exact h
-  have hlast : ∀ (k k' : Nat) (m : Message p.n) (e : LogEntry (params L)),
-      e ∈ (retryLog k' (publish (retryLog k R).1 none
-        (Goldilocks.Node.onMessage (retryLog k R).1.key (retryLog k R).1.node
-          (retryLog k R).1.time m))).2 → EntryOk t e :=
-    fun k k' m e he => retryLog_ok k' (publish (retryLog k R).1 none
-        (Goldilocks.Node.onMessage (retryLog k R).1.key (retryLog k R).1.node
-          (retryLog k R).1.time m)) (htU k) e he
   have hbase : ∀ k (e : LogEntry (params L)), e ∈ (ingestLog (noteProposals L [o] ds) o ds
       (.own d o true)).2 ++ (retryLog k R).2 → EntryOk t e :=
     fun k e he => (List.mem_append.mp he).elim (h1 e) (h2 k e)
   intro e he
-  unfold recordOwnLog at he
-  dsimp only at he
-  generalize Model.Obj.msg o = msg at he
-  rcases msg with i | b
-  · exact hbase _ e he
-  rcases b with m | a | _
-  · rcases m with v | v | en | ob | bid
-    · exact hbase _ e he
-    · exact hbase _ e he
-    · dsimp only at he
-      have mem_ite : ∀ {c : Prop} [Decidable c] {X Y : List (LogEntry (params L))},
-          e ∈ (if c then X else Y) → e ∈ X ∨ e ∈ Y := by
-        intro c _ X Y h
-        by_cases hc : c
-        · simp only [hc, ↓reduceIte] at h; exact Or.inl h
-        · simp only [hc, ↓reduceIte] at h; exact Or.inr h
-      rw [apply_ite Prod.snd] at he
-      rcases mem_ite he with he | he
-      · rcases List.mem_append.mp he with he | he
-        · rcases List.mem_append.mp he with he | he
-          · exact hbase _ e he
-          · exact hobs _ _ e he
-        · exact hlast _ _ _ e he
-      · exact hbase _ e he
-    · exact hbase _ e he
-    · exact hbase _ e he
-  all_goals exact hbase _ e he
+  exact hbase _ e he
 
 private theorem actLog_ok (L : Local ep p) (d : Duty) {t : Time}
     (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)
@@ -1158,39 +1111,7 @@ private theorem lastWrite_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     exact (congrArg Prod.snd (ingest_key_time _ _ _)).trans ht
   have h2 : ∀ k, LastWrite t L (retryLog k (release A.1)).1 (A.2 ++ (retryLog k (release A.1)).2) :=
     fun k => h1.release.trans (lastWrite_retry k _ hti)
-  have htU : ∀ k, (retryLog k (release A.1)).1.time = t := by
-    intro k
-    rw [retryLog_state, retry_time]
-    exact hti
-  unfold recordOwnLog
-  dsimp only
-  generalize (if L.atTick = true then 0 else
-    (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1).pending.length) = k
-  generalize hU : (retryLog k (release A.1)) = R at h2 htU
-  split
-  · rename_i en _
-    split
-    · let U := R.1
-      have hUt : U.time = t := (congrArg (fun x => x.1.time) hU).symm.trans (htU k)
-      have h3 := lastWrite_call U (.own d o false) U.node rfl U.time
-        (.message (.observation ⟨en.slot, en.root, en.payload⟩)) nofun []
-        (publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-          (.observation ⟨en.slot, en.root, en.payload⟩))) rfl
-      have h4 := lastWrite_retry
-        (if L.atTick = true then 0 else (publish U none (Goldilocks.Node.onMessage U.key U.node
-          U.time (.observation ⟨en.slot, en.root, en.payload⟩))).pending.length)
-        (publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-          (.observation ⟨en.slot, en.root, en.payload⟩))) hUt
-      have h2' := h2 k
-      rw [hU] at h2'
-      rw [hUt] at h3
-      exact (h2'.trans (hUt ▸ h3)).trans h4
-    · have h2' := h2 k
-      rw [hU] at h2'
-      exact h2'
-  · have h2' := h2 k
-    rw [hU] at h2'
-    exact h2'
+  exact h2 _
 
 private theorem lastWrite_act (L : Local ep p) (d : Duty) {t : Time}
     (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)

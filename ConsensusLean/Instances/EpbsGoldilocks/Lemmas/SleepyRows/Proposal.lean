@@ -150,23 +150,7 @@ private theorem input_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     rw [input_retry, input_release, input_ingest]
     rfl
   simp only [Family.recordOwn]
-  cases hm : o.msg with
-  | item _ => exact hR
-  | data a =>
-    cases a with
-    | fg | forwarded | forward | messageForward => exact hR
-    | ac m =>
-      cases m <;> try exact hR
-      rename_i e
-      let m := Message.observation (n := p.n) ⟨e.slot, e.root, e.payload⟩
-      let W := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hW : localInput (Family.retry (if L.atTick then 0 else W.pending.length) W) =
-          localInput L :=
-        (input_retry W _).trans ((input_message U m).trans hR)
-      by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-          (∃ B u, (B, u) ∈ U.node.ac.blocks ∧ e.Binds B id)
-      · exact (congrArg localInput (ite_eq_left hg)).trans hW
-      · exact (congrArg localInput (ite_eq_right hg)).trans hR
+  exact hR
 
 private theorem input_act_tick (L : Family.Local ep p) (t : Time) :
     (Family.act L (.tick t)).1.node.ac.input = L.node.ac.input :=

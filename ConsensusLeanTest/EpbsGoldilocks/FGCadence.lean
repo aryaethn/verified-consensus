@@ -59,12 +59,7 @@ theorem tick_record_keeps_queue (L : Family.Local ep pubC) (o : Wire.Object pubC
   have ht : T.atTick = true := rfl
   unfold Family.recordOwn
   simp only [ht, ite_true, Family.retry.eq_1]
-  split
-  · have branches (c : Prop) [Decidable c] (A B : Family.Local ep pubC)
-        (ha : A.pending = I.pending) (hb : B.pending = I.pending) :
-        (if c then A else B).pending = I.pending := by split <;> assumption
-    exact branches _ _ _ hr hr
-  · exact hr
+  exact hr
 
 /-- At the proposal tick, even a ready singleton waits for the final duty. That duty
 dequeues the entry and processes the object with its original digests. -/

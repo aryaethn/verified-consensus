@@ -45,6 +45,7 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   envSnap _ he := absurd he List.not_mem_nil
   envT := le_rfl
   envLe _ he := absurd he List.not_mem_nil
+  stamped _ he := absurd he List.not_mem_nil
   released0 _ := rfl
   res0 _ := rfl
   pk := rfl

@@ -56,7 +56,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
@@ -367,6 +366,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredStatusDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held

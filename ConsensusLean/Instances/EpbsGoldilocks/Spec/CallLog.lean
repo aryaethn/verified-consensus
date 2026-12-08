@@ -146,44 +146,18 @@ theorem processLog_state (L : Local ep p) (o : Object p.n) (ds origin) :
   intro u x
   simp only [retryLog_state, ingestLog_state]
 
-open Classical in
+/-- Log of `recordOwn`: the released object, processed as an own call. -/
 noncomputable def recordOwnLog (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
     (d : Option Duty) : Local ep p × List (LogEntry (params L)) :=
   let a := ingestLog (noteProposals L [o] ds) o ds (.own d o true)
   let v := release a.1
   let b := retryLog (if L.atTick then 0 else v.pending.length) v
-  let U := b.1
-  let log := a.2 ++ b.2
-  match o.msg with
-  | .data (.ac (.envelope e)) =>
-    if e.signer = L.key ∧ authentic o (.envelope e) ∧
-        (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      let r := Goldilocks.Node.onMessage U.key U.node U.time
-        (.observation ⟨e.slot,e.root,e.payload⟩)
-      let V := publish U none r
-      let c := retryLog (if L.atTick then 0 else V.pending.length) V
-      (c.1, log ++ entries U (.own d o false) r ++ c.2) else (U, log)
-  | _ => (U, log)
+  (b.1, a.2 ++ b.2)
 
 theorem recordOwnLog_state (L : Local ep p) (o : Object p.n) (ds d) :
     (recordOwnLog L o ds d).1 = recordOwn L o ds := by
-  classical
   unfold recordOwnLog recordOwn
-  dsimp only
-  generalize he : ingestLog (noteProposals L [o] ds) o ds (.own d o true) = e
-  have h₁ := ingestLog_state (noteProposals L [o] ds) o ds (.own d o true)
-  rw [he] at h₁
-  rw [← h₁]
-  generalize hb : retryLog (if L.atTick then 0 else (release e.1).pending.length) (release e.1) = b
-  have h₂ := retryLog_state (if L.atTick then 0 else (release e.1).pending.length) (release e.1)
-  rw [hb] at h₂
-  rw [← h₂]
-  cases hm : o.msg with
-  | item => rfl
-  | data b =>
-    cases b with
-    | ac m => cases m <;> simp only [apply_ite Prod.fst, retryLog_state]
-    | fg | forwarded | forward | messageForward => rfl
+  simp only [retryLog_state, ingestLog_state]
 
 open Classical in
 noncomputable def actLog (L : Local ep p) (d : Duty) :

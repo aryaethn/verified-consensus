@@ -190,7 +190,7 @@ theorem nested_unrestricted : ∀ c₁ c₂ g₁ g₂, c₁.rank < c₂.rank →
   all_goals first | exact List.prefix_rfl | exact finalized_prefix r v i
 
 theorem nested : Nested ep V := fun c₁ c₂ g₁ g₂ hlt h₁ h₂ r hv =>
-  nested_unrestricted c₁ c₂ g₁ g₂ hlt h₁ h₂ r hv.1
+  nested_unrestricted c₁ c₂ g₁ g₂ hlt h₁ h₂ r hv
 
 end Correct
 

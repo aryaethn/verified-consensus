@@ -75,12 +75,12 @@ theorem step_newHeld_head_window (self : Fin sp.n) (A : State sp.n) (Ψ : Frame 
       sp.slot t ≤ v.slot + 1 := fun em hem hm => by
     have := ((headStep_step A Ψ t self c hc).2 em hem v hm).1
     omega
-  rcases step_newHeld sp self A Ψ t c _ hn hh with rfl | ⟨em, hem, hm⟩
+  rcases step_newHeld sp self A Ψ t c _ (fun _ h => by cases h) hn hh with rfl | ⟨em, hem, hm⟩
   · change (epbsAC sp).holdsMsg (tryHead sp (optimistic sp (receive sp (eraseState A) t (.head v))
       (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 (.head v) at hh
     by_cases hr : (epbsAC sp).holdsMsg (receive sp (eraseState A) t (.head v)) (.head v)
     · exact receive_head_window hn hr
-    · obtain ⟨em, hem, hm⟩ := tryHead_newHeld sp _ _ t self _
+    · obtain ⟨em, hem, hm⟩ := tryHead_newHeld sp _ _ t self _ (fun _ h => by cases h)
         (fun h => hr ((holdsMsg_samePools sp (samePools_optimistic sp _ _ t) _).mp h)) hh
       exact emit em hem hm
   · exact emit em hem hm
@@ -96,12 +96,12 @@ theorem step_newHeld_ptc_window (self : Fin sp.n) (A : State sp.n) (Ψ : Frame s
       sp.slot t ≤ v.slot + 1 := fun em hem hm => by
     have := step_ptc_emit_slot A Ψ t self c em hem v hm
     omega
-  rcases step_newHeld sp self A Ψ t c _ hn hh with rfl | ⟨em, hem, hm⟩
+  rcases step_newHeld sp self A Ψ t c _ (fun _ h => by cases h) hn hh with rfl | ⟨em, hem, hm⟩
   · change (epbsAC sp).holdsMsg (tryHead sp (optimistic sp (receive sp (eraseState A) t (.ptc v))
       (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 (.ptc v) at hh
     by_cases hr : (epbsAC sp).holdsMsg (receive sp (eraseState A) t (.ptc v)) (.ptc v)
     · exact receive_ptc_window hn hr
-    · obtain ⟨em, hem, hm⟩ := tryHead_newHeld sp _ _ t self _
+    · obtain ⟨em, hem, hm⟩ := tryHead_newHeld sp _ _ t self _ (fun _ h => by cases h)
         (fun h => hr ((holdsMsg_samePools sp (samePools_optimistic sp _ _ t) _).mp h)) hh
       exact emit em hem hm
   · exact emit em hem hm

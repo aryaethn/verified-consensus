@@ -34,7 +34,7 @@ admission at $\tau$ by a then-honest validator, a then-honest reader at a call
 event through $z$ that reaches its deadline needs an event strictly before its
 deadline processing the object. Each event's deadline is one delay after the
 latest of $g$, $\tau$ and the reader's last restart through that event. A networked
-AC message may already be held; unsigned local observations are not networked.
+AC message may already be held; observations are not networked.
 A block accepted or directly proposed must be accepted if it extends the reader's
 pre-event finalized block in honest history. A signature must be processed as an
 attestation or carried by an accepted block, with positive FG delay instead of AC
@@ -59,7 +59,7 @@ corruptions can give another root $R$; they cannot change the root already signe
 For that root assume retained viability through $t+10\Delta$, a strict majority
 of participating PTC who voted honestly at the duty, and the fast hop:
 before (not at) $t+2\Delta$ every awake honest PTC
-member can use the block, signatures, dependencies, exact verified payload and sample.
+member can use the block, signatures, dependencies and exact verified payload.
 With aligned Healthy conditions, $\beta_1<1/4$ and prompt HEAD support in $s+1$,
 every optimistic reader of the slot-$(s+1)$ batch sees FULL in
 $[t_{s+1},t_{s+1}+2\Delta)$, hence before $t+6\Delta$. For each honest ready AC read
@@ -92,34 +92,18 @@ premises; (honest,malicious) gets G3; (malicious,honest) gets G1 and G2;
 G1 and G2 recognize a signed proposal even inside a delivered object; a Byzantine proposer
 need not execute a local duty. G3 tests uniqueness against those same signed proposals.
 
-\paragraph{Service and sampling.}
-Quantify over every availability predicate on payload identifiers and times satisfying
-the following conditions. Honest release implies availability then. Availability persists
-to the execution horizon, even after finalization. If the payload is available at $t$ and
-the reader first held its authentic binding envelope at $e_0$, put $a=\max(t,w)$. The deadline is
-$d=a+\Delta$ if $e_0<a+\Delta$, otherwise $d=e_0+\Delta$. If $d$ is represented and
-the reader remains honest and awake on $[w,d]$, some read at $\max(a,e_0)\le z<d$
-holds that envelope and the matching sample. Beacon admission is not required. The sample may
-already have been held; a later event at the same timestamp cannot supply an earlier read.
-Without receipt of the binding envelope this clause imposes no sample deadline. For each availability
-time $t$ and nonnegative awake start $w$, set $a=\max(t,w)$. Under the horizon, honesty and wakefulness
-guards, both facts must hold at some cut from $\max(a,e_0)$ inclusive to $d$ exclusive, where $d=a+\Delta$ if
-$e_0<a+\Delta$, and $d=e_0+\Delta$ otherwise. In particular, if $u=e_0-(\Delta-1)$ is nonnegative, the payload is available
-by $u$, $e_0+1$ is within the horizon, and the reader is honest at $e_0+1$ and awake throughout $[u,e_0+1]$,
-taking $t=w=u$ forces a witnessing cut stamped $e_0$, not necessarily the first receipt cut.
-We assume the negligible-sampling-error idealisation: an honest node's successful local sample
-implies the payload is available at its receipt time. This applies at every represented cut,
-including the final cut.
-The honest builder records its own sample on release. Tick precedes same-time receipts;
-an inherited FULL requires a sample strictly before timeout. Origin HEAD remains PENDING.
-For HEAD, a strict majority of distinct participants giving actual extensions of a FULL
-ancestor implies reconstructibility of that ancestor's payload at the read. Wildcard
-credit is not a signature. For PTC, a strict majority in the recorded, root-relative PTC count
-implies reconstructibility of that payload at the read.
+\paragraph{Payload availability.}
+A payload is available to a node once it has received a binding envelope carrying it;
+envelopes are delivered like blocks. Receipt stamps the envelope's slot, root and data at its
+first receipt time, and the stamp persists. An observation message is not authentic and its
+receipt changes nothing. Honest nodes relay every envelope they admit, and the honest builder
+processes its own envelope on release like a received one. Tick precedes same-time receipts;
+an inherited FULL requires the payload to have been received strictly before timeout. Origin
+HEAD remains PENDING. G4 and G5 assume no availability oracle on HEAD or PTC tallies.
 
 \paragraph{G4(a): EpbsGoldilocksCorrect.}
-The direct L1 family meets L0 correctness on service- and oracle-admissible executions,
-including adequacy and active realizability on that same class. Use Sleepy $1/2$,
+The direct L1 family meets L0 correctness on every valid execution,
+including adequacy and active realizability. Use Sleepy $1/2$,
 Healthy $<1/3$, committee $<1/2$, accountability $1/3$, stock bounded outage and
 recovery and growing-fault lookahead five. Keep $k,c\ge2$ ($c$ is FG delay in slots),
 timeout at least $3c$, hold one, and final offsets $[0,c,2c,3c]$. Nonfinal progress
@@ -146,27 +130,25 @@ promises no external payload.
 
 \paragraph{G4(c): OracleBoundedPtcImmunity.}
 For every admitted PTC behaviour (including silence or total corruption) and arbitrary
-payment evidence, the G4 behaviour and inclusion table still hold under their regimes,
-the HEAD oracle, service and the PTC oracle on every counted tally. No PTC participation
+payment evidence, the G4 behaviour and inclusion table still hold under their regimes on every valid
+execution. No PTC participation
 floor, fast hop, economic fault bound or forward-secure HEAD keys are required.
 Erasing payment evidence while keeping beacon roots commutes with the AC actions and
 leaves the FG projection, confirmed block and head unchanged. This is not equality
 of chosen external statuses across different PTC inputs.
 
 \paragraph{G5(a): ConfirmedFullAncestorsAvailable.}
-Every FULL edge on an honest confirmed prefix is reconstructible at the read, not only the tip.
+For every FULL edge on an honest confirmed prefix, not only the tip, the reader holds at the read
+an envelope binding that block, whose receipt gave it the payload.
 For a strict ancestor, the reader admitted a child binding it FULL; a FULL head or live anchor
-must pass the local FULL domain check. Both require the reader's own matching sample, so sample
-soundness and persistence give availability without a committee or FG fault bound.
-A finalized root does not imply its own payload status.
+must pass the local FULL domain check. Both require the reader's own binding envelope, with no
+committee or FG fault bound. A finalized root does not imply its own payload status.
 
 \paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}
-At $s+1$, an honest proposal that binds its parent FULL has admitted the exact
-payload to its sampled FULL domain. SampleSound gives availability at the proposal
-time; a sole eligible FULL does not need a PTC tiebreak. At $s+2$ and later, every
-FULL ancestor, in the honest proposer's frame, of the proposal's parent is available
-at the proposal time. Either the parent is that FULL node itself, which the walk
-enters only inside its FULL domain and so with a ready payload, or a block in the
-frame binds it FULL, which the proposer admitted only after the exact envelope and
-its own sample. SampleSound at receipt and persistence of availability give
-availability without a split, committee or fault-bound hypothesis.
+At $s+1$, an honest proposer whose proposal binds its parent FULL holds an envelope binding the
+exact parent; a sole eligible FULL does not need a PTC tiebreak. At $s+2$ and later, for every
+FULL ancestor, in the honest proposer's frame, of the proposal's parent, the proposer holds an
+envelope binding it. Either the parent is that FULL node itself, which the walk enters only
+inside its FULL domain and so with the envelope held, or a block in the frame binds it FULL,
+which the proposer admitted only after receiving the exact envelope. No split, committee or
+fault-bound hypothesis is needed.

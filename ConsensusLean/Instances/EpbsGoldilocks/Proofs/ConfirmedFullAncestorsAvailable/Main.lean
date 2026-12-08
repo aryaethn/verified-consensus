@@ -57,11 +57,11 @@ private theorem full_on_path {n : Nat} {blocks : List (Beacon n)} {tip : Node} {
         · exact ⟨hB, Or.inr hbind⟩
       · exact last h
 
-private theorem sampled_of_full_tip {ep : EpbsParams} {p : Model.Public}
+private theorem ready_of_full_tip {ep : EpbsParams} {p : Model.Public}
     {L : Family.Local ep p} (h : FullParentsSampled L) {B : Beacon p.n}
     (hB : L.node.fg.blocks B.root = some B)
     (htip : AC.refinedTip (Family.params L) L.node.ac (Goldilocks.Node.frame L.node) L.time =
-      ⟨B.root, .full⟩) : ∃ τ, (payloadId B, τ) ∈ L.node.ac.observations := by
+      ⟨B.root, .full⟩) : ReadyPayload B L.node.ac.holds L.node.ac.sampled id := by
   let Φ := Goldilocks.Node.frame L.node
   let H := AC.outputHead (Family.params L) L.node.ac Φ L.time
   have hext : Extends Φ ⟨B.root, .full⟩ H := by
@@ -78,30 +78,30 @@ private theorem sampled_of_full_tip {ep : EpbsParams} {p : Model.Public}
     rw [show D.root = B.root from hr.trans (congrArg Node.root he).symm] at hDs
     obtain rfl := Option.some.inj (hDs.symm.trans hB)
     have hn (hp : H.status = .pending) : False := Status.noConfusion (hs.symm.trans hp)
-    exact sample_of_ready ((hdom.resolve_left hn).1 hs)
+    exact (hdom.resolve_left hn).1 hs
   · cases hsplit.1
   · have hDs : L.node.fg.blocks D.root = some D := hD.1
     rw [show D.root = B.root from hr] at hDs
     obtain rfl := Option.some.inj (hDs.symm.trans hB)
     exact h.sampled_of_binding (B := D) (C := C) hB hC.1 hbind
 
-/-- Every FULL entry on the confirmed prefix was sampled by that reader, either on
-admission of a FULL-binding child or when selecting the current FULL head. -/
+/-- Every FULL entry on the confirmed prefix has its payload ready at that reader: a binding
+envelope held, received either before admitting a FULL-binding child or before selecting the
+current FULL head. -/
 theorem confirmedFullAncestorsAvailable {V : Type} [Fintype V] [DecidableEq V] (ep : EpbsParams) :
     ConfirmedFullAncestorsAvailable (V := V) ep := by
-  intro r avail hv _ hAdm v t B hr hB
+  intro r _ _ v t B _ hB
   let i := ((epbsSystem ep V).trace r).endCut t
   let L := Reads.atCut r v i
   let tip := AC.refinedTip (Family.params L) L.node.ac (Goldilocks.Node.frame L.node) L.time
   change (B, .full) ∈ refinedPath (L.node.ac.blocks.map Prod.fst) tip at hB
+  change ReadyPayload B L.node.ac.holds L.node.ac.sampled id
   have hInv : FullParentsSampled L := run_fullParentsSampled r.2 i v
   obtain ⟨hmem, htip | ⟨C, hC, hbind⟩⟩ := full_on_path (Family.retained_headers r v i).2 hB <;>
     obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hmem
-  · obtain ⟨τ, hτ⟩ := sampled_of_full_tip hInv (B := D) hD htip
-    exact read_sample_available hv hAdm.relayed hr hτ
+  · exact ready_of_full_tip hInv (B := D) hD htip
   · obtain ⟨E, hE, rfl⟩ := Family.retained_header_in_store r v i hC
-    obtain ⟨τ, hτ⟩ := hInv.sampled_of_binding (B := D) (C := E) hD hE hbind
-    exact read_sample_available hv hAdm.relayed hr hτ
+    exact hInv.sampled_of_binding (B := D) (C := E) hD hE hbind
 
 end Consensus.EpbsGoldilocks
 

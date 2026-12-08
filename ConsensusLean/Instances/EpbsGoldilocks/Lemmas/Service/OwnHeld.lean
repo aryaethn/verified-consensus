@@ -452,7 +452,7 @@ theorem proposal_own_accept (hv : (epbsSystem ep V).Valid r)
     omega
   · rw [hbeacon] at hc
     obtain ⟨k, L', hrec⟩ := CallLog.recordOwnLog_item (act L (.propose s)).1 O
-      (Model.digests r.2.hash O) (some (.propose s)) hm
+      (Model.digests r.2.hash O) (some (.propose s))
     have hmem' : e ∈ (CallLog.recordOwnLog (act L (.propose s)).1 O
         (Model.digests r.2.hash O) (some (.propose s))).2 := by
       rw [hrec]; exact List.mem_append_left _ he

@@ -241,18 +241,8 @@ and for an own envelope the sample (an AC call, no FG call) and its retry (none 
 noncomputable def recordOwnCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
   let v := release (ingest (noteProposals L [o] ds) o ds)
-  let U := retry (if L.atTick then 0 else v.pending.length) v
   ingestCalls (noteProposals L [o] ds) o ds ++
-    retryCalls hn (if L.atTick then 0 else v.pending.length) v ++
-  match o.msg with
-  | .data (.ac (.envelope e)) =>
-    if e.signer = L.key ∧ authentic o (.envelope e) ∧
-        (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-        (.observation ⟨e.slot,e.root,e.payload⟩))
-      retryCalls hn (if L.atTick then 0 else V.pending.length) V
-    else []
-  | _ => []
+    retryCalls hn (if L.atTick then 0 else v.pending.length) v
 
 theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) :
@@ -272,31 +262,7 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     have h := key'_retry hn k v
     rw [key'_release, key'_ingest] at h
     exact h
-  unfold recordOwn recordOwnCalls
-  change FGChain _ _ (ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn k v ++ _) _
-  rcases hm : o.msg with i | (m | a | _ | _ | _)
-  · simp only [List.append_nil]; exact h12
-  · cases m with
-    | envelope e =>
-      dsimp only
-      by_cases hc : e.signer = L.key ∧ authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ (retry (if L.atTick then 0 else
-            (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
-            (release (ingest (noteProposals L [o] ds) o ds))).node.ac.blocks ∧ e.Binds B id)
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc)]
-        refine h12.append ?_
-        generalize hR : retry k v = R at hk ⊢
-        generalize hV : publish R none _ = V
-        have hs : fgState hn V = fgState hn R := by rw [← hV]; rfl
-        have hkV : key' hn V = key' hn L := by rw [← hV]; unfold key'; exact hk
-        have h3 := retry_fgChain hn (if L.atTick then 0 else V.pending.length) V
-        rw [hs, hkV] at h3
-        exact h3
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), ite_eq_right_of_eq_false _ _ (eq_false hc),
-          List.append_nil]
-        exact h12
-    | _ => simp only [List.append_nil]; exact h12
-  all_goals simp only [List.append_nil]; exact h12
+  exact h12
 
 /-- The FG calls of processing the delivered objects `es` of the inbox in turn. -/
 noncomputable def inboxCalls (hn : 0 < p.n) :
@@ -425,10 +391,7 @@ theorem recordOwnCalls_noAttest (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : NoAttest (recordOwnCalls hn L o ds) := by
   classical
   unfold recordOwnCalls
-  refine ((ingestCalls_noAttest _ _ _).append (retryCalls_noAttest hn _ _)).append ?_
-  split
-  · exact NoAttest.ite (retryCalls_noAttest hn _ _) NoAttest.nil
-  · exact NoAttest.nil
+  exact (ingestCalls_noAttest _ _ _).append (retryCalls_noAttest hn _ _)
 
 theorem inboxCalls_noAttest (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
     (L : Local ep p) : NoAttest (inboxCalls hn es L) := by
@@ -582,27 +545,12 @@ theorem inboxCalls_cons (hn : 0 < p.n) (e : Object p.n × List (Item p.n × Nat)
     inboxCalls hn (e :: es) L = processCalls hn L e.1 e.2 ++ inboxCalls hn es (process L e.1 e.2) :=
   by rfl
 
-open Classical in
 theorem recordOwnCalls_eq (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : recordOwnCalls hn L o ds =
       ingestCalls (noteProposals L [o] ds) o ds ++
         retryCalls hn (if L.atTick then 0 else
           (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
-          (release (ingest (noteProposals L [o] ds) o ds)) ++
-      match o.msg with
-      | .data (.ac (.envelope e)) =>
-        if e.signer = L.key ∧ authentic o (.envelope e) ∧
-            (∃ B u, (B,u) ∈ (retry (if L.atTick then 0 else
-              (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
-              (release (ingest (noteProposals L [o] ds) o ds))).node.ac.blocks ∧ e.Binds B id) then
-          let U := retry (if L.atTick then 0 else
-            (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
-            (release (ingest (noteProposals L [o] ds) o ds))
-          let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-            (.observation ⟨e.slot,e.root,e.payload⟩))
-          retryCalls hn (if L.atTick then 0 else V.pending.length) V
-        else []
-      | _ => [] := by rfl
+          (release (ingest (noteProposals L [o] ds) o ds)) := by rfl
 
 theorem actCalls_retry (hn : 0 < p.n) (L : Local ep p) :
     actCalls hn L .retry = retryCalls hn L.pending.length L := by rfl
@@ -626,9 +574,6 @@ theorem recordOwnCalls_atTick (hn : 0 < p.n) {L : Local ep p} (h : L.atTick = tr
   have h0 : ∀ U : Local ep p, retryCalls hn 0 U = [] := fun _ => rfl
   unfold recordOwnCalls
   simp only [h, ↓reduceIte, h0, List.append_nil]
-  split
-  · exact (List.append_right_eq_self).mpr (ite_self _)
-  · exact List.append_nil _
 
 theorem actCalls_eq_nil (hn : 0 < p.n) (L : Local ep p) {d : Duty} (hr : d ≠ .retry)
     (ha : d ≠ .attest) (hi : ∀ t, d = .receive t → L.inbox = []) : actCalls hn L d = [] := by
@@ -944,23 +889,7 @@ theorem attInv_recordOwn (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (o
   let v := release (ingest (noteProposals L [o] ds) o ds)
   have hv : AttInv A hon v := attInv_release (attInv_ingest hR o ds ho)
   obtain ⟨hc, hU⟩ := attInv_retry hn (if L.atTick then 0 else v.pending.length) hv
-  have hc0 := (callsOk_ingest (noteProposals L [o] ds) o ds ho).append hc
-  have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, AttInv A hon X →
-      AttInv A hon Y → AttInv A hon (if c then X else Y) := by
-    intro c _ X Y hX hY; split; exacts [hX, hY]
-  refine ⟨?_, ?_⟩
-  · unfold recordOwnCalls
-    refine hc0.append ?_
-    split
-    · refine CallsOk.ite ?_ CallsOk.nil
-      exact (attInv_retry hn _ (attInv_publish hU _ (fun _ h => by cases h) _)).1
-    · exact CallsOk.nil
-  · unfold Family.recordOwn
-    dsimp only
-    split
-    · exact hite (attInv_retry hn _ (attInv_publish hU _ (fun _ h => by cases h) _)).2 hU
-    · exact hU
-
+  exact ⟨(callsOk_ingest (noteProposals L [o] ds) o ds ho).append hc, hU⟩
 
 theorem attInv_inbox (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
     {L : Local ep p} (hes : ∀ e ∈ es, PartsOk A hon e.1) (h : AttInv A hon L) :

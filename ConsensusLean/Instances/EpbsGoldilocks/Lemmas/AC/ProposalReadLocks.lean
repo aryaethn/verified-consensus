@@ -156,11 +156,7 @@ private theorem ReadLk.recordOwn {s : Nat} {t : Time} {L : Local ep p} (h : Read
   unfold Family.recordOwn
   dsimp only
   rw [hU]
-  split
-  · split
-    · exact (hR.publish hts hslot _ (fun _ hv => by cases hv) none)
-    · exact hR
-  · exact hR
+  exact hR
 
 /-- Recording an own forwarding wrapper keeps the read facts: admission skips the wrapper. -/
 private theorem ReadLk.recordOwn_fwd {s : Nat} {t : Time} {L : Local ep p} (h : ReadLk ls s t L)
@@ -185,10 +181,7 @@ private theorem ReadLk.recordOwn_fwd {s : Nat} {t : Time} {L : Local ep p} (h : 
   unfold Family.recordOwn
   dsimp only
   rw [hU]
-  split
-  · rename_i e he
-    obtain ⟨_, hf | ⟨_, hf⟩⟩ := hw <;> rw [hf] at he <;> cases he
-  · exact hR
+  exact hR
 
 /-- Released objects are among the candidates. -/
 private theorem mem_releaseAll {pub : Model.Public} {Out : Type} {P : Model.Protocol pub Out}

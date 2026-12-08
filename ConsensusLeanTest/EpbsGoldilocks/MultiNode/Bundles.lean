@@ -19,7 +19,7 @@ claim, and the exact blocking conjunct where a bundle cannot exist.
   at its receipt and `ServiceR` keeps it available to the proposal time.
 * `g5a_bundle`: the premises of G5(a) (`ConfirmedFullAncestorsAvailable`) hold together in the run
   `G5Rejection.R3` with the four-clause `Admissible`, for the availability `avail5a` of `B`'s
-  payload from the injected sample's receipt on. The confirmed FULL edge is imported through FG. -/
+  payload from the receipt of its envelope on. The confirmed FULL edge is imported through FG. -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode.Bundles
 
@@ -69,7 +69,7 @@ section G5a
 
 open G5Rejection
 
-/-- `B`'s payload is available from the receipt of its sample at `16`. -/
+/-- `B`'s payload is available from the receipt of its envelope at `16`. -/
 def avail5a (b : PayloadId) (t : Time) : Prop := b = oId ∧ 16 ≤ t
 
 theorem payloadId_bB : payloadId bB = oId := rfl

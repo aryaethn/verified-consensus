@@ -48,7 +48,7 @@ theorem nonFraming_unrestricted : (epbsSystem ep V).HoldsAlways (epbsSystem ep V
       b (hsign j (by omega) b hj) hslash
   · contradiction
 
-theorem nonFraming : NonFraming ep V := fun r hv => nonFraming_unrestricted r hv.1
+theorem nonFraming : NonFraming ep V := fun r hv => nonFraming_unrestricted r hv
 
 end Consensus.EpbsGoldilocks.Correct
 

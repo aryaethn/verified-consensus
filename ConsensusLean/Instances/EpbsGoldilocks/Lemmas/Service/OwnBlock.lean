@@ -108,30 +108,8 @@ theorem processLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (origin : Origi
     exact (ingestLog_ownFor _ _ _ _ d h).append (retryLog_ownFor d _ _)) _ _
 
 theorem recordOwnLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty) :
-    OwnFor d (recordOwnLog L o ds d).2 := by
-  classical
-  unfold recordOwnLog
-  dsimp only
-  have hown : ∀ d' o' b, (Origin.own d o true : Origin p.n) = .own d' o' b → d' = d :=
-    fun _ _ _ h => by cases h; rfl
-  have hent : ∀ (L' : Local ep p) r, OwnFor d (entries L' (.own d o false) r) := by
-    intro L' r e he d' o' b ho
-    obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
-    cases ho; rfl
-  split
-  · refine OwnFor.ite_snd ?_ ?_
-    · dsimp only
-      refine OwnFor.append (OwnFor.append (OwnFor.append ?_ ?_) ?_) ?_
-      · exact ingestLog_ownFor _ _ _ _ d hown
-      · exact retryLog_ownFor d _ _
-      · exact hent _ _
-      · exact retryLog_ownFor d _ _
-    · refine OwnFor.append ?_ ?_
-      · exact ingestLog_ownFor _ _ _ _ d hown
-      · exact retryLog_ownFor d _ _
-  · refine OwnFor.append ?_ ?_
-    · exact ingestLog_ownFor _ _ _ _ d hown
-    · exact retryLog_ownFor d _ _
+    OwnFor d (recordOwnLog L o ds d).2 :=
+  OwnFor.append (ingestLog_ownFor _ _ _ _ d fun _ _ _ h => by cases h; rfl) (retryLog_ownFor d _ _)
 
 theorem actLog_ownFor (L : Local ep p) (d : Duty) (d₀ : Option Duty) :
     OwnFor d₀ (actLog L d).2 := by
@@ -326,30 +304,10 @@ theorem recordOwnLog_direct (L : Local ep p) (o : Object p.n) (ds) (d : Option D
     intro k L' h
     obtain ⟨_, h''⟩ := retryLog_origin k L' e h
     rw [ho] at h''; cases h''
-  have he' : e ∈ (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 ∨
-      (∃ k, ∃ L' : Local ep p, e ∈ (retryLog k L').2) ∨
-      ∃ L' : Local ep p, ∃ r, e ∈ entries L' (.own d o false) r := by
-    unfold recordOwnLog at he
-    dsimp only at he
-    split at he
-    · rcases mem_ite_snd he with he | he
-      · simp only [List.mem_append] at he
-        rcases he with ((he | he) | he) | he
-        · exact Or.inl he
-        · exact Or.inr (Or.inl ⟨_, _, he⟩)
-        · exact Or.inr (Or.inr ⟨_, _, he⟩)
-        · exact Or.inr (Or.inl ⟨_, _, he⟩)
-      · rcases List.mem_append.mp he with he | he
-        · exact Or.inl he
-        · exact Or.inr (Or.inl ⟨_, _, he⟩)
-    · rcases List.mem_append.mp he with he | he
-      · exact Or.inl he
-      · exact Or.inr (Or.inl ⟨_, _, he⟩)
-  rcases he' with h | ⟨k, L', h⟩ | ⟨L', r', h⟩
-  · exact h
-  · exact (hr k L' h).elim
-  · obtain ⟨c, -, rfl⟩ := List.mem_map.mp h
-    cases ho
+  unfold recordOwnLog at he
+  rcases List.mem_append.mp he with he | he
+  · exact he
+  · exact (hr _ _ he).elim
 
 section Engine
 
@@ -473,21 +431,16 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
   exact ⟨choice, h, by rw [hR], i, digest, k, h1, h2, h3, h4, h5, h6, h7 rfl⟩
 
 /-- Recording an item object logs its ingest, then retries. -/
-theorem recordOwnLog_item (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty)
-    {i : Item p.n} (hm : o.msg = .item i) : ∃ k L',
+theorem recordOwnLog_item (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty) : ∃ k L',
     (recordOwnLog L o ds d).2 = (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 ++
-      (retryLog k L').2 := by
-  unfold recordOwnLog
-  dsimp only
-  split
-  · rename_i h; rw [hm] at h; cases h
-  · exact ⟨_, _, rfl⟩
+      (retryLog k L').2 :=
+  ⟨_, _, rfl⟩
 
 theorem recordOwnLog_block_index {L : Local ep p} {o : Object p.n} {ds} {d : Option Duty}
-    {q : Nat} {e} (hq : (recordOwnLog L o ds d).2[q]? = some e) {i : Item p.n}
-    (hm : o.msg = .item i) {d' o'} (ho : e.origin = .own d' o' true) {B : Beacon p.n}
+    {q : Nat} {e} (hq : (recordOwnLog L o ds d).2[q]? = some e)
+    {d' o'} (ho : e.origin = .own d' o' true) {B : Beacon p.n}
     {acc : Bool} (hc : e.cut = .fg (.block B acc)) : q = 0 := by
-  obtain ⟨k, L', h2⟩ := recordOwnLog_item L o ds d hm
+  obtain ⟨k, L', h2⟩ := recordOwnLog_item L o ds d
   rw [h2] at hq
   by_cases hlt : q < (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2.length
   · rw [List.getElem?_append_left hlt] at hq
@@ -562,7 +515,7 @@ theorem dutyStepLog_propose_index (y : V) (nd : EngineNode ep E) (s : Nat) {q : 
   · exact (releaseAllLog_signed_nil ρ y _ _ _ hmem).elim
   dsimp only at hq hmem
   have hq' := releaseAllLog_signed_single_index ρ y _ _ _ _ _ hq
-  have := recordOwnLog_block_index hq' rfl ho hc
+  have := recordOwnLog_block_index hq' ho hc
   omega
 
 private theorem foldLog_cons'' {α β γ : Type} (f : β → α → β × List γ)

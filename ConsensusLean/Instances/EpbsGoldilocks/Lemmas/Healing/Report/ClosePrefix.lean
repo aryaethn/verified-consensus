@@ -166,25 +166,7 @@ private theorem late_recordOwn_locks (L : Local ep p) (o : Wire.Object p.n) (ds)
     (release (ingest S o ds))
   have h : lockClock U = lockClock L := late_ingest_release_locks S o ds _ ht
   have hu : U.time = L.time := congrArg Prod.snd h
-  change lockClock (match o.msg with
-    | .data (.ac (.envelope e)) =>
-      if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-        let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
-          (.observation ⟨e.slot,e.root,e.payload⟩))
-        retry (if L.atTick then 0 else W.pending.length) W else U
-    | _ => U) = lockClock L
-  split
-  · rename_i e _
-    split
-    · let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hw : lockClock W = lockClock U :=
-        Prod.ext (late_message_locks U.node U.key m (by rwa [hu])) rfl
-      have hW : W.time = L.time := hu
-      exact (late_retry_locks _ W (by rwa [hW])).trans (hw.trans h)
-    · exact h
-  · exact h
+  exact h
 
 private theorem late_act_prefix_locks (L : Local ep p) (d : Duty)
     (hd : d = .receive L.time ∨ d = .release ∨ ∃ s, d = .offer s)

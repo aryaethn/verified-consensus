@@ -56,6 +56,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 set_option linter.style.longFile 3100
 
@@ -3035,10 +3036,8 @@ theorem persists_of_outageReadPoint (service : RegimeService ep V)
   change epbsSchema.output .stable = some g at hg
   have hg' : Output.confirmed = g := Option.some.inj hg
   subst g
-  change (epbsSystem ep V).Valid r ∧ (∃ avail, Admissible ep r avail) at hv
   change OutagePolicy r T b₀ b₁ at hout
-  obtain ⟨hv, avail, havail₀⟩ := hv
-  have havail := havail₀.relayed
+  have havail := relayed_of_valid hv
   by_cases hx : (epbsSystem ep V).Excuse r
   · exact Or.inr hx
   refine Or.inl ?_
@@ -3055,9 +3054,9 @@ theorem persists_of_outageReadPoint (service : RegimeService ep V)
     _ ≤ t := ht
   have hsource : ReadyRead ep r x T := ⟨hout.1.1, hTt.trans hth, hxT⟩
   have hreader : ReadyRead ep r y t := ⟨hout.1.1.trans hTt, hth, hyt⟩
-  obtain ⟨hpre, hpost⟩ := service.outage r T b₀ b₁ hv hx ⟨avail, havail⟩ hout
+  obtain ⟨hpre, hpost⟩ := service.outage r T b₀ b₁ hv hx ⟨_, havail⟩ hout
   exact confirmed_ledger_prefix hv hx (honest_endCut hsource) (honest_endCut hreader)
-    (outage.protection r avail T b₀ b₁ hv hx havail hout hpre hpost x hsource t ht y hreader)
+    (outage.protection r _ T b₀ b₁ hv hx havail hout hpre hpost x hsource t ht y hreader)
 
 end Consensus.EpbsGoldilocks.Correct
 

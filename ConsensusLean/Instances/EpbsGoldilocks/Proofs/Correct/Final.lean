@@ -199,7 +199,7 @@ theorem finalMonotone_unrestricted : ∀ g, (epbsSystem ep V).schema.output .fin
     (final_anc r.2 hn v hij hj')
 
 theorem finalMonotone : FinalMonotone ep V :=
-  fun g hg r hv => finalMonotone_unrestricted g hg r hv.1
+  fun g hg r hv => finalMonotone_unrestricted g hg r hv
 
 /-- Accountable safety of the finalized ledger on the unrestricted system. -/
 theorem finalAccountable_unrestricted : ∀ g, (epbsSystem ep V).schema.output .final = some g →
@@ -247,7 +247,7 @@ theorem finalAccountable_unrestricted : ∀ g, (epbsSystem ep V).schema.output .
   · exact Or.inr (projected_convictions r hn hv hc u v hi hj hu hw h)
 
 theorem finalAccountable : FinalAccountable ep V :=
-  fun g hg r hv ha => finalAccountable_unrestricted g hg r hv.1 ha
+  fun g hg r hv ha => finalAccountable_unrestricted g hg r hv ha
 
 end Consensus.EpbsGoldilocks.Correct
 

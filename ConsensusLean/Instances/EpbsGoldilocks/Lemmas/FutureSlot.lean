@@ -43,7 +43,6 @@ theorem recordOwn_of_forwarding (L : Local ep p) {o : Wire.Object p.n} (hw : Wir
         (release (noteProposals L [o] ds)) := by
   unfold recordOwn
   rw [ingest_of_forwarding _ ds hw]
-  obtain ⟨t, h | ⟨m, h⟩⟩ := hw <;> rw [h]
 
 /-- An object whose message is not a forwarding body is no forwarding wrapper. -/
 theorem not_forwarding_of_msg {o : Wire.Object p.n}

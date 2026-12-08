@@ -155,12 +155,7 @@ theorem recordOwn_seen_sub (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   generalize release (ingest (noteProposals L [o] ds) o ds) = A at h₀ ⊢
   generalize (if L.atTick = true then 0 else A.pending.length) = k
   have h₁ : L.seen ⊆ (retry k A).seen := fun x hx => (retry_seen_sub_time k A).1 (h₀ hx)
-  generalize retry k A = R at h₁ ⊢
-  split
-  · split
-    · exact fun x hx => (retry_seen_sub_time _ _).1 (h₁ hx)
-    · exact h₁
-  · exact h₁
+  exact h₁
 
 theorem foldl_process_seen_sub (U : Local ep p) (xs : List (Object p.n × List (Item p.n × Nat))) :
     U.seen ⊆ (xs.foldl (fun u x => process u x.1 x.2) U).seen := by

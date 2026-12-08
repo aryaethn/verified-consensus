@@ -5,26 +5,21 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 
 /-! # The M3 rows of G4(a)
 
-These are rows of the direct system, not of a compiled chain shape. In particular the
-existential witnesses in adequacy and realizability must themselves satisfy both oracles,
-service and sample soundness. A canonical run containing only honest releases is not a
-general construction: the covering run must also supply unsigned sampling observations.
-The statements leave their construction open, as does G4(a). -/
+These are rows of the direct system, not of a compiled chain shape, on every valid run: a
+payload is available to a node once the node has received its envelope, so no availability
+restriction is needed. -/
 
 namespace Consensus.EpbsGoldilocks.Correct
 
 variable (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V]
 
-/-- Restrict validity, not the set of runs, their reads, or their evidence. A valid
-run now has one availability predicate witnessing all four ePBS admissibility clauses. -/
-noncomputable abbrev system := (epbsSystem ep V).restrict fun r => ∃ a, Admissible ep r a
+/-- The direct system, with no restriction of its valid runs. -/
+noncomputable abbrev system := epbsSystem ep V
 
-/-- The progress reader for this restriction still uses the external roster and slot
-selection of the very same run, not the injected observation stream. -/
-noncomputable abbrev progress := (epbsProgress ep V).restrict fun r => ∃ a, Admissible ep r a
+/-- The progress reader reads the external roster and slot selection of the same run. -/
+noncomputable abbrev progress := epbsProgress ep V
 
-/-- Valid restricted runs have lawful traces. Evidence monotonicity and growth of the
-local views remain unconditional, including on runs outside the restriction. -/
+/-- Valid runs have lawful traces. -/
 def Laws : Prop := (system ep V).Laws
 
 /-- The ePBS schema offers the services required by the L0 `serves` row. -/
@@ -35,7 +30,7 @@ bounds of G4(a). This is parameter admissibility, not availability admissibility
 def ContractAdmissible : Prop := 2 ≤ ep.fgSlots → 3 * ep.fgSlots ≤ ep.timeout →
   (epbsContract ep).params.Admissible
 
-/-- On every valid restricted run, each provided lower-rank ledger prefixes each provided
+/-- On every valid run, each provided lower-rank ledger prefixes each provided
 higher-rank ledger, at every read required by `Nested`, without a collision escape. -/
 def Nested : Prop :=
   let S := system ep V
@@ -49,7 +44,7 @@ def FinalMonotone : Prop :=
   ∀ g, S.schema.output .final = some g → S.HoldsAlways (fun r => (S.trace r).Monotone g 0)
 
 /-- Evidence seen while honest cannot frame a validator still honest at the charge time.
-This holds on every valid restricted run without a regime or collision exception. -/
+This holds on every valid run without a regime or collision exception. -/
 def NonFraming : Prop := (system ep V).HoldsAlways (system ep V).NonFraming
 
 /-- A conflict between honest finalized reads convicts the contract's accountability
@@ -108,13 +103,12 @@ def Persists : Prop :=
         (resilienceTarget S.schema g) T (S.recoveryAt K b₁ r))
 
 /-- Every environment admits external data. Coverage at every GST supplies a valid,
-excuse-free *restricted* witness preserving the point, progress and selection. Prefix
-closure supplies another valid restricted witness with the stipulated prefix data. -/
+excuse-free witness preserving the point, progress and selection. Prefix closure supplies
+another valid witness with the stipulated prefix data. -/
 def Adequate : Prop := (system ep V).Adequate (progress ep V)
 
 /-- Under the G4(a) timing and population bounds, active Sleepy, Healthy, stress, outage
-and three growing-fault witnesses exist on the restricted system. Injection of unsigned
-samples is allowed; neither validity nor the availability obligations are waived. -/
+and three growing-fault witnesses exist on the direct system. -/
 def Realizable : Prop := 2 ≤ ep.fgSlots → 3 * ep.fgSlots ≤ ep.timeout →
   (epbsContract ep).params.Room (Fintype.card V) →
     Consensus.Realizable (system ep V) (progress ep V) (epbsContract ep)

@@ -14,11 +14,11 @@ import ConsensusLean.Lemmas.Model.Candidates
 with only the M1 C1 fault bound and without sample soundness
 (`ConfirmedFullAncestorsAvailableNoSampleSound`, restated here) is false for the current Spec. In
 the run of `G5Rejection.Run` the faulty FG supermajority finalizes `C`, the honest reader admits `C`
-(it holds `B`'s signed envelope and an adversarially injected unsigned sample, as admission
-requires), and its confirmed chain, which always reaches down from the finalized beacon, contains
-`(B, FULL)`. The availability predicate that is false everywhere satisfies both oracles and R: the
-reader has no tally and releases no envelope. It violates only sample soundness
-(`sampleSound3_fails`), so `SampleSound` is necessary for G5(a). -/
+(it holds `B`'s signed envelope, whose receipt stamps `B`'s payload, as admission requires; the
+injected unsigned sample is ignored), and its confirmed chain, which always reaches down from the
+finalized beacon, contains `(B, FULL)`. The availability predicate that is false everywhere
+satisfies both oracles and R: the reader has no tally and releases no envelope. It violates only
+sample soundness (`sampleSound3_fails`), so `SampleSound` is necessary for G5(a). -/
 
 namespace Consensus.EpbsGoldilocks.G5Rejection
 
@@ -35,10 +35,10 @@ noncomputable def acBlocks : Nat → List (Blk × Time)
   | 3 => [(bD, 16), (bC, 16), (bB, 16), (bG, 0)]
   | _ => [(bE, 16), (bD, 16), (bC, 16), (bB, 16), (bG, 0)]
 
-/-- The sample of `B`'s payload, injected unsigned. -/
+/-- `B`'s payload, stamped on receipt of its envelope. -/
 def oId : SampleObs := ⟨1, 2, 7⟩
 
-/-- After `k` blocks, holding the envelope when `e` and the sample when `sm`; never joined,
+/-- After `k` blocks, holding the envelope when `e` and the payload stamp when `sm`; never joined,
 nothing recorded. -/
 structure Inv (k : Nat) (e sm : Bool) (L : Loc) : Prop where
   key : L.key = k0
@@ -148,15 +148,20 @@ theorem receive_env {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time) (p
     (AC.receive sp A t (.envelope p)).tallies = A.tallies ∧
     (AC.receive sp A t (.envelope p)).latestConfirmed = A.latestConfirmed ∧
     (AC.receive sp A t (.envelope p)).restartTime = A.restartTime ∧
-    (AC.receive sp A t (.envelope p)).observations = A.observations ∧
+    ((AC.receive sp A t (.envelope p)).observations =
+      if A.holds p ∨ p.root = sp.genesisRoot then A.observations else
+        if ∃ u, ((⟨p.slot, p.root, p.payload⟩ : SampleObs), u) ∈ A.observations then A.observations
+        else (⟨p.slot, p.root, p.payload⟩, t) :: A.observations) ∧
     ((AC.receive sp A t (.envelope p)).envelopes =
       if A.holds p ∨ p.root = sp.genesisRoot then A.envelopes else (p, t) :: A.envelopes) := by
   classical
   simp only [AC.receive]
   split_ifs <;> simp
 
-theorem Inv.envelope {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k true sm (Family.transition L (Node.onMessage L.key L.node L.time (.envelope envP))) := by
+theorem Inv.envelope {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
+    (hes : e = true → sm = true) :
+    Inv k true true
+      (Family.transition L (Node.onMessage L.key L.node L.time (.envelope envP))) := by
   classical
   have hj := h.notJoined
   unfold Node.onMessage Node.acCall
@@ -167,19 +172,31 @@ theorem Inv.envelope {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
     onMessage_idle hj _ _ _
   rw [hs, h.erase]
   obtain ⟨h1, h2, h3, h4, h6, h5⟩ := receive_env (sp := Family.params L) L.node.ac L.time envP
-  refine h.transition h.fg (h1.trans h.blocks) ?_ (h6.trans h.obs) (h2.trans h.tallies)
+  refine h.transition h.fg (h1.trans h.blocks) ?_ ?_ (h2.trans h.tallies)
     (h3.trans h.lc)
     (h4.trans h.rt) (fun l hl => by
     simp only [List.mem_singleton, Cut.ac.injEq] at hl; subst hl; rfl)
-  refine h5.trans ?_
-  cases e
-  · rw [ite_eq_right (by
-      rintro (⟨u, hu⟩ | hg)
-      · rw [h.env] at hu; cases hu
-      · cases hg), h.env, h.time]
-    rfl
-  · have hh : L.node.ac.holds envP := ⟨16, by rw [h.env]; exact List.mem_singleton_self _⟩
-    rw [ite_eq_left (Or.inl hh), h.env]
+  · refine h5.trans ?_
+    cases e
+    · rw [ite_eq_right (by
+        rintro (⟨u, hu⟩ | hg)
+        · rw [h.env] at hu; cases hu
+        · cases hg), h.env, h.time]
+      rfl
+    · have hh : L.node.ac.holds envP := ⟨16, by rw [h.env]; exact List.mem_singleton_self _⟩
+      rw [ite_eq_left (Or.inl hh), h.env]
+  · refine h6.trans ?_
+    cases e
+    · rw [ite_eq_right (by
+        rintro (⟨u, hu⟩ | hg)
+        · rw [h.env] at hu; cases hu
+        · cases hg)]
+      cases sm
+      · rw [ite_eq_right (by rintro ⟨u, hu⟩; rw [h.obs] at hu; cases hu), h.obs, h.time]
+        rfl
+      · rw [ite_eq_left ⟨16, by rw [h.obs]; exact List.mem_singleton_self _⟩, h.obs]
+    · have hh : L.node.ac.holds envP := ⟨16, by rw [h.env]; exact List.mem_singleton_self _⟩
+      rw [ite_eq_left (Or.inl hh), h.obs, hes rfl]
 
 theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a : FG.Att N}
     (ho : attObj a ∈ wObj.parts) (ds : List (Wire.Item N × Nat)) :
@@ -201,15 +218,15 @@ theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a :
   · simp only [hw, and_false, ↓reduceIte]; exact h.pre _ fun x hx => Or.inl hx
 
 theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
-    (he : e = true ∨ oP ∉ L.seen)
-    (ds : List (Wire.Item N × Nat)) : Inv k true sm (Family.ingest L oP ds) := by
+    (he : e = true ∨ oP ∉ L.seen) (hes : e = true → sm = true)
+    (ds : List (Wire.Item N × Nat)) : Inv k true true (Family.ingest L oP ds) := by
   classical
   unfold Family.ingest
   split
   · rename_i hw; obtain ⟨_, hw | ⟨_, hw⟩⟩ := hw <;> cases hw
   split
   · rename_i hs; rcases he with rfl | he
-    · exact h
+    · exact hes rfl ▸ h
     · exact absurd hs he
   split
   · rename_i hf
@@ -222,61 +239,23 @@ theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
   have ha : Wire.authentic oP (.envelope envP) := rfl
   simp only [show Obj.mk (.signed k1 .builder) (.data (.ac (.envelope envP))) [] = oP from rfl, ha,
     ↓reduceIte]
-  refine (h.pre (o := oP) _ fun x hx => ?_).envelope.publish
+  refine ((h.pre (o := oP) _ fun x hx => ?_).envelope hes).publish
   split at hx
   · exact (List.mem_cons.1 hx).elim (fun e => Or.inr ⟨e, hoP⟩) Or.inl
   · exact Or.inl hx
 
-open Classical in
-theorem receive_obs {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time) (x : SampleObs) :
-    (AC.receive sp A t (.observation x)).blocks = A.blocks ∧
-    (AC.receive sp A t (.observation x)).tallies = A.tallies ∧
-    (AC.receive sp A t (.observation x)).latestConfirmed = A.latestConfirmed ∧
-    (AC.receive sp A t (.observation x)).restartTime = A.restartTime ∧
-    (AC.receive sp A t (.observation x)).envelopes = A.envelopes ∧
-    ((AC.receive sp A t (.observation x)).observations =
-      if ∃ u, (x, u) ∈ A.observations then A.observations else (x, t) :: A.observations) := by
-  classical
-  simp only [AC.receive]
-  split_ifs <;> simp
+theorem ite_of_not {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → Prop} (hc : ¬c)
+    (hb : P b) : P (if c then a else b) := by rw [ite_eq_right hc]; exact hb
 
-theorem Inv.observation {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e true (Family.transition L (Node.onMessage L.key L.node L.time (.observation oId))) := by
-  classical
-  have hj := h.notJoined
-  unfold Node.onMessage Node.acCall
-  dsimp only
-  have hs : (epbsAC (Family.params L)).step L.key L.node.ac (Node.frame L.node) L.time
-      (.message (.observation oId)) =
-        (AC.receive _ (eraseState L.node.ac) L.time (.observation oId), []) :=
-    onMessage_idle hj _ _ _
-  rw [hs, h.erase]
-  obtain ⟨h1, h2, h3, h4, h6, h5⟩ := receive_obs (sp := Family.params L) L.node.ac L.time oId
-  refine h.transition h.fg (h1.trans h.blocks) (h6.trans h.env) ?_ (h2.trans h.tallies)
-    (h3.trans h.lc) (h4.trans h.rt) (fun l hl => by
-    simp only [List.mem_singleton, Cut.ac.injEq] at hl; subst hl; rfl)
-  refine h5.trans ?_
-  cases sm
-  · rw [ite_eq_right (by intro hh; obtain ⟨u, hu⟩ := hh; rw [h.obs] at hu; cases hu), h.obs, h.time]
-    rfl
-  · have hh : ∃ u, (oId, u) ∈ L.node.ac.observations :=
-      ⟨16, by rw [h.obs]; exact List.mem_singleton_self _⟩
-    rw [ite_eq_left hh, h.obs]
-
-theorem ite_of_pos {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → Prop} (hc : c)
-    (ha : P a) : P (if c then a else b) := by rw [ite_eq_left hc]; exact ha
-
+/-- The injected unsigned sample is never authentic: ingesting it only marks it seen. -/
 theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
-    (hs : sm = true ∨ oS ∉ L.seen) (ds : List (Wire.Item N × Nat)) :
-    Inv k e true (Family.ingest L oS ds) := by
+    (ds : List (Wire.Item N × Nat)) : Inv k e sm (Family.ingest L oS ds) := by
   classical
   unfold Family.ingest
   split
   · rename_i hw; obtain ⟨_, hw | ⟨_, hw⟩⟩ := hw <;> cases hw
   split
-  · rename_i hseen; rcases hs with rfl | hs
-    · exact h
-    · exact absurd hseen hs
+  · exact h
   split
   · rename_i hf
     exact absurd hf (Family.not_futureSlot_of_msg _ (fun _ h => by simp [oS, Obj.msg] at h)
@@ -291,7 +270,9 @@ theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
     · rename_i hc; exact absurd rfl (hc ⟨1, 2, 7⟩)
     · exact Or.inl hx
   dsimp only [oS, Obj.msg]
-  exact ite_of_pos (P := Inv k e true) trivial hp.observation.publish
+  simp only [Wire.authentic, ↓reduceIte]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false fun hc => hc ⟨1, 2, 7⟩ rfl)] at hp
+  exact hp
 
 theorem Inv.ingest_fwd {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
     (hm : o.msg = .data .forwarded) (_ha : o.auth = .none) (ds : List (Wire.Item N × Nat)) :
@@ -644,9 +625,8 @@ theorem process_main {L : Loc} (h : Inv 0 false false L) (hs : L.seen = []) :
   have hU := h.noteProposals wObj.parts ds3
   obtain ⟨i1, s1⟩ := step_ok (S := []) (by simp [hs']) (hU.ingest_B (by simp [hs']))
   obtain ⟨i2, s2⟩ := step_ok s1 (i1.ingest_env (Or.inr fun hh => by
-    have := s1 _ hh; simp [oP, oB] at this) ds3)
-  obtain ⟨i2', s2'⟩ := step_ok s2 (i2.ingest_obs (Or.inr fun hh => by
-    have := s2 _ hh; simp [oP, oB, oS] at this) ds3)
+    have := s1 _ hh; simp [oP, oB] at this) (by decide) ds3)
+  obtain ⟨i2', s2'⟩ := step_ok s2 (i2.ingest_obs ds3)
   obtain ⟨i3, s3⟩ := step_ok s2' (i2'.ingest_att (a := att k2 1 0 none)
     (by rw [wObj_parts]; simp) ds3)
   obtain ⟨i4, s4⟩ := step_ok s3 (i3.ingest_att (a := att k1 1 0 none)
@@ -750,9 +730,6 @@ theorem Inv.act_attest {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
 
 /-! ## Gossip after the delivery: everything is already held -/
 
-theorem ite_of_not {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → Prop} (hc : ¬c)
-    (hb : P b) : P (if c then a else b) := by rw [ite_eq_right hc]; exact hb
-
 theorem Inv.ingest_item4 {L : Loc} (h : Inv 4 true true L) {s : Nat} {i : Wire.Item N}
     {cs : List Obj}
     (_hmem : Obj.mk (.signed k1 (.proposer s)) (.item i) cs ∈ wObj.parts) {P : Blk}
@@ -809,8 +786,8 @@ theorem Inv.ingest_known {L : Loc} (h : Inv 4 true true L) {x : Obj}
         (by rw [hash3_C, blocks_eq_k 4 le_rfl]; simp [Wire.taggedRoot]) hds
     · exact h.ingest_att hx ds
     · exact h.ingest_att hx ds
-    · exact h.ingest_obs (Or.inl rfl) ds
-    · exact h.ingest_env (Or.inl rfl) ds
+    · exact h.ingest_obs ds
+    · exact h.ingest_env (Or.inl rfl) (fun _ => rfl) ds
     · exact h.ingest_item4 hx (P := bG) (by rw [blocks_eq_k 4 le_rfl]; rfl) (Or.inl rfl)
         (by rw [hash3_B, blocks_eq_k 4 le_rfl]; simp [Wire.taggedRoot]) hds
   · exact h.ingest_fwd hm ha ds
@@ -835,11 +812,10 @@ theorem Inv.process_known {L : Loc} (h : Inv 4 true true L) {c : Obj}
 
 theorem Inv.recordOwn_fwd {L : Loc} (h : Inv 4 true true L) {c : Obj}
     (hc : ∀ x ∈ c.parts, x ∈ wObj.parts ∨ (x.msg = .data .forwarded ∧ x.auth = .none))
-    (hm : c.msg = .data .forwarded) {ds : List (Wire.Item N × Nat)}
+    {ds : List (Wire.Item N × Nat)}
     (hds : ∀ j d, (j, d) ∈ ds → d = hash3 j) : Inv 4 true true (Family.recordOwn L c ds) := by
   unfold Family.recordOwn
   dsimp only
-  rw [hm]
   have hv := ((h.noteProposals [c] ds).ingest_known (hc c (Obj.Contains.refl c)) hds).release
   rw [hv.pending, List.length_nil, ite_self, Family.retry]
   exact hv
@@ -881,7 +857,7 @@ theorem releaseAll_inv : ∀ (cs : List Obj) (nd : Model.Node P3), Inv 4 true tr
     split
     · have h' : Inv 4 true true (P3.recordOwn nd.st (.mk .none (.data .forwarded) rl)
           (digests hash3 (.mk .none (.data .forwarded) rl))) :=
-        h.recordOwn_fwd (fwd_parts hrl) rfl (digests_hash _)
+        h.recordOwn_fwd (fwd_parts hrl) (digests_hash _)
       obtain ⟨h1, h2⟩ := releaseAll_inv cs ⟨_, nd.seen ++ [.mk .none (.data .forwarded) rl]⟩ h' hcs'
       refine ⟨h1, fun o ho => ?_⟩
       rcases List.mem_cons.1 ho with rfl | ho
@@ -899,7 +875,6 @@ theorem recordOwn_of_wrap (L : Loc) {o : Obj} (hw : Wire.Forwarding o)
         (Family.release (Family.noteProposals L [o] ds)) := by
   unfold Family.recordOwn
   rw [Family.ingest_of_forwarding _ ds hw]
-  obtain ⟨t, h | ⟨m, h⟩⟩ := hw <;> rw [h]
 
 theorem Inv.recordOwn_wrap {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
     (hw : Wire.Forwarding o) (ds : List (Wire.Item N × Nat)) :

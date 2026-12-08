@@ -370,22 +370,7 @@ theorem recordOwnLog_itemLogged (L : Local ep p) (o : Object p.n) (ds : List (It
   have h₀ := (ItemLogged.trans hA (hrel.trans hR)).mono
     (l' := A.2 ++ (retryLog k (release A.1)).2) (by simp)
   generalize retryLog k (release A.1) = R at h₀ hRp ⊢
-  split
-  · rename_i ev hev
-    split
-    · have hpub : ItemLogged hash R.1 (publish R.1 none (Goldilocks.Node.onMessage R.1.key R.1.node
-          R.1.time (.observation ⟨ev.slot, ev.root, ev.payload⟩))) [] :=
-        ItemLogged.of_eq (fun _ => rfl) rfl []
-      obtain ⟨h₅, h₆⟩ := retryLog_itemLogged (hash := hash) _ (publish R.1 none
-        (Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-          (.observation ⟨ev.slot, ev.root, ev.payload⟩))) (hRp.of_sub (fun _ h => h))
-      refine ⟨ItemLogged.pre (L' := noteProposals L [o] ds) (fun _ => rfl) rfl
-        ((ItemLogged.trans (ItemLogged.trans h₀ hpub) h₅).mono ?_), h₆⟩
-      intro e he
-      simp only [List.mem_append, List.append_nil] at he ⊢
-      tauto
-    · exact ⟨ItemLogged.pre (L' := noteProposals L [o] ds) (fun _ => rfl) rfl h₀, hRp⟩
-  · exact ⟨ItemLogged.pre (L' := noteProposals L [o] ds) (fun _ => rfl) rfl h₀, hRp⟩
+  exact ⟨ItemLogged.pre (L' := noteProposals L [o] ds) (fun _ => rfl) rfl h₀, hRp⟩
 
 /-- Every inbox entry's digests name the items of its object by `hash`. -/
 def InboxDs (hash : Item p.n → Nat) (L : Local ep p) : Prop :=

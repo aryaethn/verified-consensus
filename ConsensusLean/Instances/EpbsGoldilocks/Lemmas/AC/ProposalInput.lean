@@ -268,7 +268,6 @@ theorem recordOwn_head_same {L : Local ep p} {o : Object p.n} {v : HeadVote p.n}
   unfold recordOwn
   dsimp only
   rw [noteProposals_head ho, retry_of_missing hP]
-  simp only [ho]
   exact hR
 
 end Family

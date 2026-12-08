@@ -70,7 +70,7 @@ noncomputable abbrev oItemE : P2.Object := oItem
 /-- The proposed beacon. -/
 noncomputable abbrev B2 : Blk := blk it2
 
-/-- The unsigned sample of `B2`'s payload. -/
+/-- An unsigned sample of `B2`'s payload: inert, since receipt ignores observation messages. -/
 noncomputable def oObs : Wire.Object pub2.n :=
   .mk .none (.data (.ac (.observation (payloadId B2)))) []
 

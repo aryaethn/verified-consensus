@@ -240,23 +240,30 @@ private theorem receive_frame (sp : Goldilocks.AC.ACParams) (A : State sp.n) (t 
     (m : Message sp.n) (hobs : ∀ x, m ≠ .observation x) (en : Option (Envelope sp.n))
     (hen : ∀ e, m = .envelope e → en = some e) :
     (∀ x ∈ (AC.receive sp A t m).envelopes, x ∈ A.envelopes ∨ some x.1 = en) ∧
-      (AC.receive sp A t m).observations = A.observations := by
+      ∀ x ∈ (AC.receive sp A t m).observations, x ∈ A.observations ∨
+        ∃ e, en = some e ∧ x.1 = envObs e := by
   classical
   cases m with
-  | head v => exact ⟨fun x hx => Or.inl hx, rfl⟩
-  | ptc v => exact ⟨fun x hx => Or.inl hx, rfl⟩
+  | head v => exact ⟨fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
+  | ptc v => exact ⟨fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
   | bid b =>
-    refine ⟨fun x hx => Or.inl ?_, ?_⟩ <;> simp only [AC.receive] at * <;> split_ifs at * <;>
-      first | exact hx | rfl
+    refine ⟨fun x hx => Or.inl ?_, fun x hx => Or.inl ?_⟩ <;> simp only [AC.receive] at * <;>
+      split_ifs at * <;> exact hx
   | envelope e =>
-    refine ⟨fun x hx => ?_, ?_⟩
+    refine ⟨fun x hx => ?_, fun x hx => ?_⟩
+    · simp only [AC.receive] at hx
+      split_ifs at hx
+      all_goals first
+        | exact Or.inl hx
+        | (rcases List.mem_cons.mp hx with rfl | hx
+           exacts [Or.inr (hen e rfl).symm, Or.inl hx])
     · simp only [AC.receive] at hx
       split_ifs at hx
       · exact Or.inl hx
+      · exact Or.inl hx
       · rcases List.mem_cons.mp hx with rfl | hx
-        · exact Or.inr (hen e rfl).symm
+        · exact Or.inr ⟨e, hen e rfl, rfl⟩
         · exact Or.inl hx
-    · simp only [AC.receive]; split_ifs <;> rfl
   | observation x => exact absurd rfl (hobs x)
 
 /-- **Ingesting a non-item, non-observation object** changes at most the envelope `en` it says. -/
@@ -286,8 +293,8 @@ theorem ingest_envFrame (L : Local ep p) {o : Object p.n} (ds : List (Item p.n �
         rw [onMessage_envelopes] at hx'
         exact hr.1 x hx'
       · have hx' : x ∈ (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.observations := hx
-        rw [onMessage_observations, hr.2] at hx'
-        exact Or.inl hx'
+        rw [onMessage_observations] at hx'
+        exact hr.2 x hx'
     · exact ⟨fun _ => rfl, rfl, rfl, fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
   · split
     · rename_i a _ _
@@ -326,27 +333,8 @@ theorem recordOwn_envFrame (L : Local ep p) {o : Object p.n} (ds : List (Item p.
   unfold recordOwn
   simp only [hk]
   generalize release (ingest (noteProposals L [o] ds) o ds) = U at h₀ ⊢
-  have hR : retry (if L.atTick = true then 0 else U.pending.length) U = U := by rw [hk]; rfl
-  rw [hR]
   dsimp only [retry]
-  split
-  · rename_i e he
-    split_ifs
-    · refine h₀.trans ⟨fun _ => rfl, rfl, rfl, fun x hx => ?_, fun x hx => ?_⟩
-      · have h := onMessage_envelopes U (.observation ⟨e.slot, e.root, e.payload⟩)
-        have hx' := h ▸ hx
-        simp only [AC.receive] at hx'
-        split_ifs at hx' <;> exact Or.inl hx'
-      · have h := onMessage_observations U (.observation ⟨e.slot, e.root, e.payload⟩)
-        have hx' := h ▸ hx
-        simp only [AC.receive] at hx'
-        split_ifs at hx'
-        · exact Or.inl hx'
-        · rcases List.mem_cons.mp hx' with rfl | hx'
-          · exact Or.inr ⟨e, hen e he, rfl⟩
-          · exact Or.inl hx'
-    · exact h₀
-  · exact h₀
+  exact h₀
 
 /-! ## The outbox at a tick holds votes and current-slot envelopes -/
 
@@ -559,12 +547,7 @@ theorem OutEnv.recordOwn {L : Local ep p} (h : OutEnv L) (o : Object p.n)
     o ds).release).retry (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact (OutEnv.publish _ hu (cutsVote_onMessage _ _ _ _)).retry _
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem OutEnv.attest {L : Local ep p} (h : OutEnv L) : OutEnv (Family.act L .attest).1 := by
   classical
@@ -668,12 +651,7 @@ theorem SlotBound.recordOwn {L : Local ep p} (h : SlotBound L) (o : Object p.n)
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact SlotBound.retry _ (L := Family.publish U none _) (hu.of_eq rfl rfl)
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem SlotBound.act_receive {L : Local ep p} {t : Time} (hd : SlotBoundAt L t) :
     SlotBound (Family.act L (.receive t)).1 := by
@@ -746,14 +724,7 @@ theorem recordOwn_blocked (L : Local ep p) (hat : L.atTick = false) (o : Object 
   have hr : ∀ X : Local ep p,
       PendingBlocked (retry (if L.atTick = true then 0 else X.pending.length) X) := fun X => by
     simp only [hat, Bool.false_eq_true, ↓reduceIte]; exact retry_blocked _ _ le_rfl
-  have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, PendingBlocked X →
-      PendingBlocked Y → PendingBlocked (if c then X else Y) := by
-    intro c _ X Y hX hY; split; exacts [hX, hY]
-  unfold Family.recordOwn
-  dsimp only
-  split
-  · exact hite (hr _) (hr _)
-  · exact hr _
+  exact hr _
 
 /-- **Processing a delivery leaves only blocked items queued**: its last part is retried. -/
 theorem process_blocked (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :

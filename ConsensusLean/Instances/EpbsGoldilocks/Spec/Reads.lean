@@ -21,7 +21,7 @@ noncomputable def refinedConfirmed (A : State n) (Φ : Frame n) (head : Node) :=
 noncomputable def refinedFinalized (A : State n) (Φ : Frame n) :=
   path (A.blocks.map Prod.fst) ⟨Φ.F.root, .pending⟩
 
-/-- First-class sampling observations with receipt times. -/
+/-- Payload receipt stamps: the first receipt time of each payload, recorded on envelope receipt. -/
 def samples (A : State n) := A.observations
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]

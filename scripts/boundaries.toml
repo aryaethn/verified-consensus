@@ -4880,7 +4880,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
-         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit"]
+         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
+         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes"]
 sorry = false
 allow = ["Init",
          "ToMathlib",
@@ -4936,6 +4937,7 @@ about = "ePBS release and provenance lemmas and the FG projection of a run, with
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore",
@@ -4992,7 +4994,6 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule",

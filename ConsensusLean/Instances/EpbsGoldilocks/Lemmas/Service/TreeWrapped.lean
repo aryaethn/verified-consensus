@@ -192,12 +192,7 @@ theorem TreeWrapped.recordOwn {L : Local ep p} (h : TreeWrapped L) (o : Object p
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact TreeWrapped.retry _ (L := Family.publish U none _) hu
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem TreeWrapped.act {L : Local ep p} (h : TreeWrapped L) (d : Duty) :
     TreeWrapped (Family.act L d).1 := by

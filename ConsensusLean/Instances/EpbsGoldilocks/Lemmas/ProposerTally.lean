@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 import ConsensusLean.Lemmas.Model.DutyFold
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 -- The proposal-duty facts share the private run invariants (`NoItems`, `NoProposerAppend`).
 set_option linter.style.longFile 1900
@@ -234,6 +235,13 @@ theorem erased_frame_root_unique (L : Family.Local ep p) :
   rw [hr] at hB'
   exact congrArg eraseBlock (Option.some.inj (hB'.1.symm.trans hC'.1))
 
+/-- A ready payload stays ready while envelopes and payload stamps grow. -/
+theorem ready_mono {n : Nat} {A U : State n} {B : Beacon n}
+    (he : A.envelopes ⊆ U.envelopes) (ho : A.observations ⊆ U.observations)
+    (h : ReadyPayload B A.holds A.sampled id) : ReadyPayload B U.holds U.sampled id :=
+  let ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
+  ⟨P, ⟨u, he hu⟩, hb, ⟨w, ho hw⟩⟩
+
 /-- Readiness stores an observation of the exact slot, root, and payload digest. -/
 theorem sample_of_ready {n : Nat} {B : Beacon n} {A : State n}
     (h : ReadyPayload B A.holds A.sampled id) : ∃ t, (payloadId B, t) ∈ A.observations := by
@@ -254,10 +262,10 @@ private theorem SampleUpdate.trans {t : Time} {pre mid post : List (SampleObs ×
 private theorem samples_receive (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (t : Time) (m : Message sp.n) :
     SampleUpdate t A.observations (AC.receive sp A t m).observations := by
-  cases m <;> simp only [AC.receive] <;>
-    first | exact .refl .. | (split <;> first | exact .refl .. |
-      exact ⟨List.subset_cons_self _ _, fun x hx =>
-        (List.mem_cons.mp hx).elim (fun h => Or.inr (congrArg Prod.snd h)) Or.inl⟩)
+  have cons : ∀ (o : SampleObs) (l : List (SampleObs × Time)), SampleUpdate t l ((o, t) :: l) :=
+    fun _ _ => ⟨List.subset_cons_self _ _, fun x hx =>
+      (List.mem_cons.mp hx).elim (fun h => Or.inr (congrArg Prod.snd h)) Or.inl⟩
+  cases m <;> simp only [AC.receive] <;> (try split_ifs) <;> first | exact .refl .. | exact cons ..
 
 private theorem samples_record (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (x : Node) : (AC.record sp A Φ x).observations = A.observations := by
@@ -426,16 +434,7 @@ private theorem samples_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     (.of_eq rfl rfl : SamplesAtTime L R).trans
       (((samples_ingest R o ds).trans (samples_release _)).trans (samples_retry _ _))
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · rename_i e _ _
-      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      have hm : SamplesAtTime W (Family.publish W none
-          (Goldilocks.Node.onMessage W.key W.node W.time m)) := ⟨samples_onMessage W m, rfl⟩
-      exact (hp.trans hm).trans (samples_retry _ _)
-    · exact hp
-  · exact hp
+  exact hp
 
 private theorem samples_tick (L : Family.Local ep p) (t : Time) :
     (Family.act L (.tick t)).1.node.ac.observations = L.node.ac.observations := by
@@ -709,12 +708,7 @@ private theorem NoProposerAppend.recordOwn (L : Family.Local ep p) (o : Wire.Obj
     (.of_eq rfl : NoProposerAppend L R).trans
       (((ingest R o ds).trans (release _)).trans (retry _ _))
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · exact (hp.trans (onMessage _ _)).trans (retry _ _)
-    · exact hp
-  · exact hp
+  exact hp
 
 private theorem NoProposerAppend.act_tail (L : Family.Local ep p) (d : Duty)
     (hd : ∀ s, d ≠ .propose s) (ht : ∀ t, d ≠ .tick t) :
@@ -827,12 +821,7 @@ private theorem noItems_recordOwn {L : Family.Local ep p} (h : NoItems L) (o : W
   have hp : NoItems (Family.retry (if L.atTick then 0 else U.pending.length) U) :=
     noItems_retry (noItems_release (noItems_ingest hR o ds)) _
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · exact noItems_retry (L := Family.publish W none _) (noItems_transition hp _) _
-    · exact hp
-  · exact hp
+  exact hp
 
 private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
     NoItems (Family.act L d).1 ∧
@@ -1313,12 +1302,7 @@ private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object
       Family.retry (@ite Nat (L.atTick = true) d 0 Y.pending.length) Y = Y := by
     rw [ite_eq_left ht, Family.retry]
   simp only [retry]
-  split
-  · erw [retry W _]
-    apply stable_ite
-    · exact publish W none _ hW.1 ((message _ _).trans hW.2)
-    · exact hW
-  · exact hW
+  exact hW
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A released proposal carries the mempool encoded by the clock of its own tick. -/
@@ -1415,7 +1399,8 @@ theorem released_item_propose_read {r : (epbsSystem ep V).Run} {i : Nat} {v : V}
         (Family.act L (.propose s)).1.node.ac.tallies = q :: L.node.ac.tallies ∧
         q.kind = .proposer ∧
         ∀ q' ∈ Reads.talliesAt r v i, q'.kind = .proposer → q' = q) ∧
-      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      (L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+        L.node.ac.envelopes ⊆ (Reads.atCut r v (i + 1)).node.ac.envelopes) ∧
       ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
         (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
         (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
@@ -1522,19 +1507,31 @@ theorem released_item_propose_read {r : (epbsSystem ep V).Run} {i : Nat} {v : V}
   · have hcut : ρ.stateBefore (i + 1) v = (ρ.tick nd v t).1 := by
       rw [ρ.stateBefore_succ htick]
       exact Function.update_self v _ _
-    change L.node.ac.observations ⊆ (ρ.stateBefore (i + 1) v).st.node.ac.observations
+    change L.node.ac.observations ⊆ (ρ.stateBefore (i + 1) v).st.node.ac.observations ∧
+      L.node.ac.envelopes ⊆ (ρ.stateBefore (i + 1) v).st.node.ac.envelopes
     rw [hcut, hrun]
     have duties (U : Model.Node (Proto ep r.1)) (ds : List (Proto ep r.1).Duty) :
-        U.st.node.ac.observations ⊆ (ρ.runDuties v U ds).1.st.node.ac.observations :=
-      ρ.runDuties_invariant (fun X => U.st.node.ac.observations ⊆ X.node.ac.observations) v ds U
-        (fun X x _ h => List.Subset.trans h (samples_act X x).1.1)
-        (fun X o xs _ h => List.Subset.trans h (samples_recordOwn X o xs).1.1) (List.Subset.refl _)
+        U.st.node.ac.observations ⊆ (ρ.runDuties v U ds).1.st.node.ac.observations ∧
+          U.st.node.ac.envelopes ⊆ (ρ.runDuties v U ds).1.st.node.ac.envelopes :=
+      ρ.runDuties_invariant (fun X => U.st.node.ac.observations ⊆ X.node.ac.observations ∧
+          U.st.node.ac.envelopes ⊆ X.node.ac.envelopes) v ds U
+        (fun X x _ h => ⟨List.Subset.trans h.1 (samples_act X x).1.1,
+          List.Subset.trans h.2 (act_envelopes_mono X x)⟩)
+        (fun X o xs _ h => ⟨List.Subset.trans h.1 (samples_recordOwn X o xs).1.1,
+          List.Subset.trans h.2 (recordOwn_envelopes_mono X o xs)⟩)
+        ⟨List.Subset.refl _, List.Subset.refl _⟩
     have hn := duties mid [d]
     rw [ρ.runDuties_cons v mid d [], ρ.runDuties_nil] at hn
-    exact List.Subset.trans hn (List.Subset.trans (duties next tail) (releaseAll_invariant
-      (fun X : (Proto ep r.1).State => fin.st.node.ac.observations ⊆ X.node.ac.observations)
-      _ _ _ _ (fun X o xs _ h => List.Subset.trans h (samples_recordOwn X o xs).1.1)
-      (List.Subset.refl _)))
+    have hf := releaseAll_invariant
+      (fun X : (Proto ep r.1).State => fin.st.node.ac.observations ⊆ X.node.ac.observations ∧
+        fin.st.node.ac.envelopes ⊆ X.node.ac.envelopes)
+      ρ.hash (ρ.ownKey v) fin cs (fun X o xs _ h =>
+        ⟨List.Subset.trans h.1 (samples_recordOwn X o xs).1.1,
+          List.Subset.trans h.2 (recordOwn_envelopes_mono X o xs)⟩)
+      ⟨List.Subset.refl _, List.Subset.refl _⟩
+    have ht := duties next tail
+    exact ⟨List.Subset.trans hn.1 (List.Subset.trans ht.1 hf.1),
+      List.Subset.trans hn.2 (List.Subset.trans ht.2 hf.2)⟩
   · intro Q hact hrec hclock h0
     have h := ρ.runDuties_invariant Q v [.tick t] pre (fun U d _ hU => hact U d hU)
       (fun U o ds _ hU => hrec U o ds hU) (hclock _ _ _ h0)
@@ -1555,7 +1552,8 @@ theorem released_item_propose {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s :
         (Family.act L (.propose s)).1.node.ac.tallies = q :: L.node.ac.tallies ∧
         q.kind = .proposer ∧
         ∀ q' ∈ Reads.talliesAt r v i, q'.kind = .proposer → q' = q) ∧
-      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      (L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+        L.node.ac.envelopes ⊆ (Reads.atCut r v (i + 1)).node.ac.envelopes) ∧
       ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
         (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
         (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
@@ -1603,7 +1601,8 @@ theorem proposed_walk_read {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fi
         C.parent = some w.2.2.head.root ∧
         (C.acPayload.parentPayload = (if w.2.1.status = .full then
           some w.2.2.head.acPayload.bid.digest else none)) ∧
-      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      (L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+        L.node.ac.envelopes ⊆ (Reads.atCut r v (i + 1)).node.ac.envelopes) ∧
       ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
         (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
         (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
@@ -1633,7 +1632,8 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
         C.parent = some w.2.2.head.root ∧
         (C.acPayload.parentPayload = (if w.2.1.status = .full then
           some w.2.2.head.acPayload.bid.digest else none)) ∧
-      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      (L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+        L.node.ac.envelopes ⊆ (Reads.atCut r v (i + 1)).node.ac.envelopes) ∧
       ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
         (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
         (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
@@ -1828,42 +1828,57 @@ private theorem ready_of_full_domain {p : Model.Public} (L : Family.Local ep p) 
   · cases hstatus
   · exact identify X hX.1 hr ▸ hReady.1 rfl
 
-/-- The exact sampled payload of a FULL node in the proposer domain, retained at the
-represented post-cut. Matching roots in the frame identify the whole beacon. -/
-theorem proposed_parent_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+/-- The exact FULL parent in an honest proposal's signed header had its payload ready at the
+proposer: a held binding envelope and its payload stamp, kept to the cut after the proposal. -/
+theorem proposed_parent_ready (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
     (hk : q.kind = .proposer)
     (hB : B = AC.beacon (Family.params (Reads.atCut r (r.2.key C.proposer) i)) q.frame
       ⟨B.root, .pending⟩)
     (hb : ChildBinds B C .full) :
-    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations := by
+    let A := (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac
+    ReadyPayload B A.holds A.sampled id := by
   obtain ⟨L, _, q', _, hwalk, _, huniq, hparent, hheader, hobs, -⟩ := proposed_walk hC hpos
   have he := huniq q hq hk
   subst q
   have hd := proposer_tally_domain _ _ _ _ hwalk
   rw [hd.1] at hB
   have hD := full_header_parent_domain (erased_frame_root_unique L) hparent hheader hb
-  have ready := ready_of_full_domain L B hD fun X hX hroot =>
-    (beacon_of_mem (erased_frame_root_unique L) hX hroot).symm.trans hB.symm
-  obtain ⟨τ, hτ⟩ := sample_of_ready ready
-  exact ⟨τ, hobs hτ⟩
+  exact ready_mono hobs.2 hobs.1 (ready_of_full_domain L B hD fun X hX hroot =>
+    (beacon_of_mem (erased_frame_root_unique L) hX hroot).symm.trans hB.symm)
 
-/-- A FULL node that the recorded domain permits supplies the observation for the
-exact beacon named by that node, not merely for some envelope with the same digest. -/
-theorem proposed_domain_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+theorem proposed_parent_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
+    (hk : q.kind = .proposer)
+    (hB : B = AC.beacon (Family.params (Reads.atCut r (r.2.key C.proposer) i)) q.frame
+      ⟨B.root, .pending⟩)
+    (hb : ChildBinds B C .full) :
+    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations :=
+  sample_of_ready (proposed_parent_ready hC hpos q hq hk hB hb)
+
+/-- A FULL node that the recorded domain permits has the exact beacon's payload ready at the
+proposer, not merely some envelope with the same digest. -/
+theorem proposed_domain_ready (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
     (hk : q.kind = .proposer) (a : Node) (dom : Node → Prop) (hd : q.walkDomain = some (a, dom))
     (hB : B ∈ q.frame.viableTree q.frame.tree) (hf : dom ⟨B.root, .full⟩) :
-    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations := by
+    let A := (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac
+    ReadyPayload B A.holds A.sampled id := by
   obtain ⟨L, _, q', _, hwalk, _, huniq, _, _, hobs, -⟩ := proposed_walk hC hpos
   have he := huniq q hq hk
   subst q
   have h := proposer_tally_domain _ _ _ _ hwalk
   rw [h.1] at hB
-  have ready := ready_of_full_domain L B (h.2 a dom hd _ hf) fun X hX hroot =>
-    erased_frame_root_unique L X hX B hB.1 hroot
-  obtain ⟨τ, hτ⟩ := sample_of_ready ready
-  exact ⟨τ, hobs hτ⟩
+  exact ready_mono hobs.2 hobs.1 (ready_of_full_domain L B (h.2 a dom hd _ hf) fun X hX hroot =>
+    erased_frame_root_unique L X hX B hB.1 hroot)
+
+/-- `proposed_domain_ready`, as the payload stamp. -/
+theorem proposed_domain_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (q : Tally (Fintype.card V)) (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
+    (hk : q.kind = .proposer) (a : Node) (dom : Node → Prop) (hd : q.walkDomain = some (a, dom))
+    (hB : B ∈ q.frame.viableTree q.frame.tree) (hf : dom ⟨B.root, .full⟩) :
+    ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations :=
+  sample_of_ready (proposed_domain_ready hC hpos q hq hk a dom hd hB hf)
 
 end Run
 

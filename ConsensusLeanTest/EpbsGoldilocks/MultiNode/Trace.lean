@@ -6,10 +6,11 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Prefix
 /-! # The two-node run: the run and the invariant at every cut
 
 The envelope `oEnvD` is one `k1` releases at the delivery of `oItem` (event `11`). The run `run2`
-continues `evC0` with the delivery of the sample `oObs` and of `oEnvD` to `k0` at time `4`
-(events `12`, `13`), then the ticks of time `5` (`14`, `15`). Both nodes satisfy the invariant at
-every cut (`inv_cut`), every released object is good (`released_good`), and both nodes hold `B2`
-from time `4` with a sample of its payload by time `4` (`k0_final`, `k1_final`). -/
+continues `evC0` with the delivery of the unsigned sample `oObs` (ignored on receipt) and of
+`oEnvD` to `k0` at time `4` (events `12`, `13`), then the ticks of time `5` (`14`, `15`). Both
+nodes satisfy the invariant at every cut (`inv_cut`), every released object is good
+(`released_good`), and both nodes hold `B2` from time `4` with its payload received by time `4`
+(`k0_final`, `k1_final`). -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode
 
@@ -57,29 +58,6 @@ theorem e14 : run2.events[14]? = some (tk 0 5) := by
 theorem e15 : run2.events[15]? = some (tk 1 5) := by
   change (evC0 ++ restC)[15]? = _; rw [evC_eq]; rfl
 
-theorem oObs_unseen : oObsE ∉ closure (run2.stateBefore 12 0).seen := by
-  refine not_mem_view (fun r h => by cases h) (by intro h; cases h) (fun i hi p t hd => ?_)
-  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
-      i = 9 ∨ i = 10 ∨ i = 11) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · rw [e0 restC] at hd; cases hd
-  · rw [e1 restC] at hd; cases hd
-  · rw [e2 restC] at hd; cases hd
-  · rw [e3 restC] at hd; cases hd
-  · rw [e4 restC] at hd; cases hd
-  · rw [e5 restC] at hd; cases hd
-  · rw [e6 restC] at hd
-    cases hd
-    intro d hd' heq
-    rcases hd'.cases with rfl | ⟨x, hx, -⟩
-    · cases heq
-    · cases hx
-  · rw [e7 restC] at hd; cases hd
-  · rw [e8 restC] at hd; cases hd
-  · rw [e9 restC] at hd; cases hd
-  · rw [e10 restC] at hd; cases hd
-  · rw [e11 restC] at hd; cases hd
-
 theorem oEnvD_unseen : oEnvDE ∉ closure (run2.stateBefore 13 0).seen := by
   refine not_mem_view (fun r h => by cases h) (by intro h; cases h) (fun i hi p t hd => ?_)
   rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
@@ -111,7 +89,7 @@ theorem oEnvD_unseen : oEnvDE ∉ closure (run2.stateBefore 13 0).seen := by
 
 /-! ## The last cuts -/
 
-/-- The requirements of `k0` after its sample. -/
+/-- The requirements of `k0` with the payload stamp of its envelope receipt. -/
 noncomputable def R0d (u : Time) : Req := {R0c with obs := (payloadId B2, u) :: R0c.obs}
 
 /-- The requirements of `k0` after the envelope. -/
@@ -126,7 +104,7 @@ noncomputable def R1e (u : Time) : Req :=
   {R1c u with envT := ((5 : Nat) : Int), envs := (run2.stateBefore 15 1).st.node.ac.envelopes}
 
 theorem final0 : ∃ u ≤ (4 : Time),
-    Inv bid1 it2 k0 true 4 (Rs (R0d u) (run2.stateBefore 13 0).seen) (run2.stateBefore 13 0).st ∧
+    Inv bid1 it2 k0 true 4 (Rs R0c (run2.stateBefore 13 0).seen) (run2.stateBefore 13 0).st ∧
     Inv bid1 it2 k0 true 4 (Rs (R0f u) (run2.stateBefore 14 0).seen) (run2.stateBefore 14 0).st ∧
     Inv bid1 it2 k0 true 5 (Rs (R0e u) (run2.stateBefore 15 0).seen) (run2.stateBefore 15 0).st ∧
     Inv bid1 it2 k0 true 5 (Rs (R0e u) (run2.stateBefore 16 0).seen) (run2.stateBefore 16 0).st ∧
@@ -134,13 +112,13 @@ theorem final0 : ∃ u ≤ (4 : Time),
     (∀ o ∈ run2.releasesAt 13, ObjGood bid1 it2 true o) ∧
     (∀ o ∈ run2.releasesAt 14, ObjGood bid1 it2 true o) := by
   obtain ⟨-, -, -, -, -, -, -, c12⟩ := chain0 restC
-  obtain ⟨u, hu, h13, g12⟩ := deliver_obs c12 oObs_unseen
-  have c13 : Inv bid1 it2 k0 true 4 (Rs (R0d u) (run2.stateBefore 13 0).seen)
+  obtain ⟨h13, g12⟩ := deliver_obs c12
+  have c13 : Inv bid1 it2 k0 true 4 (Rs R0c (run2.stateBefore 13 0).seen)
       (run2.stateBefore 13 0).st := by
     rw [stateBefore_deliver e12, itp rfl]; exact h13
   obtain ⟨-, -, g11, -⟩ := chain1 restC
   have henv : ObjGood bid1 it2 true oEnvD := g11 _ oEnvD_released
-  have hd13 := deliver_env c13 henv oEnvD_unseen
+  obtain ⟨u, hu, hd13⟩ := deliver_env c13 henv oEnvD_unseen
   have c14 : Inv bid1 it2 k0 true 4 (Rs (R0f u) (run2.stateBefore 14 0).seen)
       (run2.stateBefore 14 0).st := by
     rw [stateBefore_deliver e13, itp rfl]; exact hd13.1

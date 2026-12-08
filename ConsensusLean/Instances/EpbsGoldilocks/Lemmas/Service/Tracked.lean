@@ -151,12 +151,7 @@ theorem Tracked.recordOwn {x : Object p.n} {i : Item p.n} (hx : x.msg = .item i)
   have hub := hSb.retry (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu hub ⊢
-    split
-    · exact Tracked.retry (L := Family.publish U none _) hx _ hu (hub.of_eq rfl rfl)
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem Tracked.act {x : Object p.n} {i : Item p.n} (hx : x.msg = .item i) {L : Local ep p}
     (h : Tracked x L) (hb : SlotBound L) (d : Duty)

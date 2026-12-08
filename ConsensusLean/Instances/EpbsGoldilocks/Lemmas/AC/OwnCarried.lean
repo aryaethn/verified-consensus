@@ -442,11 +442,7 @@ theorem CQ.recordOwn {L : Local ep p} (h : CQ k sH sP C F L) (c : Object p.n)
   generalize Family.retry (if L.atTick then 0 else
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
-  split
-  · split
-    · exact (hu.publish none (fun _ h => by cases h) _ (emitOK_onMessage _ _ _ _)).retry _
-    · exact hu
-  · exact hu
+  exact hu
 
 /-- The output of a draining act: its candidates and forwards move in flight. -/
 theorem CQ.drain {U : Local ep p} (h : CQ k sH sP [] [] U) :
@@ -635,11 +631,7 @@ theorem seen_recordOwn (L : Local ep p) (c : Object p.n) (ds : List (Item p.n ×
   generalize Family.retry (if L.atTick then 0 else
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
-  split
-  · split
-    · exact fun x hx => seen_retry _ _ (hu hx)
-    · exact hu
-  · exact hu
+  exact hu
 
 /-- **Recording an own object** marks it seen, unless it forwards, is of a future slot or
 misses a dependency. -/
@@ -657,11 +649,7 @@ theorem mem_seen_recordOwn (L : Local ep p) (c : Object p.n) (ds : List (Item p.
   generalize Family.retry (if L.atTick then 0 else
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
     (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
-  split
-  · split
-    · exact seen_retry _ _ hu
-    · exact hu
-  · exact hu
+  exact hu
 
 end Consensus.EpbsGoldilocks.Family
 

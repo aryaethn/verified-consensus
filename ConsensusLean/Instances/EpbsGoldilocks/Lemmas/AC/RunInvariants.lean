@@ -13,7 +13,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3500
+set_option linter.style.longFile 3400
 
 public section
 
@@ -155,7 +155,7 @@ theorem PoolBacked.receive {A : State sp.n} {t : Time} {m : Message sp.n}
     · exact h.2 _ ha
   | envelope _ | observation _ | bid _ =>
     simp only [AC.receive]
-    split <;> exact h
+    (try split) <;> exact h
 
 theorem PoolBacked.tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k : Fin sp.n}
     {Q : Message sp.n → Prop} (h : PoolBacked A Q)
@@ -547,11 +547,7 @@ theorem BlockCorrespondence.recordOwn {L : Local ep p} (h : BlockCorrespondence 
   generalize Family.retry
     (if L.atTick then 0 else (Family.release (Family.ingest R o ds)).pending.length)
     (Family.release (Family.ingest R o ds)) = U at hr ⊢
-  split
-  · split
-    · exact (hr.onMessage _).retry _
-    · exact hr
-  · exact hr
+  exact hr
 
 theorem BlockCorrespondence.act {L : Local ep p} (h : BlockCorrespondence L)
     (d : Duty) : BlockCorrespondence (Family.act L d).1 := by
@@ -798,12 +794,7 @@ theorem recordOwn_restartTime (L : Local ep p) (o : Wire.Object p.n)
   unfold Family.recordOwn
   dsimp only
   generalize Family.retry (if L.atTick then 0 else W.pending.length) W = U at hw ⊢
-  split
-  · split
-    · rw [retry_restartTime]
-      exact (onMessage_restartTime _ _).trans hw
-    · exact hw
-  · exact hw
+  exact hw
 
 set_option backward.isDefEq.respectTransparency false in
 theorem act_restartTime (L : Local ep p) (d : Duty) :
@@ -909,7 +900,7 @@ private theorem receive_envelopes_subset (A : State sp.n) (t : Time) (m : Messag
   | head _ | ptc _ => exact List.Subset.refl _
   | observation _ | bid _ =>
     simp only [AC.receive]
-    split <;> exact List.Subset.refl _
+    (try split) <;> exact List.Subset.refl _
   | envelope _ =>
     simp only [AC.receive]
     split
@@ -1052,7 +1043,7 @@ private theorem ingest_envelope_source (L : Local ep p) (o : Wire.Object p.n)
       | head _ | ptc _ => exact (hn he').elim
       | bid _ | observation _ =>
         simp only [AC.receive] at he'
-        split at he' <;> exact (hn he').elim
+        (try split at he') <;> exact (hn he').elim
   | item i =>
     rw [hm] at he
     dsimp only at he
@@ -1388,32 +1379,9 @@ theorem recordOwn_envelopes_subset (L : Local ep p) (o : Wire.Object p.n)
   have hU : L.node.ac.envelopes ⊆ U.node.ac.envelopes :=
     List.Subset.trans (ingest_envelopes_subset R o ds)
       ((release_envelopes W) ▸ retry_envelopes_subset Z _)
-  have hobs (e : Envelope p.n) : L.node.ac.envelopes ⊆
-      (let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node
-        U.time (.observation ⟨e.slot,e.root,e.payload⟩))
-       Family.retry (if L.atTick then 0 else T.pending.length) T).node.ac.envelopes := by
-    let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
-    let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-    have hT : U.node.ac.envelopes ⊆ T.node.ac.envelopes :=
-      (onMessage_envelopes U m).symm ▸
-        receive_envelopes_subset (params U) (eraseState U.node.ac) U.time m
-    exact List.Subset.trans hU (List.Subset.trans hT
-      (retry_envelopes_subset T (if L.atTick then 0 else T.pending.length)))
   classical
   simp only [Family.recordOwn]
-  cases hm : o.msg with
-  | item _ => exact hU
-  | data b =>
-    cases b with
-    | ac m =>
-      cases m <;> try exact hU
-      case envelope e =>
-        dsimp only
-        by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-            ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
-        · rw [ite_eq_left he]; exact hobs e
-        · rw [ite_eq_right he]; exact hU
-    | _ => exact hU
+  exact hU
 
 private theorem PendingItems.release {L : Local ep p} (h : PendingItems L) :
     PendingItems (Family.release L) := by
@@ -1508,35 +1476,7 @@ private theorem recordOwn_envelope_source {L : Local ep p} (hL : PendingItems L)
   classical
   all_goals
     simp only [Family.recordOwn]
-    cases hm : o.msg with
-    | item _ => first | exact hU.2 | exact List.Subset.refl _
-    | data b =>
-      cases b with
-      | ac m =>
-        cases m <;> try first | exact hU.2 | exact List.Subset.refl _
-        case envelope e =>
-          dsimp only
-          by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-              ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
-          · rw [ite_eq_left he]
-            let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
-            let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-            have hT : PendingItems T := hU.2
-            obtain ⟨hs,hp⟩ := retry_envelopes_no_new T hT (if L.atTick then 0 else T.pending.length)
-            first
-            | exact hp
-            | have heq : T.node.ac.envelopes = U.node.ac.envelopes := by
-                calc
-                  _ = (AC.receive (params U) (eraseState U.node.ac) U.time m).envelopes :=
-                    onMessage_envelopes U m
-                  _ = _ := by
-                    simp only [m,AC.receive]
-                    split <;> rfl
-              exact List.Subset.trans hs (heq ▸ List.Subset.refl _)
-          · rw [ite_eq_right he]
-            all_goals exact hU.2
-      | fg _ => first | exact hU.2 | exact List.Subset.refl _
-      | forwarded | forward _ | messageForward _ _ => first | exact hU.2 | exact List.Subset.refl _
+    first | exact hU.2 | exact List.Subset.refl _
 
 private theorem tick_envelopes (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tick sp A Φ t k).1.envelopes = A.envelopes := by
@@ -1665,17 +1605,10 @@ private theorem recordOwn_relay_subset (L : Local ep p) (o : Wire.Object p.n)
     refine List.Subset.trans (ingest_relay_subset R o ds) ?_
     rw [← release_relay (Family.ingest R o ds)]
     exact retry_relay_subset W k
-  have hT (k k' : Nat) (m : Message p.n) : L.relay ⊆ (Family.retry k' (Family.publish
-      (Family.retry k W) none (Goldilocks.Node.onMessage (Family.retry k W).key
-        (Family.retry k W).node (Family.retry k W).time m))).relay :=
-    List.Subset.trans (hs k) (retry_relay_subset (Family.publish (Family.retry k W) none
-      (Goldilocks.Node.onMessage (Family.retry k W).key (Family.retry k W).node
-        (Family.retry k W).time m)) k')
   unfold Family.recordOwn
   dsimp only
   generalize hgU : Family.retry (if L.atTick then 0 else W.pending.length) W = U
-  repeat' split
-  all_goals (subst hgU; first | exact hs _ | exact hT _ _ _)
+  subst hgU; exact hs _
 
 private theorem act_relay_subset (L : Local ep p) (d : Duty) :
     L.relay ⊆ (Family.act L d).1.relay := by
@@ -1739,9 +1672,7 @@ private theorem RelayFrom.recordOwn {S : Wire.Object p.n → Prop} {L : Local ep
   unfold Family.recordOwn
   dsimp only
   generalize hgU : Family.retry (if L.atTick then 0 else W.pending.length) W = U
-  repeat' split
-  all_goals (subst hgU; first | exact hU _ |
-    exact (show RelayFrom S (Family.publish _ none _) from hU _).retry _)
+  subst hgU; exact hU _
 
 private theorem RelayFrom.act {S : Wire.Object p.n → Prop} {L : Local ep p}
     (h : RelayFrom S L) (d : Duty)
@@ -1820,8 +1751,7 @@ private theorem recordOwn_inbox (L : Local ep p) (o : Wire.Object p.n)
   unfold Family.recordOwn
   dsimp only
   generalize hgU : Family.retry (if L.atTick then 0 else W.pending.length) W = U
-  repeat' split
-  all_goals (subst hgU; first | exact hU _ | (rw [retry_inbox]; exact hU _))
+  subst hgU; exact hU _
 
 /-- Every deferred input of a node is a block item: only an item can miss a dependency. -/
 def DeferredItems (L : Local ep p) : Prop :=
@@ -1876,8 +1806,7 @@ theorem DeferredItems.recordOwn {L : Local ep p} (h : DeferredItems L) (o : Wire
   dsimp only
   generalize hgU : Family.retry (if L.atTick then 0 else W.pending.length) W = U
   have hU' : DeferredItems U := hgU ▸ hU _
-  repeat' split
-  all_goals first | exact hU' | exact (hU'.publish _ _).retry _
+  exact hU'
 
 theorem DeferredItems.act {L : Local ep p} (h : DeferredItems L) (d : Duty) :
     DeferredItems (Family.act L d).1 := by
@@ -2128,16 +2057,7 @@ private theorem SeenEnvelopes.recordOwn {L : Local ep p} (h : SeenEnvelopes L)
   unfold Family.recordOwn
   dsimp only
   generalize Family.retry (if L.atTick then 0 else W.pending.length) W = U at hU ⊢
-  have obs (e : Envelope p.n) : SeenEnvelopes (Family.publish U none (Goldilocks.Node.onMessage
-      U.key U.node U.time (.observation ⟨e.slot,e.root,e.payload⟩))) := by
-    intro P hg hP
-    obtain ⟨t,ht⟩ := hU P hg hP
-    exact ⟨t,(onMessage_envelopes U _).symm ▸ receive_envelopes_subset (params U) _ _ _ ht⟩
-  split
-  · split
-    · exact (obs _).retry _
-    · exact hU
-  · exact hU
+  exact hU
 
 private theorem recordOwn_holds_envelope {L : Local ep p} (h : SeenEnvelopes L)
     (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) {E : Envelope p.n}
@@ -2157,19 +2077,7 @@ private theorem recordOwn_holds_envelope {L : Local ep p} (h : SeenEnvelopes L)
     · exact ingest_envelope_of_fresh R o ds hm ha hn hg
   have hu : U.node.ac.holds E :=
     ⟨hw.choose, retry_envelopes_subset _ _ ((release_envelopes _).symm ▸ hw.choose_spec)⟩
-  unfold Family.recordOwn
-  rw [hm]
-  dsimp only
-  by_cases hb : E.signer = L.key ∧ Wire.authentic o (.envelope E) ∧
-      ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ E.Binds B id
-  · rw [ite_eq_left hb]
-    let m : Message p.n := .observation ⟨E.slot,E.root,E.payload⟩
-    let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-    have ht : T.node.ac.holds E := ⟨hu.choose,
-      (onMessage_envelopes U m).symm ▸ receive_envelopes_subset (params U) _ _ _ hu.choose_spec⟩
-    exact ⟨ht.choose, retry_envelopes_subset _ _ ht.choose_spec⟩
-  · rw [ite_eq_right hb]
-    exact hu
+  exact hu
 
 private theorem SeenEnvelopes.act {L : Local ep p} (h : SeenEnvelopes L) (d : Duty) :
     SeenEnvelopes (Family.act L d).1 := by
@@ -2233,7 +2141,7 @@ private theorem LocallyBacked.onMessage {L : Local ep p} {origin : Option (Wire.
     rcases hm with hm | ⟨o,rfl⟩
     · exact PoolBacked.receive sp hQ (hseen _ hm)
     · dsimp only [A, AC.receive]
-      split <;> exact hQ
+      exact hQ
   change PoolBacked (AC.tryHead sp (AC.optimistic sp A Φ L.time) Φ L.time L.key).1 Q
   apply PoolBacked.tryHead sp
   · unfold PoolBacked
@@ -2359,11 +2267,7 @@ private theorem LocallyBacked.recordOwn {L : Local ep p} (h : LocallyBacked L)
   generalize Family.retry
     (if L.atTick then 0 else (Family.release (Family.ingest R o ds)).pending.length)
     (Family.release (Family.ingest R o ds)) = U at hr ⊢
-  split
-  · split
-    · exact (hr.onMessage _ (Or.inr ⟨_,rfl⟩)).retry _
-    · exact hr
-  · exact hr
+  exact hr
 
 private theorem LocallyBacked.tick {L : Local ep p} (h : LocallyBacked L) (t : Time) :
     let rr := Goldilocks.Node.acCall L.key L.node t .tick
@@ -2472,25 +2376,7 @@ private theorem recordOwn_receipts (L : Local ep p) (o : Wire.Object p.n)
     rw [retry_receipts, release_receipts, ingest_receipts]
   unfold Family.recordOwn
   dsimp only
-  cases hm : o.msg with
-  | item _ => exact hU
-  | data b =>
-    cases b <;> try exact hU
-    rename_i m
-    cases m <;> try exact hU
-    case envelope e =>
-    dsimp only
-    by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-        ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
-    · rw [ite_eq_left he, retry_receipts]
-      change (AC.tryHead (params U) (AC.optimistic (params U)
-        (AC.receive (params U) (eraseState U.node.ac) U.time (.observation _))
-        (eraseFrame (Goldilocks.Node.frame U.node)) U.time)
-        (eraseFrame (Goldilocks.Node.frame U.node)) U.time U.key).1.proposalReceipts = _
-      rw [tryHead_receipts, optimistic_receipts, receive_receipts]
-      exact hU
-    · rw [ite_eq_right he]
-      exact hU
+  exact hU
 
 end Family
 

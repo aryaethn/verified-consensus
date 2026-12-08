@@ -824,15 +824,7 @@ private theorem rooted_recordOwnLog (L : Local ep pp) (o : Wire.Object pp.n) (ds
   have h : RootedAC a.2 := ha ▸ rooted_ingestLog _ _ _ _
   generalize hb : retryLog (if L.atTick then 0 else (release a.1).pending.length) (release a.1) = b
   have hr : RootedAC b.2 := hb ▸ rooted_retryLog _ _
-  split
-  · rename_i e _
-    by_cases hObs : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-        ∃ B u, (B,u) ∈ b.1.node.ac.blocks ∧ e.Binds B id
-    · rw [ite_eq_left hObs]
-      exact (((h.append hr).append (rooted_onMessage b.1 _ _)).append (rooted_retryLog _ _))
-    · rw [ite_eq_right hObs]
-      exact h.append hr
-  · exact h.append hr
+  exact h.append hr
 
 private theorem rooted_actLog (L : Local ep pp) (d : Duty) : RootedAC (actLog L d).2 := by
   classical

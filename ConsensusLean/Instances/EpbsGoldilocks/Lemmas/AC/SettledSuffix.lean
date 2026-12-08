@@ -78,7 +78,7 @@ theorem final_record_att {s : Nat} {L : Local ep p} (hF : FinalOK s L) (ht : L.a
   have hrec : recordOwn L o ds = {U with releaseChecks := cs} := by
     unfold recordOwn
     rw [hnote, hU, hcs]
-    simp only [ht, ↓reduceIte, hm]
+    simp only [ht, ↓reduceIte]
     rfl
   rw [hrec]
   have hnU : AC.NodeChain (sp := params L) U.node := by

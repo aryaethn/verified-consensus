@@ -422,11 +422,11 @@ theorem step_head_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {pre : Sta
   | message m =>
     have hE : A.envelopes ⊆ (receive sp A t m).envelopes := by
       intro p hp
-      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+      cases m <;> simp only [receive] <;> (try split_ifs) <;> first | exact hp |
         exact List.mem_cons_of_mem _ hp
     have hO : A.observations ⊆ (receive sp A t m).observations := by
       intro p hp
-      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+      cases m <;> simp only [receive] <;> (try split_ifs) <;> first | exact hp |
         exact List.mem_cons_of_mem _ hp
     apply inbound (receive sp A t m) (receive_locks m).1 _ hE hO rfl
     obtain ⟨B, hB, hBr, ht⟩ := hDomain

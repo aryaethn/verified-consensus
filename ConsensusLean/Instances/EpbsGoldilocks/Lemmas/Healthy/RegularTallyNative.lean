@@ -105,26 +105,7 @@ private theorem own_noTick {ep : EpbsParams} {p : Model.Public} (L : Local ep p)
   let R := release a.1
   let b := retryLog (if L.atTick then 0 else R.pending.length) R
   have hbase : NoTick (a.2 ++ b.2) := (ingest_noTick _ _ _ _).append (retry_noTick _ _)
-  intro e he
-  unfold recordOwnLog at he
-  dsimp only at he
-  generalize Model.Obj.msg o = msg at he
-  rcases msg with i | b
-  · exact hbase e he
-  rcases b with m | a | _
-  · cases m <;> try exact hbase e he
-    rename_i P
-    let msg : Message p.n := .observation ⟨P.slot, P.root, P.payload⟩
-    let U := publish b.1 none (Goldilocks.Node.onMessage b.1.key b.1.node b.1.time msg)
-    rw [apply_ite Prod.snd] at he
-    by_cases h : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
-        ∃ B u, (B, u) ∈ b.1.node.ac.blocks ∧ P.Binds B id
-    · rw [ite_eq_left h] at he
-      exact ((hbase.append (message_noTick b.1 (.own d o false) msg)).append
-        (retry_noTick (if L.atTick then 0 else U.pending.length) U)) e he
-    · rw [ite_eq_right h] at he
-      exact hbase e he
-  all_goals exact hbase e he
+  exact hbase
 
 set_option maxHeartbeats 800000 in
 -- Elaborating the duty cases reduces the dependent log projections for receive and attest.

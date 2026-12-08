@@ -124,12 +124,7 @@ theorem OutboxAC.recordOwn {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact (publish_outboxAC _ _ hu).retry _
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem OutboxAC.act {L : Local ep p} (h : OutboxAC L) (d : Duty) :
     OutboxAC (Family.act L d).1 := by

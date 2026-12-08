@@ -25,7 +25,9 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {A : State sp2
     (hk : ObsKeep L.time L.node.ac A) (ho : OfferKeep (· = b) L.node.ac A)
     (hob : ObsFrom (fun p => ph = true ∧ p = payloadId (blk it)) L.node.ac A)
     (hen : EnvFrom (fun P => ph = true ∧ P.Binds (blk it) id) L.time L.node.ac A)
-    (hek : EnvKeep L.node.ac A) (hr : ∀ e ∈ R.blocks, e ∈ A.blocks) :
+    (hek : EnvKeep L.node.ac A) (hr : ∀ e ∈ R.blocks, e ∈ A.blocks)
+    (hst : ∀ e ∈ A.envelopes,
+      ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈ A.observations) :
     Inv b it k ph T R {L with node := {L.node with ac := A}} :=
   { h with
     clean := hc
@@ -49,6 +51,7 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {A : State sp2
       · exact h.envSnap e h' hlt
       · exact absurd hlt (not_lt.2 (ht ▸ h.envT))
     envLe := fun e he => (hen e he).elim (h.envLe e) fun hx => le_of_eq hx.2
+    stamped := hst
     pk := ho.1.trans h.pk
     offers := fun x hx => (ho.2.2 x hx).elim (h.offers x) id
     reqB := hr

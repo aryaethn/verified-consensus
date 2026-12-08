@@ -655,9 +655,10 @@ theorem sampled_full_prefix_of_proposal {j : Nat} {B D : Beacon (Fintype.card V)
     (fun U o ds ⟨t, ht⟩ => ⟨t, recordOwn_envelopes_subset U o ds ht⟩)
     (fun _ _ _ h => h) ⟨t, ht⟩
   have hsample : FullParentsSampled L := hreach _ (fun _ d h => h.act d)
-    (fun _ o ds h => h.recordOwn o ds) (fun _ _ _ h => h.keep rfl (List.Subset.refl _))
+    (fun _ o ds h => h.recordOwn o ds)
+    (fun _ _ _ h => h.keep rfl (List.Subset.refl _) (List.Subset.refl _))
     (run_fullParentsSampled r.2 j y)
-  obtain ⟨s, hs⟩ := hsample.sampled_of_binding hN hM hbind
+  obtain ⟨s, hs⟩ := sample_of_ready (hsample.sampled_of_binding hN hM hbind)
   obtain ⟨hEk, hEs, hEr, hEp⟩ := hE
   refine ⟨E, hhold, ⟨hEk, hEs, hEr, hEp⟩, s, ?_⟩
   change ((⟨E.slot, E.root, E.payload⟩ : SampleObs), s) ∈ L.node.ac.observations

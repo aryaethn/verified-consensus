@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 /-! # Sleepy safety on the restricted system -/
 
@@ -246,17 +247,17 @@ theorem sleepySafe_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
   have ho : out = .confirmed := by
     rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
   subst out
-  have run : SleepyRun r := ⟨⟨hv.1, hc⟩, Admissible.exists_relayed hv.2, hs⟩
+  have run : SleepyRun r := ⟨⟨hv, hc⟩, ⟨_, relayed_of_valid hv⟩, hs⟩
   have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc (Admissible.exists_relayed hv.2) hs
+  have sync := service.sleepy r hv hc ⟨_, relayed_of_valid hv⟩ hs
   constructor
   · intro v w j k hj hk hv' hw'
     exact (sleepy_read_agreement sleepy run.1 frames (sleepy.EventSafety r run sync frames)
       ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩).imp
-      (prefix_of_extends.prefix r hv.1 hc v w j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩)
-      (prefix_of_extends.prefix r hv.1 hc w v k j ⟨hk.1, hw'.1⟩ ⟨hj.1, hv'.1⟩)
+      (prefix_of_extends.prefix r hv hc v w j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩)
+      (prefix_of_extends.prefix r hv hc w v k j ⟨hk.1, hw'.1⟩ ⟨hj.1, hv'.1⟩)
   · intro v j k hj hjk hk hv' hw'
-    exact prefix_of_extends.prefix r hv.1 hc v v j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩
+    exact prefix_of_extends.prefix r hv hc v v j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩
       (sleepy.Extension r run sync frames v j k hjk ⟨hj.1, hv'⟩ ⟨hk.1, hw'⟩)
 
 end Correct

@@ -165,29 +165,7 @@ private theorem recordOwnLog_callsBelow (L : Local ep p) (o : Object p.n)
   rw [hAt] at hR
   have h₀ := hA.append hR
   generalize retryLog n (release A.1) = R at h₀ hRt ⊢
-  split
-  · rename_i ev _
-    split
-    · have hobs : CallsBelow ((params L).slot L.time) (entries R.1 (.own d o false)
-          (Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-            (.observation ⟨ev.slot, ev.root, ev.payload⟩))) := by
-        refine CallsBelow.entries _ _ _ ?_
-        intro ℓ hℓ m hm
-        simp only [Goldilocks.Node.onMessage, Goldilocks.Node.acCall,
-          List.mem_singleton] at hℓ
-        cases hℓ
-        cases hm
-        exact ⟨_, rfl⟩
-      have h₅ := fun n => retryLog_callsBelow n (publish R.1 none
-        (Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-          (.observation ⟨ev.slot, ev.root, ev.payload⟩)))
-      have hpt : (publish R.1 none (Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-          (.observation ⟨ev.slot, ev.root, ev.payload⟩))).time = L.time := by
-        unfold publish; rw [← hRt]; rfl
-      rw [hpt] at h₅
-      exact (h₀.append hobs).append (h₅ _)
-    · exact h₀
-  · exact h₀
+  exact h₀
 
 private theorem processLog_callsBelow (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) (origin : Origin p.n) :

@@ -113,11 +113,7 @@ theorem mem_recordOwn_seen_fg (L : Local ep p) {o : Object p.n} (ds : List (Item
   generalize (if L.atTick = true then 0 else A.pending.length) = k
   have h₁ : o ∈ (retry k A).seen := (retry_seen_sub_time k A).1 h₀
   generalize retry k A = R at h₁ ⊢
-  split
-  · split
-    · exact (retry_seen_sub_time _ _).1 h₁
-    · exact h₁
-  · exact h₁
+  exact h₁
 
 end Local
 

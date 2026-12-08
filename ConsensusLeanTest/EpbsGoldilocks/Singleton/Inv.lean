@@ -143,6 +143,8 @@ structure Inv (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop where
   obs : ∀ e ∈ L.node.ac.observations, e.1 = payloadId (blk it) ∧ 4 ≤ e.2
   env : ∀ e ∈ L.node.ac.envelopes, ph = true ∧ e.1.Binds (blk it) id ∧ 4 ≤ e.2
   envLe : ∀ e ∈ L.node.ac.envelopes, e.2 ≤ L.time
+  stamped : ∀ e ∈ L.node.ac.envelopes,
+    ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈ L.node.ac.observations
   released0 : ph = false → L.released = []
   reqFix : ∀ e ∈ R.blocks, eraseBlock e.1 = e.1
   reqB : ∀ e ∈ R.blocks, e ∈ L.node.ac.blocks

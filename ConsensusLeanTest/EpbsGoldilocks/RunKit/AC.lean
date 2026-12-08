@@ -170,14 +170,12 @@ theorem Clean.receive {A : State sp.n} (h : Clean g FOK A) {t : Time} {m : Messa
   case envelope p =>
     split_ifs
     · exact h
-    · refine ⟨fun e he => ?_, h.heads, h.ptc, h.declH, h.tallies⟩
+    all_goals
+      refine ⟨fun e he => ?_, h.heads, h.ptc, h.declH, h.tallies⟩
       rcases List.mem_cons.1 he with rfl | he
       · exact hm
       · exact h.env e he
-  case observation o =>
-    split_ifs
-    · exact h
-    · exact h.same rfl rfl rfl rfl rfl
+  case observation o => exact h
 
 theorem Clean.record {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {x : Node} :
     Clean g FOK (AC.record sp A Φ x) := by
@@ -861,8 +859,9 @@ theorem ObsKeep.trans {t : Time} {A B C : State sp.n} (h1 : ObsKeep t A B) (h2 :
 theorem obsKeep_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
     ObsKeep t A (AC.receive sp A t m) := by
   cases m <;> dsimp only [AC.receive]
-  case observation o =>
+  case envelope p =>
     split_ifs
+    · exact .refl' rfl rfl
     · exact .refl' rfl rfl
     · exact ⟨rfl, fun e he => List.mem_cons_of_mem _ he, fun e he => by
         rcases List.mem_cons.1 he with rfl | he
@@ -870,13 +869,16 @@ theorem obsKeep_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
         · exact Or.inl he⟩
   all_goals first | exact .refl' rfl rfl | (split_ifs <;> exact .refl' rfl rfl)
 
-/-- A received observation is held, from its first receipt. -/
-theorem obs_receive (A : State sp.n) (t : Time) (o : SampleObs) :
-    ∃ u, (o, u) ∈ (AC.receive sp A t (.observation o)).observations ∧
-      ((o, u) ∈ A.observations ∨ u = t) := by
+/-- Receiving a new envelope stamps its payload, from its first stamp. -/
+theorem obs_receive (A : State sp.n) (t : Time) (p : Envelope sp.n) (hn : ¬ A.holds p)
+    (hg : p.root ≠ sp.genesisRoot) :
+    ∃ u, ((⟨p.slot, p.root, p.payload⟩ : SampleObs), u) ∈
+        (AC.receive sp A t (.envelope p)).observations ∧
+      ((⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations ∨ u = t) := by
   dsimp only [AC.receive]
-  split_ifs with h
-  · obtain ⟨u, hu⟩ := h; exact ⟨u, hu, Or.inl hu⟩
+  split_ifs with h h'
+  · exact (h.elim hn hg).elim
+  · obtain ⟨u, hu⟩ := h'; exact ⟨u, hu, Or.inl hu⟩
   · exact ⟨t, List.mem_cons_self, Or.inr rfl⟩
 
 theorem obsKeep_optimistic (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
@@ -956,11 +958,14 @@ theorem obsKeep_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : T
     · exact .refl' rfl rfl
   | restart => exact absurd rfl hc
 
-/-- An observation delivered to the node is held after the call, from its first receipt. -/
-theorem obs_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time) (o : SampleObs) :
-    ∃ u, (o, u) ∈ ((epbsAC sp).step self A Φ t (.message (.observation o))).1.observations ∧
-      ((o, u) ∈ A.observations ∨ u = t) := by
-  obtain ⟨u, hu, hu'⟩ := obs_receive (eraseState A) t o
+/-- A new envelope delivered to the node has its payload stamped after the call, from its first
+stamp. -/
+theorem obs_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time) (p : Envelope sp.n)
+    (hn : ¬ A.holds p) (hg : p.root ≠ sp.genesisRoot) :
+    ∃ u, ((⟨p.slot, p.root, p.payload⟩ : SampleObs), u) ∈
+        ((epbsAC sp).step self A Φ t (.message (.envelope p))).1.observations ∧
+      ((⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations ∨ u = t) := by
+  obtain ⟨u, hu, hu'⟩ := obs_receive (eraseState A) t p hn hg
   exact ⟨u, ((obsKeep_optimistic _ _ _).trans (obsKeep_tryHead ..)).2.1 _ hu, hu'⟩
 
 /-! ## Where pool votes come from -/
@@ -1093,7 +1098,7 @@ end Fields
 /-! ## Where observations come from
 
 `ObsFrom extra A B`: every observation of `B` is one of `A` or names a payload satisfying
-`extra`. A node call adds only a delivered observation (`obsFrom_step`). -/
+`extra`. A node call adds only the payload stamp of a delivered envelope (`obsFrom_step`). -/
 
 section ObsSource
 
@@ -1115,14 +1120,16 @@ theorem ObsFrom.mono {e e' : SampleObs → Prop} {A B : State sp.n} (h : ObsFrom
   fun x hx => (h x hx).imp_right (he x.1)
 
 theorem obsFrom_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
-    ObsFrom (fun p => m = .observation p) A (AC.receive sp A t m) := by
+    ObsFrom (fun q => ∃ p, m = .envelope p ∧ q = ⟨p.slot, p.root, p.payload⟩) A
+      (AC.receive sp A t m) := by
   cases m <;> dsimp only [AC.receive]
-  case observation o =>
+  case envelope p =>
     split_ifs
+    · exact .refl' rfl
     · exact .refl' rfl
     · intro e he
       rcases List.mem_cons.1 he with rfl | he
-      · exact Or.inr rfl
+      · exact Or.inr ⟨p, rfl, rfl⟩
       · exact Or.inl he
   all_goals first | exact .refl' rfl | (split_ifs <;> exact .refl' rfl)
 
@@ -1148,7 +1155,7 @@ theorem obsFrom_tryHead {e : SampleObs → Prop} (A : State sp.n) (Φ : Frame sp
   split
   · exact .refl' hU
   refine ObsFrom.trans (.refl' hU) (ObsFrom.trans ?_ (obsFrom_optimistic _ _ _))
-  exact (obsFrom_receive _ _ _).mono fun p h => by cases h
+  exact (obsFrom_receive _ _ _).mono fun _ ⟨_, h, _⟩ => by cases h
 
 theorem obsFrom_tick {e : SampleObs → Prop} (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (self : Fin sp.n) : ObsFrom e A (AC.tick sp A Φ t self).1 := by
@@ -1171,16 +1178,18 @@ theorem obsFrom_tick {e : SampleObs → Prop} (A : State sp.n) (Φ : Frame sp.n)
     · generalize AC.walk sp U Φ t false true = w
       obtain ⟨sc, H, d⟩ := w
       refine hU.trans (ObsFrom.trans (.refl' rfl) (ObsFrom.trans ?_ (.refl' rfl)))
-      exact (obsFrom_receive _ _ _).mono fun p h => by cases h
+      exact (obsFrom_receive _ _ _).mono fun _ ⟨_, h, _⟩ => by cases h
     · exact hU
   · exact .refl' rfl
 
-/-- A node call adds only a delivered observation. -/
+/-- A node call adds only the payload stamp of a delivered envelope. -/
 theorem obsFrom_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (c : (epbsAC sp).Call) :
-    ObsFrom (fun p => c = .message (.observation p)) A ((epbsAC sp).step self A Φ t c).1 := by
+    ObsFrom (fun q => ∃ p, c = .message (.envelope p) ∧ q = ⟨p.slot, p.root, p.payload⟩) A
+      ((epbsAC sp).step self A Φ t c).1 := by
   classical
-  have he : ObsFrom (fun p => c = .message (.observation p)) A (eraseState A) := .refl' rfl
+  have he : ObsFrom (fun q => ∃ p, c = .message (.envelope p) ∧ q = ⟨p.slot, p.root, p.payload⟩)
+    A (eraseState A) := .refl' rfl
   cases c with
   | tick => exact he.trans (obsFrom_tick _ _ _ _)
   | proposal =>
@@ -1194,7 +1203,8 @@ theorem obsFrom_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : T
       exact .refl' rfl
   | toFG => exact he
   | message m =>
-    exact he.trans (((obsFrom_receive (eraseState A) t m).mono fun p h => by rw [h]).trans
+    exact he.trans (((obsFrom_receive (eraseState A) t m).mono
+      fun _ ⟨p, h, hq⟩ => ⟨p, by rw [h], hq⟩).trans
       ((obsFrom_optimistic _ _ _).trans (obsFrom_tryHead _ _ _ _)))
   | block B =>
     refine he.trans (ObsFrom.trans ?_ ((obsFrom_optimistic _ _ _).trans (obsFrom_tryHead _ _ _ _)))
@@ -1235,7 +1245,8 @@ theorem envFrom_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
   case envelope o =>
     split_ifs
     · exact .refl' rfl
-    · intro e he
+    all_goals
+      intro e he
       rcases List.mem_cons.1 he with rfl | he
       · exact Or.inr ⟨rfl, rfl⟩
       · exact Or.inl he
@@ -1352,7 +1363,7 @@ theorem envKeep_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
   case envelope o =>
     split_ifs
     · exact .refl' rfl
-    · exact fun e he => List.mem_cons_of_mem _ he
+    all_goals exact fun e he => List.mem_cons_of_mem _ he
   all_goals first | exact .refl' rfl | (split_ifs <;> exact .refl' rfl)
 
 theorem env_receive (A : State sp.n) (t : Time) (p : Envelope sp.n)
@@ -1361,7 +1372,7 @@ theorem env_receive (A : State sp.n) (t : Time) (p : Envelope sp.n)
   dsimp only [AC.receive]
   split_ifs with h
   · obtain ⟨u, hu⟩ := h.resolve_right hg; exact ⟨u, hu, Or.inl hu⟩
-  · exact ⟨t, List.mem_cons_self, Or.inr rfl⟩
+  all_goals exact ⟨t, List.mem_cons_self, Or.inr rfl⟩
 
 theorem envKeep_optimistic (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     EnvKeep A (AC.optimistic sp A Φ t) := by
@@ -1445,6 +1456,29 @@ theorem env_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
       ((p, u) ∈ A.envelopes ∨ u = t) := by
   obtain ⟨u, hu, hu'⟩ := env_receive (eraseState A) t p hg
   exact ⟨u, ((envKeep_optimistic _ _ _).trans (envKeep_tryHead _ _ _ _)) _ hu, hu'⟩
+
+/-- Every held envelope's payload is stamped, also after a call: receipt stamps a new envelope,
+and stamps persist. -/
+theorem stamped_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (c : (epbsAC sp).Call) (hr : c ≠ .restart)
+    (hg : ∀ p, c = .message (.envelope p) → p.root ≠ sp.genesisRoot)
+    (hA : ∀ e ∈ A.envelopes, ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈
+      A.observations) :
+    ∀ e ∈ ((epbsAC sp).step self A Φ t c).1.envelopes,
+      ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈
+        ((epbsAC sp).step self A Φ t c).1.observations := by
+  intro e he
+  have hk := (obsKeep_step self A Φ t c hr).2.1
+  rcases envFrom_step self A Φ t c e he with he' | ⟨hc, -⟩
+  · obtain ⟨u, hu⟩ := hA e he'
+    exact ⟨u, hk _ hu⟩
+  · subst hc
+    by_cases hn : A.holds e.1
+    · obtain ⟨τ, hτ⟩ := hn
+      obtain ⟨u, hu⟩ := hA _ hτ
+      exact ⟨u, hk _ hu⟩
+    · obtain ⟨u, hu, -⟩ := obs_step self A Φ t e.1 hn (hg _ rfl)
+      exact ⟨u, hu⟩
 
 end EnvKeep
 

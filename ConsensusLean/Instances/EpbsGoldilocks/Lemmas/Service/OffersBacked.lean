@@ -231,16 +231,7 @@ theorem OffersOk.recordOwn {L : Local ep p} (h : OffersOk L) (o : Object p.n)
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · refine OffersOk.retry _ (hu.of_sub rfl (fun _ hx => hx) (offers_onMessage U _).2
-        fun b hb => ?_)
-      rcases (offers_onMessage U _).1 b hb with hb | hb
-      · exact Or.inl hb
-      · cases hb
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem OffersOk.act {L : Local ep p} (h : OffersOk L) (d : Duty) :
     OffersOk (Family.act L d).1 := by

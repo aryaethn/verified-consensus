@@ -3,24 +3,22 @@ public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Kit
 
 @[expose] public section
 
-/-! # G4(a) sample timeliness: an AC retreat that valid runs exclude
+/-! # G4(a) payload timeliness: an AC retreat that valid runs exclude
 
-AC retreat on a posited view; non-admissible: excluded on valid runs by ServiceR (t = w = ts). Not
-a G4(a) counterexample. The M3 plan's §2.4 sample-timeliness check. `X` (root 1, slot 1, digest 7)
-is a faulty self-build; its slot-1 C1 votes are honest origin votes on `(X, PENDING)`. The honest
-slot-2 proposal `C` (root 2) binds `X` FULL. A faulty PTC majority says YES on `X`, and the faulty
-builder gives the envelope and a sample to the slot-2 proposer only, just before its tick.
+AC retreat on a posited view, excluded on every valid run: a payload is received with its envelope.
+Not a G4(a) counterexample. The M3 plan's §2.4 sample-timeliness check. `X` (root 1, slot 1,
+digest 7) is a faulty self-build; its slot-1 C1 votes are honest origin votes on `(X, PENDING)`. The
+honest slot-2 proposal `C` (root 2) binds `X` FULL. A faulty PTC majority says YES on `X`, and the
+faulty builder gives the envelope to the slot-2 proposer only, just before its tick.
 
 * `proposer_binds_full`: origin votes count for neither status, so the next-slot split of `X` is
   the tie broken by the PTC majority: the proposer walk returns `(X, FULL)`, and `C` binds FULL.
-* `voter_retreats`, `next_split_orphans`: a voter that lacks the sample at its deadline walks to
+* `voter_retreats`, `next_split_orphans`: a voter that lacks the payload at its deadline walks to
   `(X, EMPTY)` and votes it, and the next split then orphans `C`.
-* `service_forces_timely_sample` (why valid runs exclude the retreat): `SampleSound` gives
-  availability by `ts` from the proposer's sample, and the voters hold the envelope by
-  `e₀ ≤ ts + Δ − 1` (relay or `C`'s parts). `ServiceR` clause 3 quantifies over every start `w`;
-  at `t = w = ts`, `a = ts` and `e₀ < a + Δ`, so `d = ts + Δ` and the voter's sample arrives
-  strictly before the vote deadline `ts + Δ`, which `tryHead` reads. The posited late view is not
-  reachable on an admissible run. -/
+* Why valid runs exclude the retreat: the voters hold the envelope by `e₀ ≤ ts + Δ − 1` (relay or
+  `C`'s parts), and receiving it stamps the payload, so the voter's stamp is in place strictly
+  before the vote deadline `ts + Δ`, which `tryHead` reads (`sampleDeadline_of_valid` at
+  `t = w = ts`). The posited late view is not reachable on a valid run. -/
 
 namespace Consensus.EpbsGoldilocks.Test.G4bRejection.SampleDeadline
 

@@ -115,11 +115,7 @@ theorem recordOwn_pendSlot {L : Local ep p} (h : PendSlot L) (o : Object p.n)
   unfold recordOwn
   dsimp only
   generalize retry _ _ = U at hU ⊢
-  split
-  · split
-    · exact retry_pendSlot _ (hU.of_sub (fun _ h => h) rfl)
-    · exact hU
-  · exact hU
+  exact hU
 
 /-- A candidate from a draining duty: safe, or a forwarding body. -/
 def DrainCand (L : Local ep p) (m : Model.Msg (Item p.n) (Body p.n)) : Prop :=
@@ -356,11 +352,7 @@ theorem recordOwn_inbox_atTick (L : Local ep p) (o : Object p.n) (ds : List (Ite
   unfold recordOwn
   dsimp only
   generalize retry _ _ = W at hW ⊢
-  split
-  · split
-    · exact key (publish W none _) hW _
-    · exact hW
-  · exact hW
+  exact hW
 
 section Drains
 

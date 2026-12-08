@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Lemmas.Blocks.Facts
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 /-! # Sleepy transaction liveness
 
@@ -111,8 +112,8 @@ private theorem submitted_mem_mempool {x : Tx} {v : V} {t a : Time}
 theorem sleepyLive_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
     SleepyLive ep V := by
   intro cap g hcap hg i r hvalid hA
-  obtain ⟨hv, avail, hadm₀⟩ := hvalid
-  have hadm := hadm₀.relayed
+  have hv := hvalid
+  have hadm := relayed_of_valid hvalid
   obtain ⟨hsl, hprog⟩ := hA
   by_cases hexc : (epbsSystem ep V).Excuse r
   · exact Or.inr hexc
@@ -120,8 +121,8 @@ theorem sleepyLive_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
   have hgc : g = .confirmed := by
     rcases hcap with rfl | rfl <;> exact (Option.some.inj hg).symm
   subst hgc
-  have hrun : SleepyRun r := ⟨⟨hv, hexc⟩, ⟨avail, hadm⟩, hsl⟩
-  have hsvc := h.service r hv hexc ⟨avail, hadm⟩ hsl
+  have hrun : SleepyRun r := ⟨⟨hv, hexc⟩, ⟨_, hadm⟩, hsl⟩
+  have hsvc := h.service r hv hexc ⟨_, hadm⟩ hsl
   have hfr := h.frames r hrun
   intro x t u hsub hu huh v hready
   have ht : 0 ≤ t := by

@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 /-! # The Sleepy six-delay beacon read (G4(b), conjunct 1, Sleepy)
 
@@ -18,8 +19,8 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 /-- **Sleepy beacon inclusion** (`Batch.SleepyBeacon`), from the Sleepy row inputs. -/
 theorem sleepyBeacon_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
     SleepyBeacon (V := V) ep := by
-  intro r avail hv hexc hadm i b hb hready hsl hhold
-  exact beaconAtSix_of_hold h hr hv hexc hadm.relayed hb hready hsl hhold
+  intro r hv hexc i b hb hready hsl hhold
+  exact beaconAtSix_of_hold h hr hv hexc (relayed_of_valid hv) hb hready hsl hhold
 
 end Consensus.EpbsGoldilocks.Batch
 

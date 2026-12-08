@@ -10,7 +10,7 @@ every slot; validators `1` and `2` are faulty from time `0` and form an FG super
 (`q = 2`). The faulty proposer `1` builds `B` (slot 1, self-built, digest `7`), signs its envelope,
 and builds `C` (slot 2, binding `B` FULL), `D` and `E` (slots 3 and 4), which carry the faulty
 FG attestations that justify and then finalize `C`. One unsigned delivery at `16` carries
-everything, including an unsigned sample of `B`'s payload injected by the adversary. This file
+everything, including an unsigned sample of `B`'s payload, which honest nodes ignore. This file
 holds the parameters, the FG stores after each block, the AC facts before the node rejoins, and
 the run with its validity; `G5Rejection.Counterexample` evaluates the node and states the
 counterexample. -/
@@ -416,7 +416,7 @@ def oC : Obj := .mk (.signed k1 (.proposer 2)) (.item itC) (attsC.map attObj)
 def oD : Obj := .mk (.signed k1 (.proposer 3)) (.item itD) (attsD.map attObj)
 def oE : Obj := .mk (.signed k1 (.proposer 4)) (.item itE) (attsE.map attObj)
 
-/-- An unsigned sample of `B`'s payload, injected by the adversary. -/
+/-- An unsigned sample of `B`'s payload, injected by the adversary; never authentic. -/
 def oS : Obj := .mk .none (.data (.ac (.observation ⟨1, 2, 7⟩))) []
 
 /-- One unsigned delivery carrying everything; its parts are processed `B`, `P`, the sample, `C`,

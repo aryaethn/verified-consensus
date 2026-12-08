@@ -121,12 +121,13 @@ theorem event_pub {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {
 theorem msgCallAt_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {x : V} {i : Nat} {m : Message (Fintype.card V)} (hs : SendOrAdmitAt r x i m) :
     MsgCallAt r x i m := by
-  obtain ⟨-, hi, e, he, ℓ, hc, hcase⟩ := hs
+  obtain ⟨hnw, hi, e, he, ℓ, hc, hcase⟩ := hs
   refine ⟨ℓ, ⟨hi, e, he, hc⟩, ?_⟩
   rcases hcase with hem | ⟨-, hpre, hpost⟩
   · exact Or.inr hem
   obtain ⟨self, hstep⟩ := eventLog_ac_step r hv he hc
-  rcases AC.step_newHeld _ self e.acPre ℓ.frame (evtTime r i) ℓ.call m hpre
+  rcases AC.step_newHeld _ self e.acPre ℓ.frame (evtTime r i) ℓ.call m (by rintro x rfl; exact hnw)
+    hpre
     (by rw [hstep]; exact hpost) with h | h
   · exact Or.inl h
   · rw [hstep] at h; exact Or.inr h

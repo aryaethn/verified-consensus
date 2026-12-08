@@ -528,29 +528,7 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
       (ShareFrame.ingest M o ds (.own d o true))).append ((ShareFrame.release a.1).append retry)
   unfold CallLog.recordOwnLog
   dsimp only
-  split <;> try exact h
-  rename_i e _
-  by_cases he : e.signer = L.key ∧ authentic o (.envelope e) ∧
-      (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
-  · repeat erw [ite_eq_left he]
-    let result := Node.onMessage c.1.key c.1.node c.1.time (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := publish c.1 none result
-    have hs : ShareFrame c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      ShareFrame.congr (U := transition c.1 result) ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
-        by simp [result, CallLog.entries, Node.onMessage, Node.acCall],
-        by
-          simp [result, CallLog.entries, Node.onMessage, Node.acCall]
-          intro B
-          rfl, by
-            simp [result, CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep]
-            rfl, blocks_of_none (by simp [result, CallLog.entries, Node.onMessage,
-              Node.acCall]), by
-          dsimp only [result]
-          exact (acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp))⟩ rfl rfl
-    simpa only [List.append_assoc] using (h.append hs).append
-      (ShareFrame.retry (if L.atTick then 0 else U.pending.length) U)
-  · repeat erw [ite_eq_right he]
-    exact h
+  exact h
 
 private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
     ShareFrame L (CallLog.actLog L d).1.1 (CallLog.actLog L d).2 := by

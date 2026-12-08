@@ -274,18 +274,6 @@ theorem Sym.Ok.foldN : ∀ (xs : List Obj) {S : Sym} (rc : List (Family.ReleaseC
 
 /-! ## Recording an own object -/
 
-/-- The builder's own sample of its released payload. -/
-noncomputable def obsS (S : Sym) (p : SampleObs) : Sym :=
-  let r := tryHeadC spH (optimisticC spH (receiveC spH (eraseState S.ac) S.time (.observation p))
-    S.c S.F S.hr S.time) S.c S.F S.hr S.time S.key
-  { S with
-    ac := r.1
-    outbox := S.outbox ++ emitC S.seen r.2
-    forwards := S.forwards ++
-      fwdC S.seen S.key S.time S.ac r.1 [.observation p] (r.2.map (·.msg)) none }
-
-theorem Sym.Ok.obs {S : Sym} (h : S.Ok) (p : SampleObs) : (obsS S p).Ok := h
-
 instance binds_dec (e : Envelope N) (B : Beacon spH.n) : Decidable (e.Binds B id) := by
   unfold Envelope.Binds; infer_instance
 
@@ -313,21 +301,10 @@ theorem releaseS_key (S : Sym) : (releaseS S).key = S.key := by
 /-- `recordOwn`, with the release checks it adds. -/
 noncomputable def recordOwnN (S : Sym) (o : Obj) : Sym × List (Family.ReleaseCheck N) :=
   let S := noteProposalsS S [o]
-  let U := releaseS (ingestN S o)
-  let rcd := releaseChecksS (ingestN S o)
-  match o.msg with
-  | .data (.ac (.envelope e)) =>
-    if e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
-        ∃ x ∈ U.ac.blocks, e.Binds x.1 id then
-      (obsS U ⟨e.slot, e.root, e.payload⟩, rcd) else (U, rcd)
-  | _ => (U, rcd)
+  (releaseS (ingestN S o), releaseChecksS (ingestN S o))
 
-theorem Sym.Ok.recordOwnN {S : Sym} (h : S.Ok) (o : Obj) : (Healthy.recordOwnN S o).1.Ok := by
-  have h : (noteProposalsS S [o]).Ok := h
-  unfold Healthy.recordOwnN
-  dsimp only
-  split <;> (try split) <;>
-    first | exact (h.ingestN o).release.obs _ | exact (h.ingestN o).release
+theorem Sym.Ok.recordOwnN {S : Sym} (h : S.Ok) (o : Obj) : (Healthy.recordOwnN S o).1.Ok :=
+  (Sym.Ok.ingestN (S := noteProposalsS S [o]) h o).release
 
 theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
     (ds : List (Wire.Item N × Nat)) (hi : IngestOk (noteProposalsS S₀ [o]) o)
@@ -337,45 +314,11 @@ theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCh
   rw [noteProposals_eq S₀ rc [o] ds (fun x hx => (List.mem_singleton.mp hx).symm ▸ hd)]
   generalize hR : noteProposalsS S₀ [o] = S at hi ⊢
   have hS : S.Ok := hR ▸ hS₀
-  have hkey₀ : (S₀.loc rc).key = (S.loc rc).key := hR ▸ rfl
   dsimp only
-  erw [hkey₀]
   have hi' := ingest_eq hS rc hi ds hd
   rw [hi', release_eq (hS.ingestN o)]
   have hf : (if (S₀.loc rc).atTick then (0 : Nat) else 0) = 0 := by split <;> rfl
   simp only [loc_pending, List.length_nil, hf, Family.retry.eq_1]
-  have hU := (hS.ingestN o).release
-  split
-  · rename_i e he
-    have hiff : (∃ B u, (B, u) ∈ ((releaseS (ingestN S o)).loc
-        (releaseChecksS (ingestN S o) ++ rc)).node.ac.blocks ∧ e.Binds B id) ↔
-        ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id :=
-      ⟨fun ⟨B, u, h, h'⟩ => ⟨(B, u), h, h'⟩, fun ⟨⟨B, u⟩, h, h'⟩ => ⟨B, u, h, h'⟩⟩
-    have hkey : (releaseS (ingestN S o)).key = S.key := (releaseS_key _).trans (ingestN_key S o)
-    have hcond : (e.signer = (S.loc rc).key ∧
-        Wire.authentic o (.envelope e) ∧ ∃ B u, (B, u) ∈ ((releaseS (ingestN S o)).loc
-          (releaseChecksS (ingestN S o) ++ rc)).node.ac.blocks ∧ e.Binds B id) ↔
-        (e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
-          ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id) := by
-      rw [hiff]; exact and_congr_left' Fin.ext_iff
-    rw [he]
-    dsimp only
-    erw [hf, Family.retry.eq_1]
-    by_cases hc : e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
-        ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id
-    · rw [ite_eq_left hc, ite_eq_left (hcond.2 hc)]
-      unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall
-      dsimp only
-      erw [step_message ((releaseS (ingestN S o)).loc (releaseChecksS (ingestN S o) ++ rc))
-        hU.rooted (hU.eloc _)]
-      erw [publish_ac, transition_ac]
-      simp only [loc_pending, List.length_nil, hf, Family.retry.eq_1]
-      rfl
-    · rw [ite_eq_right hc, ite_eq_right (mt hcond.1 hc)]
-  · rename_i hne
-    split
-    · rename_i e he; exact absurd he (hne e)
-    · rfl
 
 end Consensus.EpbsGoldilocks.Healthy
 

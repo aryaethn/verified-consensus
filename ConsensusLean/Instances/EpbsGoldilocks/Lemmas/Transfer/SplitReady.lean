@@ -364,7 +364,7 @@ private theorem env_step_stamp (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i 
     | head _ => exact Or.inl hx
     | ptc _ => exact Or.inl hx
     | bid _ => simp only [AC.receive] at hx; split at hx <;> exact Or.inl hx
-    | observation _ => simp only [AC.receive] at hx; split at hx <;> exact Or.inl hx
+    | observation _ => exact Or.inl hx
   | block B =>
     intro x hx
     change x ∈ (AC.tryHead sp (AC.optimistic sp _ (eraseFrame Φ) t) (eraseFrame Φ) t i).1.envelopes

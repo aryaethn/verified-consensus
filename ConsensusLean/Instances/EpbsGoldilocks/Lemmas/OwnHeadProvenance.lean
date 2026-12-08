@@ -312,13 +312,7 @@ theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.
     dsimp only [U]
     rw [retry_anchor, release_anchor]
     exact ingest_key_time _ _ _
-  split
-  · generalize hW : retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · rw [retry_anchor]
-      exact hp
-    · exact hp
-  · exact hp
+  exact hp
 
 /-- Only the receive duty updates the clock; no duty changes the key. -/
 theorem act_key_time (L : Local ep p) (d : Duty) :
@@ -401,13 +395,6 @@ theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
       obtain rfl := List.mem_singleton.mp hc
       cases ha)⟩
 
-/-- Observing a local sample cannot roll back preparation. -/
-theorem VotedAt.observation {L : Local ep p} {lo : Int} (h : VotedAt L lo) (sample : SampleObs) :
-    VotedAt (publish L none (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)))
-      lo := by
-  obtain ⟨⟨hl, hh⟩, hq⟩ := onMessage_queue (.observation sample) h.2.2 h.2.1
-  exact ⟨h.1.trans hl, hh, hq⟩
-
 private theorem VotedAt.retry (k : Nat) {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
     VotedAt (retry k L) lo := by
   classical
@@ -438,17 +425,7 @@ private theorem VotedAt.recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     ((hR.ingest o ds).release).retry _
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize hU : Family.retry (if L.atTick then 0 else W.pending.length) W = U at hu ⊢
-    split
-    · rename_i e hm ha
-      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let S := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
-      exact VotedAt.retry (if L.atTick then 0 else S.pending.length) (L := S)
-        ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
-    · exact hu
-  · exact hu
+  exact hu
 
 /-- Recording an actual wire object preserves the queue invariant and can only
 advance the vote guard within the current slot, including on an own sample's retry. -/
@@ -750,18 +727,7 @@ private theorem fresh_recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
       ((fresh_release _).trans (fresh_retry _ hW))
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize hU : Family.retry (if L.atTick then 0 else W.pending.length) W = U at hu hf ⊢
-    split
-    · rename_i e hm ha
-      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let S := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
-      exact (hf.trans (onMessage_fresh (L := U) m hu.2.1)).trans
-        (fresh_retry (if L.atTick then 0 else S.pending.length) (L := S)
-          ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩)
-    · exact hf
-  · exact hf
+  exact hf
 
 /-- A duty: the HEADs it leaves queued or hands to the engine are earlier queued ones or fresh. -/
 private theorem fresh_act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)

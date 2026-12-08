@@ -8,6 +8,7 @@ import ConsensusLean.Lemmas.Blocks.Facts
 import ConsensusLean.Lemmas.Model.Mempool
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.PayloadReceipt
 
 /-! # Timely proposal witnesses and the sleepy liveness reduction -/
 
@@ -134,17 +135,17 @@ theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
   have ho : out = .confirmed := by
     rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
   subst out
-  have clean : CleanRun r := ⟨hv.1, hc⟩
-  have run : SleepyRun r := ⟨clean, Admissible.exists_relayed hv.2, hs⟩
+  have clean : CleanRun r := ⟨hv, hc⟩
+  have run : SleepyRun r := ⟨clean, ⟨_, relayed_of_valid hv⟩, hs⟩
   have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc (Admissible.exists_relayed hv.2) hs
+  have sync := service.sleepy r hv hc ⟨_, relayed_of_valid hv⟩ hs
   intro x t d hx hd hh v hv'
   let first := max t 0 + r.1.ΔAC
   have h0 : max (0 : Time) 0 ≤ first := by
     rw [max_self]
     exact add_nonneg (le_max_right t 0) r.1.ΔAC_pos.le
   obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-    nonfinal_proposal_window r hcap X hv.1 hp h0 hd hh
+    nonfinal_proposal_window r hcap X hv hp h0 hd hh
   have hread : ReadyRead ep r v d := ⟨by linarith [r.1.ΔAC_pos, le_max_right t 0], hh, hv'⟩
   obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hread
     (sleepy.ProposalCoverage r run sync frames i B hB.1 hready

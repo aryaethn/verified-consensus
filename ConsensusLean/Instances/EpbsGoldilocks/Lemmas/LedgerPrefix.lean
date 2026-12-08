@@ -173,16 +173,6 @@ private theorem HeldFullParents.process {L : Family.Local ep p} (h : HeldFullPar
   intro U hu x _
   exact ((ingest hu x ds).release).retry _
 
-private theorem HeldFullParents.observe {L : Family.Local ep p} (h : HeldFullParents L)
-    (o : SampleObs) : HeldFullParents
-      (Family.transition L (Node.onMessage L.key L.node L.time (.observation o))) := by
-  have he : (Node.onMessage L.key L.node L.time (.observation o)).1.ac.envelopes =
-      L.node.ac.envelopes := by
-    erw [onMessage_envelopes L (.observation o)]
-    simp only [AC.receive]
-    split <;> rfl
-  exact h.keep rfl (fun _ hm => he.symm ▸ hm)
-
 private theorem HeldFullParents.recordOwn {L : Family.Local ep p} (h : HeldFullParents L)
     (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
     HeldFullParents (Family.recordOwn L o ds) := by
@@ -191,16 +181,7 @@ private theorem HeldFullParents.recordOwn {L : Family.Local ep p} (h : HeldFullP
   have hr : HeldFullParents R := h
   have hp := ((ingest hr o ds).release).retry (if L.atTick then 0 else U.pending.length)
   simp only [Family.recordOwn]
-  split
-  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
-    split
-    · rename_i e _ _
-      let Z := Family.publish W none (Node.onMessage W.key W.node W.time
-        (.observation ⟨e.slot, e.root, e.payload⟩))
-      have hZ : HeldFullParents Z := hp.observe _
-      exact hZ.retry (if L.atTick then 0 else Z.pending.length)
-    · exact hp
-  · exact hp
+  exact hp
 
 private theorem HeldFullParents.act {L : Family.Local ep p} (h : HeldFullParents L) (d : Duty) :
     HeldFullParents (Family.act L d).1 := by

@@ -620,13 +620,7 @@ theorem invRecordOwn {L : Local ep p} (h : InvG ok G Q L) (o : Object p.n)
     (invRelease H (invIngest H (invNote H h [o] ds) o ds hp))
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact invRetry H _
-        ⟨⟨invMessage H hu.1.1 hu.1.2.1 hu.2 _ (Or.inr ⟨_, rfl⟩) none, hu.1.2⟩, hu.2⟩
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem invAct {L : Local ep p} (h : InvG ok G Q L) (d : Duty)
     (hd : ∀ t, d = .receive t ∨ d = .tick t → G t) : InvG ok G Q (Family.act L d).1 := by

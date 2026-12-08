@@ -101,6 +101,8 @@ structure Inv (k : Fin pub2.n) (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop
   envSnap : ∀ e ∈ L.node.ac.envelopes, e.2 < R.envT → e ∈ R.envs
   envT : R.envT ≤ L.time
   envLe : ∀ e ∈ L.node.ac.envelopes, e.2 ≤ L.time
+  stamped : ∀ e ∈ L.node.ac.envelopes,
+    ∃ u, ((⟨e.1.slot, e.1.root, e.1.payload⟩ : SampleObs), u) ∈ L.node.ac.observations
   released0 : ph = false → L.released = []
   res0 : ph = false → L.reservations = []
   pk : L.node.ac.proposerKey = k

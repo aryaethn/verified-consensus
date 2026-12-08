@@ -67,8 +67,9 @@ theorem samePools_proposal (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
   · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Receiving `m` newly holds only `m`. -/
+/-- Receiving `m` newly holds only `m`, apart from the payload stamp of a received envelope. -/
 theorem receive_newHeld (A : State sp.n) (t : Time) (m m' : Message sp.n)
+    (ho : ∀ x, m' ≠ .observation x)
     (hn : ¬ (epbsAC sp).holdsMsg A m') (hh : (epbsAC sp).holdsMsg (receive sp A t m) m') :
     m' = m := by
   classical
@@ -131,25 +132,12 @@ theorem receive_newHeld (A : State sp.n) (t : Time) (m m' : Message sp.n)
       | head w => exact (hn hh).elim
       | ptc w => exact (hn hh).elim
       | bid b => exact (hn hh).elim
-      | observation o => exact (hn hh).elim
-  | observation o =>
-    simp only [receive] at hh
-    split at hh
-    · exact (hn hh).elim
-    · cases m' with
-      | observation o' =>
-        obtain ⟨u, hu⟩ := hh
-        rcases List.mem_cons.mp hu with h | h
-        · rw [(Prod.mk.inj h).1]
-        · exact (hn ⟨u, h⟩).elim
-      | head w => exact (hn hh).elim
-      | ptc w => exact (hn hh).elim
-      | bid b => exact (hn hh).elim
-      | envelope p => exact (hn hh).elim
+      | observation o => exact (ho o rfl).elim
+  | observation o => exact (hn hh).elim
 
 /-- `tryHead` newly holds only its emission. -/
 theorem tryHead_newHeld (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
-    (m : Message sp.n) (hn : ¬ (epbsAC sp).holdsMsg A m)
+    (m : Message sp.n) (ho : ∀ x, m ≠ .observation x) (hn : ¬ (epbsAC sp).holdsMsg A m)
     (hh : (epbsAC sp).holdsMsg (tryHead sp A Φ t k).1 m) :
     ∃ em ∈ (tryHead sp A Φ t k).2, em.msg = m := by
   classical
@@ -175,7 +163,7 @@ theorem tryHead_newHeld (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin s
   rw [ite_eq_right_of_eq_false _ _ (eq_false h3)]
   refine ⟨_, List.mem_singleton_self _, ?_⟩
   have hh' := (holdsMsg_samePools sp (samePools_optimistic sp _ Φ t) m).mp hh
-  refine (receive_newHeld sp _ t _ m ?_ hh').symm
+  refine (receive_newHeld sp _ t _ m ho ?_ hh').symm
   intro h
   exact hn ((holdsMsg_samePools sp hU m).mp h)
 
@@ -198,7 +186,7 @@ theorem tryHead_emits_self (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fi
 
 /-- The AC tick newly holds only its emission. -/
 theorem tick_newHeld (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
-    (m : Message sp.n) (hn : ¬ (epbsAC sp).holdsMsg A m)
+    (m : Message sp.n) (ho : ∀ x, m ≠ .observation x) (hn : ¬ (epbsAC sp).holdsMsg A m)
     (hh : (epbsAC sp).holdsMsg (tick sp A Φ t k).1 m) :
     ∃ em ∈ (tick sp A Φ t k).2, em.msg = m := by
   classical
@@ -215,7 +203,7 @@ theorem tick_newHeld (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n
   split at hh
   · rename_i h2
     rw [ite_eq_left_of_eq_true _ _ (eq_true h2)]
-    exact tryHead_newHeld sp A Φ t k m hn hh
+    exact tryHead_newHeld sp A Φ t k m ho hn hh
   rename_i h2
   rw [ite_eq_right_of_eq_false _ _ (eq_false h2)]
   split at hh
@@ -226,7 +214,7 @@ theorem tick_newHeld (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n
     · rename_i h4
       rw [ite_eq_left_of_eq_true _ _ (eq_true h4)]
       refine ⟨_, List.mem_singleton_self _, ?_⟩
-      refine (receive_newHeld sp _ t _ m ?_ hh).symm
+      refine (receive_newHeld sp _ t _ m ho ?_ hh).symm
       intro h
       exact hn ((holdsMsg_samePools sp hreg m).mp h)
     · exact (hn ((holdsMsg_samePools sp hreg m).mp hh)).elim
@@ -254,7 +242,8 @@ theorem tick_emits_self (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin s
 
 /-- **An AC call newly holds only its message or an emission.** -/
 theorem step_newHeld (self : Fin sp.n) (A : State sp.n) (Ψ : Frame sp.n) (t : Time)
-    (c : (epbsAC sp).Call) (m : Message sp.n) (hn : ¬ (epbsAC sp).holdsMsg A m)
+    (c : (epbsAC sp).Call) (m : Message sp.n) (ho : ∀ x, m ≠ .observation x)
+    (hn : ¬ (epbsAC sp).holdsMsg A m)
     (hh : (epbsAC sp).holdsMsg ((epbsAC sp).step self A Ψ t c).1 m) :
     c = .message m ∨ ∃ em ∈ ((epbsAC sp).step self A Ψ t c).2, em.msg = m := by
   classical
@@ -263,7 +252,7 @@ theorem step_newHeld (self : Fin sp.n) (A : State sp.n) (Ψ : Frame sp.n) (t : T
     fun h => hn ((holdsMsg_samePools sp hE m).mp h)
   cases c with
   | tick =>
-    exact Or.inr (tick_newHeld sp (eraseState A) (eraseFrame Ψ) t self m hnE hh)
+    exact Or.inr (tick_newHeld sp (eraseState A) (eraseFrame Ψ) t self m ho hnE hh)
   | proposal =>
     exfalso
     exact hnE ((holdsMsg_samePools sp (samePools_proposal sp _ _ t) m).mp hh)
@@ -275,9 +264,9 @@ theorem step_newHeld (self : Fin sp.n) (A : State sp.n) (Ψ : Frame sp.n) (t : T
       (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 m at hh
     by_cases hr : (epbsAC sp).holdsMsg (receive sp (eraseState A) t m') m
     · left
-      exact congrArg _ (receive_newHeld sp _ t m' m hnE hr).symm
+      exact congrArg _ (receive_newHeld sp _ t m' m ho hnE hr).symm
     · right
-      exact tryHead_newHeld sp _ _ t self m
+      exact tryHead_newHeld sp _ _ t self m ho
         (fun h => hr ((holdsMsg_samePools sp (samePools_optimistic sp _ _ t) m).mp h)) hh
   | block B =>
     right
@@ -285,7 +274,7 @@ theorem step_newHeld (self : Fin sp.n) (A : State sp.n) (Ψ : Frame sp.n) (t : T
       (eraseState A).blocks ∧ C.root = (eraseBlock B).root then eraseState A else
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
       (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 m at hh
-    refine tryHead_newHeld sp _ _ t self m (fun h => hnE ?_) hh
+    refine tryHead_newHeld sp _ _ t self m ho (fun h => hnE ?_) hh
     have h' := (holdsMsg_samePools sp (samePools_optimistic sp _ _ t) m).mp h
     split at h'
     · exact h'

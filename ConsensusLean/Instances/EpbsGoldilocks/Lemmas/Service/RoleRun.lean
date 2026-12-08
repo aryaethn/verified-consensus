@@ -129,12 +129,7 @@ theorem recordOwn_roles (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   generalize (if L.atTick = true then 0 else A.pending.length) = k
   have h₁ : roles (retry k A) = roles L := by rw [retry_roles, h₀]
   generalize retry k A = R at h₁ ⊢
-  split
-  · split
-    · rw [retry_roles]
-      exact (acCall_roles R R.node R.time _).trans h₁
-    · exact h₁
-  · exact h₁
+  exact h₁
 
 theorem act_roles (L : Local ep p) (d : Duty) : roles (act L d).1 = roles L := by
   classical

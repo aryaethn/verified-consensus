@@ -25,6 +25,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Admit
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Bundles
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Eager
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Engine
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.EnvelopeSigner
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Events
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Frames
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Handlers

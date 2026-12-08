@@ -7,15 +7,15 @@ public import ConsensusLeanTest.EpbsGoldilocks.ProjectionBridge
 /-! # `FullVotesHeld` is not a run invariant (M3 plan §2.2)
 
 The CMP comparison scope assumes `FullVotesHeld`: a FULL HEAD vote reaches a node only after
-that node holds the binding envelope and its own sample of it. Honest handlers do not ensure this.
-`State.headStamp` resolves a FULL target from the block and envelope stamps alone, and `ServiceR`
-allows the receiver's sample up to `Δ` after the envelope arrives.
+that node holds the binding envelope and its payload stamp. Honest handlers do not ensure this:
+`AC.receive` holds a HEAD vote whatever its target, and `State.headStamp` resolves a FULL target
+once the block and envelope stamps are in.
 
 The control runs on the HK parameters. Slot 1's block `B` reached the node at `4`. Slot 2 has no
-proposal, so an honest slot-2 voter votes `(B, FULL)`. At `9` the node first receives `B`'s
-envelope and then that vote, both through the honest `AC.receive`. Its sample arrives at `10`,
-within `Δ` of the envelope. Before that sample, the vote is held and resolved in the node's
-slot-2 HEAD view (`control_counted`), and `FullVotesHeld` fails (`control_not_held`).
+proposal, so an honest slot-2 voter votes `(B, FULL)`. At `9` the node receives that vote, and at
+`10` `B`'s envelope, which also stamps the payload, both through the honest `AC.receive`. The vote
+is held and resolved in the node's slot-2 HEAD view at `11` (`control_counted`), but it arrived
+before the envelope, so `FullVotesHeld` fails (`control_not_held`).
 
 On HK itself every slot has a proposal, so every honest HEAD vote targets PENDING and
 `FullVotesHeld` holds there only vacuously. -/
@@ -44,16 +44,16 @@ def ctlC : List Blk := [ctlG, ctlB]
 def ctlA0 : State spH.n :=
   { latestConfirmed := ⟨0, .pending⟩, proposerKey := k0, blocks := [(ctlB, 4), (ctlG, 0)] }
 
-/-- The node after receiving `B`'s envelope and then the FULL vote, both at `9`. -/
+/-- The node after receiving the FULL vote at `9` and then `B`'s envelope at `10`. -/
 noncomputable def ctlA : State spH.n :=
-  AC.receive spH (AC.receive spH ctlA0 9 (.envelope ctlP)) 9 (.head ctlV)
+  AC.receive spH (AC.receive spH ctlA0 9 (.head ctlV)) 10 (.envelope ctlP)
 
-theorem ctlA_eq : ctlA = receiveC spH (receiveC spH ctlA0 9 (.envelope ctlP)) 9 (.head ctlV) := by
+theorem ctlA_eq : ctlA = receiveC spH (receiveC spH ctlA0 9 (.head ctlV)) 10 (.envelope ctlP) := by
   unfold ctlA; rw [receive_eq, receive_eq]
 
-/-- The FULL vote is held and resolved in the node's slot-2 HEAD view at `10`. -/
+/-- The FULL vote is held and resolved in the node's slot-2 HEAD view at `11`. -/
 theorem control_counted :
-    ctlV ∈ (ctlA.headView (chainFrame ctlC ctlG [0, 2]) 2 (ETime.of 10)).support := by
+    ctlV ∈ (ctlA.headView (chainFrame ctlC ctlG [0, 2]) 2 (ETime.of 11)).support := by
   rw [ctlA_eq, headView_eq]
   decide
 
@@ -61,14 +61,15 @@ theorem control_counted :
 theorem control_binds : ctlP.Binds ctlB id := by decide
 
 /-- **`FullVotesHeld` fails at a state the honest handlers reach.** The node holds the FULL vote
-before its own sample of `B`'s payload. -/
+before it holds `B`'s envelope. -/
 theorem control_not_held : ¬ Test.FullVotesHeld (chainFrame ctlC ctlG [0, 2]) ctlA := by
   intro h
   have hv : (ctlV, (9 : Time)) ∈ ctlA.heads := by rw [ctlA_eq]; decide
-  obtain ⟨_, _, _, _, _, _, u, _, hu⟩ := h ctlV 9 hv rfl
-  have hobs : ctlA.observations = [] := by rw [ctlA_eq]; decide
-  rw [hobs] at hu
-  exact List.not_mem_nil hu
+  obtain ⟨_, _, _, _, ⟨u, hu, he⟩, _⟩ := h ctlV 9 hv rfl
+  have henv : ctlA.envelopes = [(ctlP, 10)] := by rw [ctlA_eq]; decide
+  rw [henv, List.mem_singleton] at he
+  rw [(Prod.mk.inj he).2] at hu
+  norm_num at hu
 
 end Consensus.EpbsGoldilocks.Healthy
 

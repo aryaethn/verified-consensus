@@ -558,21 +558,7 @@ private theorem recordOwn_tick_fg {ep : EpbsParams} {p : Model.Public}
   unfold Family.recordOwn
   dsimp only
   rw [hretry]
-  by_cases hx : ∃ e, o.msg = .data (.ac (.envelope e))
-  · obtain ⟨e, he⟩ := hx
-    rw [he]
-    dsimp only
-    by_cases h : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-        (∃ B u, (B, u) ∈ S.node.ac.blocks ∧ e.Binds B id)
-    · rw [ite_eq_left h, hTick]
-      exact hU
-    · rw [ite_eq_right h]
-      exact hU
-  · obtain ⟨m, hm⟩ | ⟨t, hm | ⟨m, hm⟩⟩ := ho
-    · rw [hm]
-      cases m <;> first | exact hU | exact (hx ⟨_, hm⟩).elim
-    · rw [hm]; exact hU
-    · rw [hm]; exact hU
+  exact hU
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The proposal reads the FG store at the pre-event cut: the first tick duty only

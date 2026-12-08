@@ -178,12 +178,7 @@ theorem TreeConsistent.recordOwn {L : Local ep p} (h : TreeConsistent L) (o : Ob
     (if L.atTick then 0 else S.pending.length)
   unfold Family.recordOwn
   dsimp only
-  split
-  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
-    split
-    · exact TreeConsistent.retry _ (L := Family.publish U none _) hu
-    · exact hu
-  · exact hu
+  exact hu
 
 theorem TreeConsistent.act {L : Local ep p} (h : TreeConsistent L) (d : Duty) :
     TreeConsistent (Family.act L d).1 := by

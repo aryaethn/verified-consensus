@@ -217,10 +217,7 @@ theorem recordOwn_fwdStep (L : Local ep p) (o : Object p.n) (ds : List (Item p.n
   generalize retry (if L.atTick then 0 else
     (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
     (release (ingest (noteProposals L [o] ds) o ds)) = U at hu ⊢
-  split
-  · refine FwdStep.ite (hu.trans ?_) hu
-    exact FwdStep.trans (publish_onMessage_fwdStep _ _ _ _ _) (retry_fwdStep _ _)
-  · exact hu
+  exact hu
 
 /-! ## Final records -/
 
