@@ -194,5 +194,64 @@ theorem final_drain_before_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   nlinarith [mul_le_mul_of_nonneg_right hsub hΔ0, mul_nonneg hk0 hΔ0,
     mul_le_mul_of_nonneg_right hδ6 hΔ0, mul_le_mul_of_nonneg_right hx1 hΔ0, mul_nonneg hG hΔ0]
 
+open Goldilocks.Obligations in
+/-- **The seed window after the drain is quarantined**: admission keeps the
+deep-source quarantine open for `4X + 4 + G` delays after the reset's drain, where
+`X` is the outer index and `G` the signing gap, so a seed proposed anywhere in the
+first `X` slots after the drain is inside it together with its report window. -/
+theorem final_seed_window_in_quarantine (Q : HealthyQueryAt S A V cfg M cap) {a t : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (ht : t ≤ Healing.drainTime Q.params a +
+      (4 * ((Q.index.1 : Nat) : Time) + 4 + (A.signGap : Time)) * Q.params.Δ) :
+    Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst t := by
+  intro D hD
+  have hadmit := Q.index.2 D (show S.deepDepth = some D from hD)
+  obtain ⟨a', ha', hle⟩ := final_reset_native_within Q
+  obtain rfl := reset_unique ha ha'
+  obtain ⟨⟨_, k, _, _, _, _, hk⟩, _⟩ := ha
+  have h0 : 0 ≤ a :=
+    hk ▸ Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid k
+  have hslot := (AC.ts_le_iff_le_slot Q.params h0 (Q.params.slot a)).2 le_rfl
+  have hz := Healing.lt_cutZ Q.params Q.gst
+  rw [Healing.drainTime_eq] at ht
+  change t ≤ 4 * Q.run.1.ΔAC * (((Q.params.slot a + 2 * S.k + 5 : Nat) : Int) : Time) +
+    (4 * ((Q.index.1 : Nat) : Time) + 4 + (A.signGap : Time)) * Q.run.1.ΔAC at ht
+  change 4 * Q.run.1.ΔAC * (((Q.params.slot a : Nat) : Int) : Time) ≤ a at hslot
+  change a ≤ max Q.gst 0 + 19 * Q.run.1.ΔAC + 1 +
+    (16 * (healthyDrainLen S Q.index.1 : Time) +
+      24 * ((S.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) + 52) * Q.run.1.ΔAC +
+    4 * ((A.signGap : Time) * Q.run.1.ΔAC) at hle
+  change max Q.gst 0 + 8 * Q.run.1.ΔAC < _ at hz
+  change t ≤ Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.run.1.ΔAC
+  have hfs : 18 + 3 * A.signGap ≤ 4 * S.δt := by
+    have h3 : 3 * A.finalSlots ≤ S.δt := A.timeout
+    have := A.two_le_fgSlots
+    simp only [ContractAssumptions.finalSlots, ContractAssumptions.fgDelay] at h3
+    omega
+  have hmar : 11 + healMargin S A Q.index.1 ≤ 4 * D := hadmit
+  rw [healMargin_val, healthyDrainLen_val] at hmar
+  rw [healthyDrainLen_val] at hle
+  have hsub : ((S.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) ≤
+      (S.δt : Time) + (Q.index.1 : Nat) - 1 := by
+    have hx := Q.index.1.pos
+    have : S.δt + (Q.index.1 : Nat) - 1 + 1 = S.δt + (Q.index.1 : Nat) := by omega
+    have h' : (((S.δt + (Q.index.1 : Nat) - 1 : Nat) : Time)) + 1 =
+        (S.δt : Time) + ((Q.index.1 : Nat) : Time) := by exact_mod_cast this
+    linarith
+  have hD : (11 : Time) + (16 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
+      28 * (Q.index.1 : Nat) + 56 + 5 * A.signGap : Nat) ≤ 4 * (D : Time) := by
+    exact_mod_cast hmar
+  have hfs' : (18 : Time) + 3 * (A.signGap : Time) ≤ 4 * (S.δt : Time) := by exact_mod_cast hfs
+  push_cast at ht hslot hle hD
+  have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
+  have hΔ0 : (0 : Time) ≤ Q.run.1.ΔAC := by linarith
+  have hx : (0 : Time) ≤ (Q.index.1 : Nat) := Nat.cast_nonneg _
+  have hk0 : (0 : Time) ≤ S.k := Nat.cast_nonneg _
+  have hG : (0 : Time) ≤ A.signGap := Nat.cast_nonneg _
+  nlinarith [mul_le_mul_of_nonneg_right hsub hΔ0, mul_le_mul_of_nonneg_right hD hΔ0,
+    mul_le_mul_of_nonneg_right hfs' hΔ0, mul_nonneg hk0 hΔ0, mul_nonneg hx hΔ0,
+    mul_nonneg hG hΔ0]
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
