@@ -11,7 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCounts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeedCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.FrontierBounds
