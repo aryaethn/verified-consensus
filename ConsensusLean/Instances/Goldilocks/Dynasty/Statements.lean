@@ -11,8 +11,8 @@ These trusted statements are not yet proved and are outside the Challenge/Soluti
 Scope: the dynamic claim covers request-driven membership only, deposits and exits under the
 canonical `Valset.members`. Stake changes that come from no request (rewards, inactivity
 leak, ejection, slashing) are not modelled and not claimed. Requests are not authenticated
-(forged requests apply); the dynamic regimes assume `Valset.OwnerSubmitted` instead, which
-stands in for signature unforgeability.
+(forged requests apply). The non-vacuity witnesses satisfy `Valset.OwnerSubmitted`, which
+stands in for signature unforgeability; no correctness row assumes it.
 -/
 
 namespace Consensus.Goldilocks.Dynasty

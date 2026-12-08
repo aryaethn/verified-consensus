@@ -27,7 +27,7 @@ def ChangeLiveness (S : WSystem V) (I : Interface S) {Prog : Type}
     (X : Progress S.toSystem Prog) (K : Contract Prog) (D : Service K.Idx) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
     S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
-      OwnerSubmitted S I r ∧ S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
+      S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ u k j, k ≤ (S.trace r).cuts →
       (S.pt r).HonestAt u ((S.trace r).cutTime k) →
       IsRequestAt (Fintype.card V) (I.finalLog r g u k) j →
@@ -178,12 +178,9 @@ structure DynamicBehaviour (S : WSystem V) {Prog : Type} (X : Progress S.toSyste
     (FaithfulStamps S I D)
   bind : S.Holds (fun _ => True) (Bind S I)
   rows : Rows S X K (fun r g => AccountablySafe S I r K.params.α g)
-    (fun gst r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
-      OwnerSubmitted S I r)
-    (fun r => S.Sleepy X.toExternal K r ∧ PairBudget S I (S.aheadDur K r) r ∧
-      OwnerSubmitted S I r)
-    (fun T b₀ b₁ r => S.Outage X.toExternal K T b₀ b₁ r ∧ PairBudget S I (S.aheadDur K r) r ∧
-      OwnerSubmitted S I r)
+    (fun gst r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r)
+    (fun r => S.Sleepy X.toExternal K r ∧ PairBudget S I (S.aheadDur K r) r)
+    (fun T b₀ b₁ r => S.Outage X.toExternal K T b₀ b₁ r ∧ PairBudget S I (S.aheadDur K r) r)
   changeLiveness : ChangeLiveness S I X K D
 
 structure DynamicCorrect (S : WSystem V) {Prog : Type} (X : Progress S.toSystem Prog)

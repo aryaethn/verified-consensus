@@ -74,8 +74,8 @@ not requests.
 
 Requests are not authenticated: Tx is opaque and there is no signature check, so every
 well-formatted fresh request applies, including an unfunded deposit or a forged exit. The
-dynamic regimes instead assume `OwnerSubmitted`: a finalized request whose owner is honest
-was submitted by that owner. That run premise stands in for signature unforgeability. -/
+non-vacuity witnesses satisfy `OwnerSubmitted`: a finalized request whose owner is honest was
+submitted by that owner. That run condition stands in for signature unforgeability. -/
 def Request.decode (n : Nat) (x : Tx) : Option (Request n) :=
   let (o, rest) := Nat.unpair x
   let (k, nonce) := Nat.unpair rest

@@ -167,7 +167,8 @@ def ConsentedSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
 /-- Owner submission, the explicit environment assumption that stands in for signature
 unforgeability (requests are not authenticated; see `Request.decode`): every request in an
 honest reader's finalized log whose owner is honest at that read was submitted by its owner.
-It is the converse of `ConsentedSubmitted`, and a premise of the dynamic regimes only. -/
+It is the converse of `ConsentedSubmitted`. It constrains only the non-vacuity witnesses
+(`DepositRealized` and the witness budgets); no correctness row assumes it. -/
 def OwnerSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
   ∀ g u k x t q, k ≤ (S.trace r).cuts → (S.pt r).HonestAt u ((S.trace r).cutTime k) →
     Entry.request x t ∈ I.finalLog r g u k → Request.decode (Fintype.card V) x = some q →
