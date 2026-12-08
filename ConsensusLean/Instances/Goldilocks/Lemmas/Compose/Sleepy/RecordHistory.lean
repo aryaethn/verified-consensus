@@ -8,12 +8,12 @@ namespace Consensus.Goldilocks.Compose
 
 open AC (ACParams Payload)
 
-/-- The record history from a start cut `k₀`: if the record at `k₀` is genesis or written by
-an earlier result or optimistic lock (with its conditional lock retention), so is every later
-record, using the candidate geometry only at calls from `k₀` on. -/
-def RecordWriter {sp : ACParams} {FGP : Type} (tr : AC.GTrace sp FGP) (y : Fin sp.n)
+/-- The record history from a start cut `k₀`: if the record at `k₀` is the base root `r₀` or
+written by an earlier result or optimistic lock (with its conditional lock retention), so is
+every later record, using the candidate geometry only at calls from `k₀` on. -/
+def RecordWriter {sp : ACParams} {FGP : Type} (tr : AC.GTrace sp FGP) (y : Fin sp.n) (r₀ : Nat)
     (OR O : AC.Blk sp.n FGP → Nat → Prop) (m : Nat) : Prop :=
-  (tr.state y m).latestConfirmed = sp.genesisRoot ∨
+  (tr.state y m).latestConfirmed = r₀ ∨
     ∃ k < m, ∃ ell, tr.CallAt y k ell ∧ ∃ C ∈ ell.frame.tree,
       C.root = (tr.state y m).latestConfirmed ∧
       ((∃ s CV, AC.ResultAt tr y k s C CV ∧ OR C s) ∨
@@ -25,9 +25,9 @@ def RecordWriter {sp : ACParams} {FGP : Type} (tr : AC.GTrace sp FGP) (y : Fin s
               (⟨C.root, sp.slot (tr.time k), true, e⟩ : AC.Lock) ∈ (tr.state y m).locks)))
 
 theorem recordWriter_iff {sp : ACParams} {FGP : Type} {tr : AC.GTrace sp FGP} {y : Fin sp.n}
-    {OR O : AC.Blk sp.n FGP → Nat → Prop} {m : Nat} :
-    RecordWriter tr y OR O m ↔
-      ((tr.state y m).latestConfirmed = sp.genesisRoot ∨
+    {r₀ : Nat} {OR O : AC.Blk sp.n FGP → Nat → Prop} {m : Nat} :
+    RecordWriter tr y r₀ OR O m ↔
+      ((tr.state y m).latestConfirmed = r₀ ∨
         ∃ k < m, ∃ ell, tr.CallAt y k ell ∧ ∃ C ∈ ell.frame.tree,
           C.root = (tr.state y m).latestConfirmed ∧
           ((∃ s CV, AC.ResultAt tr y k s C CV ∧ OR C s) ∨
@@ -47,13 +47,40 @@ theorem recordWriter_zero {sp : ACParams} {FGP : Type}
     (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U tr ini)
     (hini : ∀ y, AC.VoteStart sp.genesisRoot (ini y))
     {y : Fin sp.n} (hy : y ∈ H) (OR O : AC.Blk sp.n FGP → Nat → Prop) :
-    RecordWriter tr y OR O 0 := by
+    RecordWriter tr y sp.genesisRoot OR O 0 := by
   left
   change (tr.init y).latestConfirmed = _
   rw [hr.init y hy]
   obtain ⟨_, h⟩ := AC.voteStart_iff.1 (hini y)
   rw [h]
   rfl
+
+/-- Every record from a start cut on is the record at the start cut, or the root of a
+block held in the frame of an actual earlier call from that cut on. -/
+theorem record_root_from {sp : ACParams} {FGP : Type}
+    {H : Set (Fin sp.n)} {U : Set (AC.Blk sp.n FGP)} {tr : AC.GTrace sp FGP}
+    {ini : Fin sp.n → AC.ACState sp.n}
+    (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U tr ini)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (ini y))
+    {y : Fin sp.n} (hy : y ∈ H) {k₀ m : Nat} (hkm : k₀ ≤ m) :
+    (tr.state y m).latestConfirmed = (tr.state y k₀).latestConfirmed ∨
+      ∃ k, k₀ ≤ k ∧ k < m ∧ ∃ ell, tr.CallAt y k ell ∧ ∃ C ∈ ell.frame.tree,
+        C.root = (tr.state y m).latestConfirmed := by
+  induction m, hkm using Nat.le_induction with
+  | base => exact Or.inl rfl
+  | succ m hk₀m ih =>
+    by_cases hcall : ∃ ell, tr.CallAt y m ell
+    swap
+    · rw [tr.state_succ_of_not fun ell h => hcall ⟨ell, h⟩]
+      exact ih.imp_right fun ⟨k, h₁, hk, ell, hc, C, hC, hCr⟩ =>
+        ⟨k, h₁, hk.trans (Nat.lt_succ_self m), ell, hc, C, hC, hCr⟩
+    obtain ⟨ell, hc⟩ := hcall
+    rw [tr.state_succ_of_call hc]
+    rcases recLock_iff.1 (call_reclock hr hini hy hc).2 with hsame | ⟨C, hC, hCr, -⟩
+    · rw [hsame]
+      exact ih.imp_right fun ⟨k, h₁, hk, ell, hc, C, hC, hCr⟩ =>
+        ⟨k, h₁, hk.trans (Nat.lt_succ_self m), ell, hc, C, hC, hCr⟩
+    · exact Or.inr ⟨m, hk₀m, Nat.lt_succ_self m, ell, hc, C, hC, hCr.symm⟩
 
 /-- Record provenance from a start cut. Only actual AC execution and the candidate geometry
 at calls in `[k₀, m)` are used, not the FG handler. -/
@@ -62,13 +89,13 @@ theorem record_writer_from {sp : ACParams} {FGP : Type}
     {ini : Fin sp.n → AC.ACState sp.n}
     (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U tr ini)
     (hini : ∀ y, AC.VoteStart sp.genesisRoot (ini y))
-    {y : Fin sp.n} (hy : y ∈ H) {OR O : AC.Blk sp.n FGP → Nat → Prop} {k₀ m : Nat}
-    (hkm : k₀ ≤ m) (h₀ : RecordWriter tr y OR O k₀)
+    {y : Fin sp.n} (hy : y ∈ H) {r₀ : Nat} {OR O : AC.Blk sp.n FGP → Nat → Prop} {k₀ m : Nat}
+    (hkm : k₀ ≤ m) (h₀ : RecordWriter tr y r₀ OR O k₀)
     (hOR : ∀ k, k₀ ≤ k → k < m → ∀ C s CV, AC.ResultAt tr y k s C CV → OR C s)
     (hOO : ∀ k, k₀ ≤ k → k < m → ∀ C s CV, AC.OptimisticLockAt tr y k s C CV → O C s)
     (hvi : ∀ k, k₀ ≤ k → k < m → ∀ ell, tr.CallAt y k ell → ∀ C ∈ ell.frame.tree, ∀ s,
       O C s → C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F) :
-    RecordWriter tr y OR O m := by
+    RecordWriter tr y r₀ OR O m := by
   induction m, hkm using Nat.le_induction with
   | base => exact h₀
   | succ m hk₀m ih =>
