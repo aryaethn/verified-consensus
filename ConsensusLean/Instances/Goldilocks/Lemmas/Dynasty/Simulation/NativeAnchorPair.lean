@@ -91,7 +91,7 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B X ∧
       Obligations.Growing.AnchorStepAt Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) B X := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -261,7 +261,7 @@ theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
       ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hts (x : Nat) : Q.params.toParams.slotTime x = Q.params.ts x := by
     rw [Q.params.slotTime_eq]; rfl
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision

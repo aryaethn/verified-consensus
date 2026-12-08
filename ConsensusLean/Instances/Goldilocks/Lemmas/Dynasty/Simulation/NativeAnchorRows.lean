@@ -67,7 +67,7 @@ theorem final_entry_row_fields (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
               ((Q.trace.state p m).fg.σ T.root).J)) := by
   intro T hT hTP hTe hTh z j att hz hs hjc hah _
   obtain ⟨C, hcall⟩ := hs
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -265,7 +265,7 @@ theorem final_anchor_rows_native (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
             ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).pending →
           a.fin = some (((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).hj,
             ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).J)) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -429,7 +429,7 @@ theorem final_anchor_rows_native_of_cover (Q : HealthyQueryAt S A V cfg M cap) {
   · exact final_anchor_rows_native Q hsrc ha hqa hc hxd hg hR hzd hcd hgc hcx hdx hpX ho htq
       hpar hB hBP heq hhigh hbudget hall
   exfalso
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by

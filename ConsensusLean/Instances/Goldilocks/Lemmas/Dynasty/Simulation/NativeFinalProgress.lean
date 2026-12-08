@@ -145,7 +145,7 @@ theorem final_seed_anchor_inputs (Q : FinalQueryAt S A V cfg M)
               (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
             ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
               ((Q.trace.state z r).fg.σ R.root).h) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision

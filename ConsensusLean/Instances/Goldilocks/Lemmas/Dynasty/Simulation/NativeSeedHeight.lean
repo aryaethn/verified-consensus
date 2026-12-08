@@ -24,7 +24,7 @@ theorem native_seed_height_of_reports
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let gp := (S.params (Model.pubOf run.1) hn).toParams.fg
-    let E := FGExecution.dynasty { gp with registry := policyRegistry (policy _) }
+    let E := FGExecution.dynasty { gp with registry := canonicalRegistry _ policy }
     ∀ (p : Fin (Fintype.card V)) (k : Nat) (t c d : Time)
       (Q Pr X : Blk (S.params (Model.pubOf run.1) hn))
       (h : Nat),

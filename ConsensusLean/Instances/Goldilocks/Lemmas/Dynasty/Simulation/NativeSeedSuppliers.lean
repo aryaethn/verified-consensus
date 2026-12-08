@@ -77,7 +77,7 @@ theorem final_high_origin_votes_before (Q : HealthyQueryAt S A V cfg M cap)
       AC.CastAt Q.trace.projAC y k ell e → j < e.msg.slot →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -132,7 +132,7 @@ theorem final_high_reset_row_fields (Q : HealthyQueryAt S A V cfg M cap)
           ((Q.trace.state y m).fg.σ T.root).pending →
         a.fin = some (((Q.trace.state y m).fg.σ T.root).hj,
           ((Q.trace.state y m).fg.σ T.root).J)) := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -646,7 +646,7 @@ theorem final_reset_high_origin (Q : HealthyQueryAt S A V cfg M cap)
     ∃ x r m O, Healing.Growing.HighOrigin Q.trace
       (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst x r m O ∧
       Q.trace.time r ≤ a ∧ m ≤ Q.params.slot a := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -668,7 +668,7 @@ theorem final_warm_vote_exists (Q : HealthyQueryAt S A V cfg M cap)
     ∃ w j e, Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
       AC.VoteAt Q.trace.projAC w j e ∧ e.msg.slot = u ∧
       Q.trace.time j ≤ Q.params.ts u + Q.params.Δ := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, _⟩ := final_native_regime Q hdl
   have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid c
   have h := hcs _ h0 hchi u (by linarith [Q.params.toParams.hΔ])
@@ -719,7 +719,7 @@ theorem final_seed_floor_of_unanimous (Q : HealthyQueryAt S A V cfg M cap)
       Healing.Growing.HZ Q.trace
         (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
           ((Q.trace.state y i).fg.σ B.root).h := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
