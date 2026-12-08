@@ -248,7 +248,8 @@ private theorem native_engine_ready_read_point_lastOwn (hv : rho.ExecutionValid)
   obtain ⟨hrp, hb, _, hread⟩ := native_engine_read_point_lastOwn S P rho hn hv hi
   obtain ⟨ht0, hti⟩ := now_bounds_cut S P rho hn hv v hi
   have hih := ((Model.sysOf_laws schema
-    (compiled (AsChainShape.goldilocks S P)) V).trace ⟨E, rho⟩ hv).cutTime_le_horizon i hi
+    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩
+      hv).cutTime_le_horizon i hi
   have hth : (stateAt S P rho hn v i).envelope.now ≤ rho.horizon := hti.trans hih
   have hready := ready_at_stored_now S P rho hn hv hi hc hr
   refine ⟨hrp, hb, ht0, hth, ⟨?_, ?_⟩, hread⟩

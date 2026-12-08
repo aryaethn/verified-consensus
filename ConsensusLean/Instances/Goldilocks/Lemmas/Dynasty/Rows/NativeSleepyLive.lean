@@ -25,7 +25,7 @@ set_option backward.isDefEq.respectTransparency false in
 header in that reader's confirmed engine read. -/
 theorem native_ready_read_header_mem {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
@@ -83,9 +83,9 @@ set_option backward.isDefEq.respectTransparency false in
 actual vote-role selection at the native slot. -/
 private theorem native_selected_eq {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) {t : Time} (ht : 0 ≤ t) :
-    (Model.sysExternal _ (compiled (AsChainShape.goldilocks S P)) V).selected E
+    (Model.sysExternal _ (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).selected E
         (rho.key, rho.sel) t =
       (rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot t))).map
         rho.key.toEmbedding := by
@@ -93,7 +93,8 @@ private theorem native_selected_eq {V : Type} [Fintype V] [DecidableEq V] {E : E
       (S.params (Model.pubOf E) hn).slot t := by
     have h := AC.slot_eq (S.params (Model.pubOf E) hn) ht
     omega
-  have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S P)) E).participationRole t =
+  have hrole : (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P)))
+      E).participationRole t =
       S.vote.participationKind.map
         (fun k => ShapeRole.duty ((S.params (Model.pubOf E) hn).slot t) k) := by
     rw [← hslot]
@@ -117,18 +118,20 @@ catch-up `19·ΔAC`, synchrony from genesis and committee participation on the r
 vote-role selection. -/
 private theorem native_sleepy_regime (S : Setup) (A : ContractAssumptions S) {V : Type}
     [Fintype V] [DecidableEq V] (P : ∀ n, PolicyConfig n) {E : Env V}
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy))) E)
+    (rho : Model.Run
+      (compiled (Shape.unweighted (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
-    (hs : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Sleepy
-      (shapeProgress (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).toExternal
+    (hs : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Sleepy
+      (shapeProgress (Shape.unweighted (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)))
+        V).toExternal
       (goldilocksContract A (contract_coefficients S A)) ⟨E, rho⟩) :
-    (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
+    (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
         (goldilocksContract A (contract_coefficients S A)) ⟨E, rho⟩ = 19 * E.ΔAC ∧
       rho.log.PSync rho.point 0 ∧
       rho.point.CommitteeSleepyOn
         (fun t => (rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot t))).map
           rho.key.toEmbedding) (1 / 2) 0 (19 * E.ΔAC) (5 * E.ΔAC) 0 rho.horizon := by
-  have hcD : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
+  have hcD : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
       (goldilocksContract A (contract_coefficients S A)) ⟨E, rho⟩ = 19 * E.ΔAC := by
     have h19 : (contract_catchUp S A : Nat) = 19 := rfl
     change ((contract_catchUp S A : Nat) : Time) * E.ΔAC = _
@@ -197,7 +200,7 @@ theorem native_sleepy_live (S : Setup) (A : ContractAssumptions S) (V : Type) [F
     change (s : Time) * (4 * E.ΔAC) = 4 * E.ΔAC * (s : Time)
     ring
   -- the native regime premises
-  let run : (Sys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
+  let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   have hb : Valset.PairBudget _ (AsChainShape.interface S P)
       (sys.aheadDur K.toCapabilityContract.base ⟨E, rho⟩) run := hpb
   have hahead : 0 ≤ sys.aheadDur K.toCapabilityContract.base ⟨E, rho⟩ := by
@@ -257,7 +260,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A native confirmed read of an honest bounded observation is a held block. -/
 private theorem native_read_mem_tree {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
@@ -276,7 +279,7 @@ set_option backward.isDefEq.respectTransparency false in
 of their header chains, whatever the two stores hold beyond them. -/
 private theorem native_chain_prefix {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
@@ -338,7 +341,7 @@ theorem native_sleepy_safe (S : Setup) (A : ContractAssumptions S) (V : Type) [F
   let P := cfg.policies M
   let policy := fun n => (P n).toFGPolicy
   let sp := S.params (Model.pubOf E) hn
-  let run : (Sys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
+  let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   have hΔ : (1 : Time) ≤ E.ΔAC := E.ΔAC_pos
   obtain ⟨hcD₀, hnet, hsl⟩ := native_sleepy_regime S A P rho hn hv hs
   have hcD : sys.cDur K.toCapabilityContract.base ⟨E, rho⟩ = 19 * E.ΔAC := hcD₀
