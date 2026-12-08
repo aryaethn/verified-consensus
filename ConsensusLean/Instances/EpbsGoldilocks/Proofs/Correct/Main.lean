@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPo
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutagePostWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Regime
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
@@ -325,6 +326,11 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     hfg htimeout
 
 end ReadPointsWarm
+
+/-- **ePBS Goldilocks is correct** (G4(a)): `correct_of_readPoints_warm` on the network service
+premise, which holds of every valid run (`regimeService_of_valid`). -/
+theorem correct_of_valid : EpbsGoldilocksCorrect (V := V) ep :=
+  correct_of_readPoints_warm regimeService_of_valid
 
 open Classical in
 private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)

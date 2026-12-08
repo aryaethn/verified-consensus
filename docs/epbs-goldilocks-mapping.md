@@ -17,6 +17,9 @@ are conditional economic milestones and are not correctness assumptions.
 | G2 | Synchronous builder ingress below the release threshold and erased HEAD keys: no signed payload or debit on either ledger | `Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge` |
 | G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension. Each honest read from 14Δ gives one proposer credit if the FG drain for s+1 (the slot after the original proposal) holds through that read | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
 
+G4(a) is proved without premises as `Consensus.EpbsGoldilocks.Correct.correct_of_valid`: its network
+service premise holds of every valid run (`Consensus.EpbsGoldilocks.regimeService_of_valid`).
+
 The optimistic readers in G1 and G4(b) have Goldilocks `OptimisticInclusion`'s scope:
 ready at the cutoff and awake and AC-joined throughout the closed window ending there.
 The window is [ts(s), ts(s)+2Δ] for the G4(b) beacon and [ts(s+1), ts(s+1)+2Δ] for

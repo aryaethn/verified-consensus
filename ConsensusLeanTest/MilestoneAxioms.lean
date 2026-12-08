@@ -222,6 +222,10 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 /-- info: 'Consensus.EpbsGoldilocks.Correct.finalAccountable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.Correct.finalAccountable
 
+-- ePBS Goldilocks G4(a), correctness with the network service premise proved.
+/-- info: 'Consensus.EpbsGoldilocks.Correct.correct_of_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.Correct.correct_of_valid
+
 -- ePBS Goldilocks G4(c), payment erasure: a protected statement, proved directly.
 /-- info: 'Consensus.EpbsGoldilocks.payment_non_interference' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.payment_non_interference

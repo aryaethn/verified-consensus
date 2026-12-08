@@ -77,6 +77,14 @@ population-sized committees only, and no certified statement reaches it. The HS 
 CS2 after the slot of `ḡ`); the healing statements over them (HR.3, HR.4, HS.1–HS.4) are retired
 (owner decision).
 
+## ePBS Goldilocks
+
+Mapping from the ePBS Goldilocks claims to the Lean names: `docs/epbs-goldilocks-mapping.md`.
+
+| Milestone | Statement | Milestone theorem | Status |
+|---|---|---|---|
+| G4(a) correctness, with the network service premise proved from the run model (`Consensus.EpbsGoldilocks.regimeService_of_valid`: the healthy, sleepy, outage and admission fields) | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect` | `Consensus.EpbsGoldilocks.Correct.correct_of_valid` | proved (standard axioms; audited through `proved_milestone_modules`, not a Challenge root) |
+
 ## Shape examples
 
 `ConsensusLean/Examples/Shape/{Bft,Streamlet,Tendermint}.lean` (not instances, not on the trusted surface): contract values with admissibility, progress-fit and
