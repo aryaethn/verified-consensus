@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
@@ -82,6 +83,46 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
   rw [projectedTrace_projAC] at hR
   rw [projectedTrace_ac_state]
   simpa only [Simulation.nativeACTrace_time_eq, ← projectedTrace_time] using hR.2.2
+
+set_option backward.isDefEq.respectTransparency false in
+/-- `final_report_of_recent_fast_lock` in the case `Φ.F ⪯ X`, with the candidate status of `B`
+from `final_held_origin_viable`: a held high target `B ⪯ X`, compatible with every bounded high
+origin and healed member, lies below the report of a bounded cut whose frame holds `X`. The
+nonempty viable tree is needed only when `B` is at or below the frame's finalized block. -/
+theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    {l : AC.Lock} (hl : l ∈ (Q.trace.projAC.state y j).locks) (hf : l.fast = true)
+    (hs : Q.params.slot (Q.trace.time j) ≤ l.slot + 2)
+    {X B : Blk Q.params} (hXr : X.root = l.block)
+    (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
+    (hX : X ∈ ell.frame.tree) (hBt : B ∈ ell.frame.tree)
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state y j).fg.σ B.root).h)
+    (hne : ell.frame.Anc B ell.frame.F → (ell.frame.viableTree ell.frame.tree).Nonempty) :
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
+  final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
+    (Or.inl ⟨hX, hBt, (final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt).imp_right
+      fun h => ⟨h, hne h⟩⟩)
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
