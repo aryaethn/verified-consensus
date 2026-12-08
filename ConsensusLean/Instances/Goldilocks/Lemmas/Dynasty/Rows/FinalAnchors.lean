@@ -13,8 +13,8 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 /-- A ready selected duty constructs an actual adjacent own acceptance, with
-its native tick position and projected readiness retained. -/
-theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+its native tick position, projected readiness and release at the slot start retained. -/
+theorem final_duty_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
@@ -23,7 +23,8 @@ theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace y q (q + 1) B ∧ B.slot = s ∧ B.proposer = y ∧
       Q.trace.time (q + 1) = Q.params.toParams.slotTime s ∧
       Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y (Q.trace.time (q + 1)) ∧
-      Q.trace.pos (q + 1) ≠ 0 := by
+      Q.trace.pos (q + 1) ≠ 0 ∧
+      Q.run.2.releases (Q.run.2.key y) (blockObj Q.params B) (Q.params.ts s) := by
   have htime : Q.grid.slotTime s = Q.params.ts s := by
     change (s : Time) * (4 * Q.run.1.ΔAC) = 4 * Q.run.1.ΔAC * (s : Time)
     ring
@@ -46,16 +47,31 @@ theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
     rw [hk, nativeACTrace_awake_iff, nativeTrace_awake_iff]
     rw [htime] at hr ht
     exact ⟨hr.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans ht⟩
-  obtain ⟨B, q, ho, hb, hp, hτ, hpos⟩ := ready_scheduled_ownProposalAt S
+  obtain ⟨B, q, ho, hb, hp, hτ, hpos, hrel⟩ := ready_scheduled_ownProposalAt_released S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
     hs he (by rw [hk]; exact hsel) hh hc hw
   rw [hk] at ho hp
   have ht' : Q.trace.time (q + 1) = Q.params.toParams.slotTime s := hτ
-  refine ⟨B, q, ho, hb, hp, ht', ?_, hpos⟩
+  refine ⟨B, q, ho, hb, hp, ht', ?_, hpos, hrel⟩
   rw [ht']
   change Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y (Q.params.ts s)
   rw [← htime]
   exact final_ready_projected Q ht hr
+
+/-- A ready selected duty returns its own accepted proposal (`final_duty_own_released`
+without the release). -/
+theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+    {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
+    (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
+    (hsel : y ∈ Q.run.2.sel (.proposer s))
+    (hr : Q.run.2.point.Ready Q.duration (Q.run.2.key y) (Q.grid.slotTime s)) :
+    ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace y q (q + 1) B ∧ B.slot = s ∧ B.proposer = y ∧
+      Q.trace.time (q + 1) = Q.params.toParams.slotTime s ∧
+      Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y (Q.trace.time (q + 1)) ∧
+      Q.trace.pos (q + 1) ≠ 0 := by
+  obtain ⟨B, q, ho, hb, hp, ht', hready, hpos, -⟩ := final_duty_own_released Q hs ht hsel hr
+  exact ⟨B, q, ho, hb, hp, ht', hready, hpos⟩
 
 private theorem final_four_own (Q : FinalQueryAt S A V cfg M) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat), ∀ a,
