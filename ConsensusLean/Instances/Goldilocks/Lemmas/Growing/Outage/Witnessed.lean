@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.G4
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Embed
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.WitnessedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.VoteFrame
@@ -61,25 +62,8 @@ honesty at `t_i` and `U = tr.HonestBlocksAt H`. -/
 theorem witnessedRead_at (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) (i : Nat) :
     KStore.WitnessedRead (goldilocksNode sp).genesisPayload
-      (fun x k => KStore.ofStore (tr.state x k).fg) (H (tr.time i)) i (tr.HonestBlocksAt H) := by
-  have hm := hrun.time_mono
-  have hd := hrun.time_nonneg i
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hsub : ∀ x ∈ H (tr.time i), ∀ k ≤ i,
-      (KStore.ofStore (tr.state x k).fg).tree ⊆ tr.HonestBlocksAt H :=
-    fun x hx k hk B hB => ⟨x, k, tr.time i, hd, fun k' hk' => hm (by omega), hx, hB⟩
-  have hK : KStore.HonestKept (fun x k => KStore.ofStore (tr.state x k).fg) (H (tr.time i)) i ⊆
-      tr.HonestBlocksAt H := by
-    intro B hB
-    obtain ⟨x, hx, k, hk, hBK⟩ := KStore.mem_honestKept.1 hB
-    rw [KStore.ofStore_keptSet] at hBK
-    exact hsub x hx k hk hBK
-  refine ⟨fun x hx k hk => KStore.wReachable_ofStore
-      (Healing.Growing.fg_reachable_at hrun hd (fun k' hk' => hm (by omega)) hx),
-    hsub, hU, fun B hB => (honestAt_genesis_anc hrun hB).2, fun B hB C hC he => ?_⟩
-  have hB' : B ∈ tr.HonestBlocksAt H := hB.elim id fun h => hK h
-  have hC' : C ∈ tr.HonestBlocksAt H := hC.elim id fun h => hK h
-  exact hU.1 hB' hC' he
+      (fun x k => KStore.ofStore (tr.state x k).fg) (H (tr.time i)) i (tr.HonestBlocksAt H) :=
+  witnessedRead_by hrun hnc (hrun.time_nonneg i) fun _ hk => hrun.time_mono hk.le
 
 variable (D : OutageLockPremises tr H proposer dg ini)
 

@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Witnessed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
@@ -28,11 +29,12 @@ public section
 Inside lock safety's cut induction, at a vote of slot `q + 1 > r` at cut `k`, by a node honest
 then, from `OutageLockInv D i` (`k ≤ i`) and receiver service from `b₁`:
 
-* `viable_at_vote_of_lo_at` (G4): under Lo, `P` is viable at the vote: the witness head is
-  frozen (`honest_head_accepted_after_at`), and below the floor the `h_max` carrier's floor entry
-  is above `P` with a source extended by a slot-`≤ q` vote (`rows_supported_at`), whose head is
-  frozen and viable;
-* `outage_s5_inner_at` (INV): root cover, Hi (`vote_extends_of_hi_at`), or Lo with the batch walk.
+* `viable_at_vote_of_lo_at` (G4 from today's rows, no longer on the INV path): under Lo, `P` is
+  viable at the vote: the witness head is frozen (`honest_head_accepted_after_at`), and below the
+  floor the `h_max` carrier's floor entry is above `P` with a source extended by a slot-`≤ q` vote
+  (`rows_supported_at`), whose head is frozen and viable;
+* `outage_s5_inner_at` (INV): root cover, or the batch walk in both Hi and Lo, with `P` viable at
+  the vote by the witnessed G4 (`viable_at_vote_witnessed_at`; no G3′).
   For `q > r` the batch is every slot-`q` vote (each extends `P` by induction on the cut), counted
   at the voter's cut (`vote_extends_of_batch_at`, `faults_lt_voters`). For `q = r` the batch is the
   members of the holders `A₀` in the slot-`r` committee `K_r`: the voters honest at the vote's time
@@ -248,7 +250,8 @@ theorem OutageLockInv.mono {i k : Nat} (h : OutageLockInv D i) (hk : k ≤ i) :
 
 /-- **INV, the inner cut induction**: from the invariant at the cuts before `i` and receiver
 service from `b₁`, every vote at a cut `≤ i` of a slot after `r`, by a node honest at its cut,
-extends `P`. Root cover, Hi (H1) or Lo (G4 and the batch walk). For `q > r` the slot-`q` votes all
+extends `P`. Root cover, or the batch walk in Hi and Lo alike, with the witnessed G4
+(`viable_at_vote_witnessed_at`). For `q > r` the slot-`q` votes all
 extend `P` by induction and are counted at the voter's cut; for `q = r` the holders `A₀` is counted
 against `(H z)ᶜ ∪ W` at `z ≥ t_k`. -/
 theorem outage_s5_inner_at
@@ -288,10 +291,7 @@ theorem outage_s5_inner_at
     exact ⟨Hd, hΦU hHd, hHdr, hPF.trans (hFℓ ▸ Anc.mono hΦU (hΦ.rooted.2 Hd hHd))⟩
   have hFP : Anc (tr.HonestBlocksAt H) (tr.state y k).fg.F D.P :=
     ((hinvk.caches_at_cut le_rfl hy).1).resolve_right hPF
-  -- Hi
-  by_cases hHi : HiAt tr H D.P y k
-  · exact vote_extends_of_hi_at D hinvk hy hcast hHi hL
-  -- Lo: a carried batch extending `P`
+  -- Hi or Lo: a carried batch extending `P`, viable at the vote by the witnessed G4
   have hcarry : ∀ SX : Set (Fin sp.n), (∀ x ∈ SX, ∀ j e', HVoteAt tr H x j e' →
       e'.msg.slot = q → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P) →
       AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y k e q
@@ -303,7 +303,8 @@ theorem outage_s5_inner_at
     exact ⟨x, j, e', hve, rfl, hvs, Hd, hHd, hHdr, hFℓ ▸ hFP.trans hPHd⟩
   have hviab : (∃ x j e', HVoteAt tr H x j e' ∧ e'.msg.slot = q ∧
       AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P) → AC.ViableAtVote ℓ e (q + 1) D.P :=
-    viable_at_vote_of_lo_at D hinvk hy (hS y) hcast hs hrq hHi hFP
+    fun ⟨x, j, e', hve, hvs, hext⟩ => viable_at_vote_witnessed_at D hinvk hy (hS y) hcast hs hrq
+      hFP (Or.inr ⟨x, j, e', hve, hvs.le, hext⟩)
   rcases hrq.lt_or_eq with hrq' | rfl
   · -- `q > r`: every earlier slot-`q` vote extends `P` (induction), counted at the voter's cut
     have hall : ∀ x j e', j < k → HVoteAt tr H x j e' → e'.msg.slot = q →

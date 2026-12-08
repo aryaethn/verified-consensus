@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Candidate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.WitnessedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
@@ -138,10 +139,8 @@ theorem reader_frame_by (hinv : ∀ i, OutageLockInv D i) {y : Fin sp.n} {m : Na
   refine ⟨?_, fun hBt => ?_⟩
   · change Compatible _ (tr.state y m).fg.F B
     exact compatible_of_anc_right hU hBP hcaches.1
-  have hsrc := rows_sourced_by D.hrun D.hnc (B := D.P)
-    (fun x k hk hx => (hinv m).sources x k hk hx) ht0 hm hy
-  rcases held_candidate_of_rows_by D.hrun D.hnc ht0 hm hy hf hsrc
-    (fun _ h => compatible_of_anc_right hU hBP h) hBt with h | h
+  rcases held_candidate_witnessed_by D.hrun D.hnc ht0 hm hy hf
+    (fun x k hk hx => (hinv m).sources x k hk hx) hBP hBt with h | h
   · exact Or.inl (h.trans ((AC.anc_getAnchor hΦ
       (liveBlocks_chain_by D.hrun D.hnc ht0 hm hy τ)).2 _ (Or.inr rfl)))
   · exact Or.inr h

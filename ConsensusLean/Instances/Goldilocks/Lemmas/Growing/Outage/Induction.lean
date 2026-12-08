@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.WitnessedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
@@ -341,9 +342,8 @@ theorem outage_lock_inv_at (D : OutageLockPremises tr H proposer dg ini) (hS5 : 
       · have hi0 := hrun.time_nonneg i
         have hi := before_succ hrun i
         have hf := D.two_faults_lt_at hy' hc
-        have hrows := rows_sourced_by hrun D.hnc hsrc hi0 hi hy'
-        exact ⟨caches_compatible_by hrun D.hnc hi0 hi hy' hf D.hP.1 hrows,
-          held_candidate_of_rows_by hrun D.hnc hi0 hi hy' hf hrows (fun _ h => h)⟩
+        exact ⟨caches_compatible_witnessed_by hrun D.hnc hi0 hi hy' hf D.hP.1 hsrc,
+          held_candidate_witnessed_by hrun D.hnc hi0 hi hy' hf hsrc .refl⟩
       · rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩]
         have ht' : ∀ k < i, tr.time k ≤ t := fun k hk => ht k (by omega)
         exact ⟨hinv.caches y i t le_rfl ht0 ht' hy, hinv.viable y i t le_rfl ht0 ht' hy⟩

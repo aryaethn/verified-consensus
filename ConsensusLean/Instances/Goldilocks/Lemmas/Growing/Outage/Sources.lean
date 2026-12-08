@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 
@@ -59,20 +60,25 @@ theorem source_compatible_at {ini}
   have hCB : ℓ.frame.Anc C B₀ := hCa.trans hva
   exact compatible_of_anc_left hU (hCB.mono hΦU) hLB
 
-/-- **The rows are sourced by compatible blocks, at a read time**: with every FG source, at a cut
+/-- **The rows are sourced by compatible blocks, with their signing records, at a read time**:
+with every FG source, at a cut
 before `n` of a node honest then, compatible with `B`, every attestation of the tree at cut `n` of
 a node honest at a time `t ≥ 0` after every cut before `n`, by a validator honest at `t`, has a
-source compatible with `B`, held by that validator at its signing cut. -/
-theorem rows_sourced_by {ini}
+source compatible with `B`, held by that validator at its signing cut before `n`, with the
+attestation's height and entry (`createAtt_some`). -/
+theorem rows_sourced_signed_by {ini}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {B : AC.Blk sp.n (List (FG.Att sp.n))} {n : Nat}
     (hsrc : ∀ x k, k < n → x ∈ H (tr.time k) → ∀ ℓ C, AC.ToFGAt tr.projAC x k ℓ C →
       Compatible (tr.HonestBlocksAt H) C B)
     {y : Fin sp.n} {t : Time} (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) (hy : y ∈ H t) :
-    HonestRowsSourcedBy tr H (fun D => Compatible (tr.HonestBlocksAt H) D B) y n t := by
+    ∀ X ∈ (tr.state y n).fg.tree, ∀ a ∈ X.fgPayload, a.val ∈ H t →
+      ∃ src, Compatible (tr.HonestBlocksAt H) src B ∧ ∃ k < n,
+        src ∈ (tr.state a.val k).fg.tree ∧ ((tr.state a.val k).fg.σ src.root).Th = a.T ∧
+        ((tr.state a.val k).fg.σ src.root).h = a.h := by
   have hm := hrun.time_mono
   have hr := hrun.upTo ht0
-  refine honestRowsSourcedBy_iff.2 fun X hX a ha hav => ?_
+  intro X hX a ha hav
   obtain ⟨m, hmn, -, k, hkm, src, hcall⟩ :=
     honest_row_signed_before hr (hnc.upTo _) hy (by rw [Trace.upTo_state tr y ht]; exact hX) ha
       hav
@@ -96,11 +102,27 @@ theorem rows_sourced_by {ini}
     exact h'.1
   have hR := fg_reachable hr.toLocalRun hav (j + 1)
   rw [Trace.upTo_state tr a.val hjt] at hR
-  obtain ⟨⟨E, -, hEr, -, -, hET⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hR _ hst'
-  have hT := createAtt_T (hrun.cutLaw a.val (j + 1) _ hcall hav1).1
+  obtain ⟨⟨E, -, hEr, -, hEh, hET⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hR _ hst'
+  have hatt := (hrun.cutLaw a.val (j + 1) _ hcall hav1).1
+  have hT := createAtt_T hatt
+  have hH := (FG.Record.createAtt_some hatt).2.2.1
   rw [← hEr, hET] at hT
-  exact ⟨src, hsrc a.val j (by omega) hav' ℓ src hto,
-    isHonestSourceAt_iff.2 ⟨a.val, j + 1, hav, hjt, hst', hT.symm⟩⟩
+  rw [← hEr, hEh] at hH
+  exact ⟨src, hsrc a.val j (by omega) hav' ℓ src hto, j + 1, hj1, hst', hT.symm, hH.symm⟩
+
+/-- **The rows are sourced by compatible blocks, at a read time** (`rows_sourced_signed_by`
+without the signing record). -/
+theorem rows_sourced_by {ini}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {B : AC.Blk sp.n (List (FG.Att sp.n))} {n : Nat}
+    (hsrc : ∀ x k, k < n → x ∈ H (tr.time k) → ∀ ℓ C, AC.ToFGAt tr.projAC x k ℓ C →
+      Compatible (tr.HonestBlocksAt H) C B)
+    {y : Fin sp.n} {t : Time} (ht0 : 0 ≤ t) (ht : ∀ k < n, tr.time k ≤ t) (hy : y ∈ H t) :
+    HonestRowsSourcedBy tr H (fun D => Compatible (tr.HonestBlocksAt H) D B) y n t := by
+  refine honestRowsSourcedBy_iff.2 fun X hX a ha hav => ?_
+  obtain ⟨src, hc, k, hk, hst, hT, -⟩ :=
+    rows_sourced_signed_by hrun hnc hsrc ht0 ht hy X hX a ha hav
+  exact ⟨src, hc, isHonestSourceAt_iff.2 ⟨a.val, k, hav, fun k' hk' => ht k' (by omega), hst, hT⟩⟩
 
 /-- **`Σ.J` is compatible with a block compatible with every source satisfying `G`**, at a cut
 `i` of a node honest at a time `t ≥ 0` after every cut before `i`, with `2 f_t < n`. The
