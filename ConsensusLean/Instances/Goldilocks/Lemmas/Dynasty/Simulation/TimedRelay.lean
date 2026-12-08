@@ -132,7 +132,8 @@ theorem projectedTrace_post_carrier_accepted_before_upTo (hv : rho.ExecutionVali
     (hnet : rho.log.Delivers rho.point
       (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {τ : Time}
-    {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea)
     (htime : ea.time = τ)
     {o : Wire (Fintype.card V) S.vote}
@@ -266,7 +267,8 @@ theorem projectedTrace_post_carrier_relay_upTo (hv : rho.ExecutionValid)
     (hnet : rho.log.Delivers rho.point
       (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {τ : Time}
-    {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (htime : ea.time = τ)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v (a + 1)).fg.tree o)

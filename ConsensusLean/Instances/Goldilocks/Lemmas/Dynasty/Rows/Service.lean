@@ -15,7 +15,7 @@ sleepy service on the original projected history and historical honest set, up
 to any deadline bound `b` at which delivery holds. -/
 theorem native_sleepyServiceBefore_upTo {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {b : Time} (hbh : b ≤ rho.horizon)
     (hnet : rho.log.Delivers rho.point

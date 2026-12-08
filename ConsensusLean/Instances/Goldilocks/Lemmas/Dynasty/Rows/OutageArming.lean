@@ -31,7 +31,7 @@ open Shape Goldilocks.AsChainShape Compose.Growing
 
 variable {V : Type} [Fintype V] [DecidableEq V]
   (S : Setup) (P : ∀ n, PolicyConfig n)
-  (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+  (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
   (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
   (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
   (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
