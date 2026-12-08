@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Rows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
 public section
 
@@ -37,10 +38,7 @@ theorem J_eq_of_cache_hj_eq_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.R
     (hsafe : ∀ a b, (∃ Y ∈ st₁.tree, a ∈ Y.fgPayload) → (∃ Y ∈ st₂.tree, b ∈ Y.fgPayload) →
       a.val ∈ V → ¬ FG.slashable a b)
     (he : st₁.hj = st₂.hj) : st₁.J = st₂.J := by
-  obtain ⟨-, hJ₁, -, ⟨B₁, hB₁, hB₁J, hB₁hj⟩, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hR₁
-  obtain ⟨-, hJ₂, -, ⟨B₂, hB₂, hB₂J, hB₂hj⟩, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hR₂
-  have h := Goldilocks.Store.J_eq_of_hj_eq_of_safe hR₁ hR₂ hV hsafe hB₁ hB₂ (by omega)
-  exact hU.1 (hsub₁ hJ₁) (hsub₂ hJ₂) (hB₁J.symm.trans (h.trans hB₂J))
+  exact Consensus.ProtocolBlocks.J_eq_of_cache_hj_eq_of_safe hR₁ hR₂ hU hsub₁ hsub₂ hV hsafe he
 
 /-- **`Σ.F` below every block of state height `> h_j`** (store-level G1.2). -/
 theorem F_anc_of_hj_lt_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable acp₀)
@@ -53,24 +51,7 @@ theorem F_anc_of_hj_lt_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reacha
       a.val ∈ V → ¬ FG.slashable a b)
     {B : NodeBlock P ACP} (hB : B ∈ st₂.tree) (hlt : st₁.hj < (st₂.σ B.root).h) :
     st₂.Anc st₁.F B := by
-  have hcoh : Coherent st₁.tree := hU.mono hsub₁
-  have hg := genesis_mem hR₁
-  obtain ⟨hFm, -, hFJ, -, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
-    Goldilocks.Store.cache_invariants _ _ _ _ hR₁
-  have hgF : st₁.Anc (P.genesisBlock acp₀) st₁.F :=
-    (Goldilocks.Store.accepted_tree _ _ _ _ hR₁).2.2.2 _ hFm
-  have hgen : st₁.F.root = P.genesisRoot → st₂.Anc st₁.F B := fun he => by
-    rw [hcoh.1 hFm hg he]
-    exact (Goldilocks.Store.accepted_tree _ _ _ _ hR₂).2.2.2 B hB
-  rcases fin_pair_self_entry hR₁ hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
-  · exact hgen (hBfF.symm.trans he)
-  obtain rfl : W = st₁.F := hcoh.1 hW hFm (hWr.trans hBfF)
-  rcases Goldilocks.Store.J_self_entry hR₁ with ⟨hEg, -⟩ | ⟨hEh, -⟩
-  · rw [hEg] at hFJ
-    exact hgen (congrArg Block.root (Anc.antisymm hcoh hFJ hgF))
-  have h₁ := h_le_of_store_anc hR₁ hFJ
-  exact Goldilocks.Store.finalized_anc_of_safe hR₁ hR₂ hU hsub₁ hsub₂ hV hsafe hBf hFm
-    hBfF.symm hB (by omega)
+  exact Consensus.ProtocolBlocks.F_anc_of_hj_lt_of_safe hR₁ hR₂ hU hsub₁ hsub₂ hV hsafe hB hlt
 
 end Store
 

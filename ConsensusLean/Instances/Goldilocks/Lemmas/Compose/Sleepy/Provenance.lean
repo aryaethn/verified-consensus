@@ -19,6 +19,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourceProvenance
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
 
 public section
 
@@ -180,8 +181,8 @@ theorem cache_quorum {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) :
     ∀ X ∈ ({st.J, st.F} : Set (NodeBlock P ACP)), X.root = P.genesisRoot ∨
       ∃ Q : Finset (Fin P.n), P.fg.q ≤ Q.card ∧ ∀ v ∈ Q,
-        ∃ Z ∈ st.tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root :=
-  Store.CacheProvenance.cache_quorum hr
+        ∃ Z ∈ st.tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root := by
+  exact Consensus.ProtocolBlocks.cache_quorum hr
 
 /-- The record names a held genesis or an actual origin strictly before this cut. -/
 theorem record_origin_before {ini} (hrun : GoldilocksRun proposer dg H tr ini)
@@ -211,19 +212,6 @@ theorem lock_origin {ini} (hrun : GoldilocksRun proposer dg H tr ini)
 /-- An ancestor of an actual AC origin strictly before the cut, or genesis. -/
 private def Before (i : Nat) (B : AC.Blk sp.n (List (FG.Att sp.n))) : Prop :=
   B.root = sp.genesisRoot ∨ ∃ C s, OriginBefore tr H C s i ∧ Anc (tr.HonestBlocks H) B C
-
-private theorem before_mono {i j : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hij : i ≤ j) (h : Before (tr := tr) (H := H) i B) : Before (tr := tr) (H := H) j B := by
-  rcases h with hg | ⟨C, s, hC, hBC⟩
-  · exact Or.inl hg
-  · obtain ⟨x, hx, k, hk, CV, ho⟩ := originBefore_iff.1 hC
-    exact Or.inr ⟨C, s, originBefore_iff.2 ⟨x, hx, k, lt_of_lt_of_le hk hij, CV, ho⟩, hBC⟩
-
-private theorem before_anc {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {i : Nat} {A B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hA : A ∈ tr.HonestBlocks H) (hAB : Anc (tr.HonestBlocks H) A B)
-    (hB : Before (tr := tr) (H := H) i B) : Before (tr := tr) (H := H) i A :=
-  chain_of_anc (honest_coherent hrun hnc) (honest_genesis_anc hrun hA).1 hA hAB hB
 
 /-- Cache quorums refer to earlier signed rows; sources use the cache at their cut, and rows
 use the source at the preceding cut. This order also covers finalized fallback sources. -/

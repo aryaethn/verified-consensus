@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 
 public section
 
@@ -23,27 +24,20 @@ variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 /-- The state of a held block is above its justification: `h_j < h`. -/
 theorem hj_lt_h (hr : st.Reachable acp₀) {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
     (st.σ B.root).hj < (st.σ B.root).h := by
-  obtain ⟨c, -, -, -, hc⟩ := Goldilocks.Store.chain_state_of_chain P ACP acp₀ _ hr B hB
-  exact (FG.chain_invariants P.fg _ _ hc).2.2.1
+  exact Consensus.ProtocolBlocks.hj_lt_h hr hB
 
 /-- The justification of a held block's state names a held ancestor: genesis, or the entry of
 the justified height. -/
 theorem J_entry_of_reachable (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
     ∃ E ∈ st.tree, E.root = (st.σ W.root).J ∧ st.Anc E W ∧ (E = P.genesisBlock acp₀ ∨
       ((st.σ E.root).h = (st.σ W.root).hj ∧ (st.σ E.root).Th = E.root)) := by
-  obtain ⟨E, hE, hEr, hEW, hcase⟩ := Goldilocks.Store.J_entry_hj P ACP hr hW
-  exact ⟨E, hE, hEr, hEW, hcase.imp And.left id⟩
+  exact Consensus.ProtocolBlocks.J_entry_of_reachable hr hW
 
 /-- The block named by a justification has at least its recorded height, including genesis. -/
 theorem J_height_le (hr : st.Reachable acp₀) {W J : NodeBlock P ACP}
     (hW : W ∈ st.tree) (hJ : J ∈ st.tree) (hJr : J.root = (st.σ W.root).J) :
     (st.σ W.root).hj ≤ (st.σ J.root).h := by
-  obtain ⟨E, hE, hEr, -, hcase⟩ := Goldilocks.Store.J_entry_hj P ACP hr hW
-  obtain rfl : E = J := (Goldilocks.Store.accepted_tree P ACP acp₀ _ hr).2.1.1
-    hE hJ (hEr.trans hJr.symm)
-  rcases hcase with ⟨-, hh⟩ | ⟨hh, -⟩
-  · rw [hh]; exact Nat.zero_le _
-  · exact hh.ge
+  exact Consensus.ProtocolBlocks.J_height_le hr hW hJ hJr
 
 /-- **The prefix-local quorum-free core** (the counting of
 `Store.quorum_free_entries` at one store). If no honest signer has an attestation naming `E` on a
@@ -53,8 +47,8 @@ theorem entry_kept (hr : st.Reachable acp₀) {H : Set (Fin P.n)} (hq : Hᶜ.nca
     {E : NodeBlock P ACP}
     (hE : ∀ W ∈ st.tree, ∀ a ∈ W.fgPayload, a.T = E.root → a.val ∉ H)
     {A X : NodeBlock P ACP} (hAX : st.Anc A X) (hATh : (st.σ A.root).Th = E.root) :
-    (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = E.root :=
-  Goldilocks.Store.entry_kept P ACP hr hq hE hAX hATh
+    (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = E.root := by
+  exact Consensus.ProtocolBlocks.entry_kept hr hq hE hAX hATh
 
 /-- **A high `Σ.J` is compatible with `B`** when, for every high entry of
 the store that conflicts with `B`, no honest signer has an attestation naming it on a block of
@@ -66,17 +60,7 @@ theorem J_compatible_of_rows (hr : st.Reachable acp₀) {H : Set (Fin P.n)}
     (hrow : ∀ E ∈ st.tree, Hz + 1 ≤ (st.σ E.root).h → (st.σ E.root).Th = E.root →
       ¬ Compatible U E B → ∀ W ∈ st.tree, ∀ a ∈ W.fgPayload, a.T = E.root → a.val ∉ H)
     (hj : Hz + 1 ≤ st.hj) : Compatible U st.J B := by
-  obtain ⟨-, hJ, -, ⟨Bj, hBj, hBjJ, hBjhj⟩, -⟩ :=
-    Goldilocks.Store.cache_invariants P ACP acp₀ st hr
-  obtain ⟨E, hE, hEr, hEBj, hcase⟩ := J_entry_of_reachable hr hBj
-  obtain rfl : E = st.J := hU.1 (hsub hE) (hsub hJ) (hEr.trans hBjJ)
-  rcases hcase with he | ⟨hEh, hETh⟩
-  · rw [he]
-    exact Or.inl hgB
-  · by_contra hc
-    have h₁ := (entry_kept hr hq (hrow _ hE (by omega) hETh hc) hEBj hETh).1
-    have h₂ := hj_lt_h hr hBj
-    omega
+  exact Consensus.ProtocolBlocks.J_compatible_of_rows hr hq hU hsub hgB hrow hj
 
 end Store
 

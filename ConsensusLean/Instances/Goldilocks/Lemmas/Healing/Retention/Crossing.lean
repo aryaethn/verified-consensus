@@ -4,6 +4,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Crossing
 
 public section
 
@@ -30,11 +31,8 @@ theorem finalized_anc_of_lt_fg (hr : FGLocalRun acp₀ H U tr) (hH : Hᶜ.ncard 
     (hX : X ∈ (tr.store y k).tree) (hF : F ∈ (tr.store y k).tree)
     (hFr : F.root = ((tr.store y k).σ X.root).F) (hW : W ∈ (tr.store z m).tree)
     (hlt : ((tr.store y k).σ X.root).hF < ((tr.store z m).σ W.root).h) :
-    Goldilocks.Anc U F W :=
-  (Store.finalized_anc_of_safe (Goldilocks.Store.store_reachable hr hy k)
-    (Goldilocks.Store.store_reachable hr hz m) hr.coherent (hr.tree_subset y hy k)
-    (hr.tree_subset z hz m) hH (held_atts_safe hr hy hz k m) hX hF hFr hW hlt).mono
-    (hr.tree_subset z hz m)
+    Goldilocks.Anc U F W := by
+  exact Consensus.ProtocolBlocks.finalized_anc_of_lt_fg hr hH hy hz hX hF hFr hW hlt
 
 end Consensus.Goldilocks.Healing
 
