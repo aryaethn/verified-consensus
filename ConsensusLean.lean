@@ -2073,6 +2073,8 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Liv
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Realizable
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Safe
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Main
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.VoteDeadline
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Obligations.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main

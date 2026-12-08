@@ -6,8 +6,9 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Gol
 /-! # Forward-secure vote keys at the node level: vocabulary
 
 The ordinary adversary of the growing-fault runs holds a compromised validator's key and signs
-anything with it, including a vote that claims an earlier slot (`Growing.LocalRunWith.msg_unforgeable`
-reads the signer's honesty at the receipt time; `docs/decisions.md` §"Adversary growth"). A
+anything with it, including a vote that claims an earlier slot
+(`Growing.LocalRunWith.msg_unforgeable` reads the signer's honesty at the receipt time;
+`docs/decisions.md` §"Adversary growth"). A
 **forward-secure** vote key cannot sign for a slot once that slot's signing deadline has passed:
 a validator still honest at the deadline of slot `s` never lets anyone else sign a slot-`s` vote.
 
