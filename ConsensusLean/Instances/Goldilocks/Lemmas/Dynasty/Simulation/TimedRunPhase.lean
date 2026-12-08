@@ -44,7 +44,8 @@ private theorem projectedTrace_private_group_phase (hv : rho.ExecutionValid)
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
     (hp : ¬ (S.params (pubOf E) hn).toParams.IsPublic t)
     (hg : (projectedTrace S epochOf rho hn).GroupAtWith
-      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg) y j t tag) :
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+          y j t tag) :
     ∃ i a e, rho.events[i]? = some e ∧ j = nativeCutMap S epochOf rho hn i + a ∧ e.time = t ∧
       (tag.phase = 0 ∧ e.phase = 0 ∨ tag.phase = 2 ∧ 0 < e.phase) ∧
       a < (nativeEventAddresses S epochOf rho hn i).length := by
@@ -77,7 +78,8 @@ theorem projectedTrace_phase_order (hv : rho.ExecutionValid)
     (hg : (projectedTrace S epochOf rho hn).GroupAtWith
       (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg) y j t tag)
     (hg' : (projectedTrace S epochOf rho hn).GroupAtWith
-      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg) y' j' t tag')
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+          y' j' t tag')
     (hj : j < j') : tag.phase ≤ tag'.phase := by
   by_cases hp : (S.params (pubOf E) hn).toParams.IsPublic t
   · exact nativeTrace_phase_order S epochOf rho hn (projectedTrace S epochOf rho hn)

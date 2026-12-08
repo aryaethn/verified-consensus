@@ -225,7 +225,8 @@ theorem nativeTrace_group_signing (hv : rho.ExecutionValid)
   refine ⟨nativeCutMap S epochOf rho hn i, _, _, ⟨hg, hlo, ?_⟩, ?_, ?_⟩
   · have hlabel := nativeTrace_at S epochOf rho hn he
       (List.getElem?_eq_getElem (show 0 < (timedCutsAt S epochOf rho hn
-        (Model.Event.tick (rho.key y) ((nativeTrace S epochOf rho hn).time k)).node i).length from by
+        (Model.Event.tick (rho.key y) ((nativeTrace S epochOf rho hn).time k)).node i).length
+            from by
           rw [nativeCutMap_succ, nativeEventAddresses_length S epochOf rho hn he] at hhi
           omega))
     have hid : tr.event k = tr.event (nativeCutMap S epochOf rho hn i) := by

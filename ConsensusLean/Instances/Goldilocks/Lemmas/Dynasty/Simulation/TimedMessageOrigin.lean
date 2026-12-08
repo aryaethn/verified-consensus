@@ -114,7 +114,8 @@ private theorem nm_act
   | poll t => rw [actCuts_poll]; exact nm_poll _ _
 omit [DecidableEq V] in
 private theorem nm_release (k : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs :
     NoMessage (releaseCuts S epochOf rho hn k nd cs) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil]; exact nm_nil
@@ -125,7 +126,8 @@ private theorem nm_release (k : Model.Key (pubOf E))
     · exact ih _
 omit [DecidableEq V] in
 private theorem nm_duty (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d :
     NoMessage (dutyCuts S epochOf rho hn v nd d) := by
   classical
   rw [dutyCuts_eq]
@@ -134,7 +136,8 @@ private theorem nm_duty (v : V)
   · exact nm_nil
 omit [DecidableEq V] in
 private theorem nm_duties (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        ds :
     NoMessage (dutiesCuts S epochOf rho hn v nd ds) := by
   induction ds generalizing nd with
   | nil => rw [dutiesCuts_nil]; exact nm_nil

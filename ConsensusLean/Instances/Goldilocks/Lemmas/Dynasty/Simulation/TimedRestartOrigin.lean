@@ -191,7 +191,8 @@ private theorem noRestart_actCuts
 omit [DecidableEq V] in
 private theorem noRestart_releaseCuts (k : Model.Key (pubOf E))
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
+    (cs : List
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
     NoRestart (releaseCuts S epochOf rho hn k nd cs) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil]; exact noRestart_nil
@@ -209,7 +210,8 @@ private theorem noRestart_dutyCuts (v : V)
   classical
   rw [dutyCuts_eq]
   split
-  · exact noRestart_append (noRestart_actCuts S epochOf hn _ _) (noRestart_releaseCuts S epochOf rho hn _ _ _)
+  · exact noRestart_append (noRestart_actCuts S epochOf hn _ _) (noRestart_releaseCuts S epochOf rho
+      hn _ _ _)
   · exact noRestart_nil
 
 omit [DecidableEq V] in
@@ -234,7 +236,8 @@ private theorem noRestart_dutiesGossipCuts (v : V) (t : Time)
 
 omit [DecidableEq V] in
 private theorem noRestart_engineTickCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     NoRestart (engineTickCuts S epochOf rho hn v t nd) := by
   rw [engineTickCuts_eq]
   split

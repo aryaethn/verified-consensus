@@ -67,7 +67,8 @@ theorem nativeACTrace_frame_in {y : Fin (Fintype.card V)} {k : Nat}
   have hcn := (nativeACTrace_callAt S epochOf rho hn y k l).mp hc
   obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hcn.2
   have hfr := (timedMicroState_ac_law S epochOf rho hn e.node i j _ l hg).1
-  have hs : (nativeTrace S epochOf rho hn).state y k = timedMicroState S epochOf rho hn e.node i j := by
+  have hs : (nativeTrace S epochOf rho hn).state y k =
+      timedMicroState S epochOf rho hn e.node i j := by
     rw [← hcn.1, hnode, hk]
     exact nativeTrace_state_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hg).1.le
   rw [hfr]
@@ -211,7 +212,8 @@ theorem nativeACTrace_localRun_honestBlocksAt (he : rho.ExecutionValid)
   · intro y k hy b hb
     refine ⟨y, 0, 0, le_rfl, ?_, ?_, ?_⟩
     · intro j hj; omega
-    · exact ha (by rw [nativeACTrace_time_eq]; exact nativeTrace_time_nonneg S epochOf rho hn he k) hy
+    · exact ha (by
+        rw [nativeACTrace_time_eq]; exact nativeTrace_time_nonneg S epochOf rho hn he k) hy
     · rw [hs]; exact hb
   · intro y k hy
     rw [nativeACTrace_time_eq] at hy

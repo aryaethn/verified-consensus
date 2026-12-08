@@ -120,7 +120,8 @@ theorem nativeTrace_call_frame (y : Fin (Fintype.card V)) (a k : Nat)
     (ha : ∀ j b, j + 1 = a →
       ¬ (nativeTrace S epochOf rho hn).CallAt y j (.fg (.block b true))) :
     match l.call with
-    | .block b => FrameStep ((nativeTrace S epochOf rho hn).state y a).fg.toStore.toFrame b l.frame ∧
+    | .block b =>
+        FrameStep ((nativeTrace S epochOf rho hn).state y a).fg.toStore.toFrame b l.frame ∧
         b.slot ≤ (S.params (pubOf E) hn).toParams.slotOf ((nativeTrace S epochOf rho hn).time k)
     | _ => l.frame = ((nativeTrace S epochOf rho hn).state y a).fg.toStore.toFrame := by
   obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2

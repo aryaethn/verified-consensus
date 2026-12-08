@@ -167,7 +167,8 @@ theorem dutyCuts_fg_proposal_origin v nd d B acc
     (hc : .fg (.block B acc) ∈ dutyCuts S epochOf rho hn v nd d) :
     ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
       .fg (.block B acc) ∈ releaseCuts S epochOf rho hn (rho.ownKey v)
-        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).1,
+        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+            nd.st d).1,
             nd.seen⟩
         (rho.signedCandidate v d
           ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
@@ -241,7 +242,8 @@ theorem native_proposal_release_input (v : V)
 
 omit [DecidableEq V] in
 private theorem releaseAll_mempool (k : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        cs :
     (Model.releaseAll _ rho.hash k nd cs).1.st.2 = nd.st.2 := by
   induction cs generalizing nd with
   | nil => rfl
@@ -254,7 +256,8 @@ private theorem releaseAll_mempool (k : Fin (Fintype.card V))
 omit [DecidableEq V] in
 theorem runDuties_mempool (v : V)
     (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     (rho.runDuties v nd ds).1.st.2 = nd.st.2 := by
   induction ds generalizing nd with
   | nil => rfl

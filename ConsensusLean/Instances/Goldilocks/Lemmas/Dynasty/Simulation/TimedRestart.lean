@@ -61,7 +61,8 @@ theorem nativeACTrace_restart_at_wake (hv : rho.ExecutionValid)
     (hs : ¬ (nativeACTrace S epochOf rho hn).awake y u)
     (hw : (nativeACTrace S epochOf rho hn).awake y v) :
     ∃ k, (nativeACTrace S epochOf rho hn).RestartAt y k ∧
-      u < (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤ v := by
+      u < (nativeACTrace S epochOf rho hn).time k ∧ (nativeACTrace S epochOf rho hn).time k ≤
+          v := by
   obtain ⟨hwv, _, hvh⟩ := (nativeTrace_awake_iff S epochOf rho hn y v).mp
     ((nativeACTrace_awake_iff S epochOf rho hn y v).mp hw)
   have hwu : E.awake (rho.key y) u = false := by
@@ -163,10 +164,12 @@ AC call of the same node. -/
 theorem nativeACTrace_sleep_at_restart (hv : rho.ExecutionValid)
     {i : Nat} {y : Fin (Fintype.card V)} {t : Time}
     (he : rho.events[i]? = some (.restart (rho.key y) t)) :
-    ∃ u : Time, 0 ≤ u ∧ u < (nativeACTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i) ∧
+    ∃ u : Time, 0 ≤ u ∧ u <
+        (nativeACTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i) ∧
       ¬ (nativeACTrace S epochOf rho hn).awake y u ∧
       ∀ j < nativeCutMap S epochOf rho hn i, ∀ l,
-        (nativeACTrace S epochOf rho hn).CallAt y j l → (nativeACTrace S epochOf rho hn).time j < u := by
+        (nativeACTrace S epochOf rho hn).CallAt y j l → (nativeACTrace S epochOf rho hn).time j <
+            u := by
   obtain ⟨_, ht⟩ := nativeACTrace_restart_at S epochOf rho hn he
   obtain ⟨ht0, _, hs⟩ := hv.restart_at_wake _ _ (List.mem_of_getElem? he)
   refine ⟨t - 1, Int.le_sub_one_of_lt ht0, ht ▸ sub_one_lt t, ?_, ?_⟩

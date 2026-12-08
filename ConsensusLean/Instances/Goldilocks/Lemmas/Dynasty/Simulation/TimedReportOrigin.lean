@@ -233,7 +233,8 @@ theorem reportLaws_dutiesGossipCuts (v : V) (t : Time)
 
 omit [DecidableEq V] in
 theorem reportLaws_engineTickCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     Node.ReportLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self t
       (nd.st.1 hn).node (engineTickCuts S epochOf rho hn v t nd) := by
   rw [engineTickCuts_eq]
@@ -258,7 +259,8 @@ theorem reportLaws_engineDeliveryCuts (v : V) (t : Time)
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
     have hr :
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process nd.st o
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
+            nd.st o
         (Model.digests rho.hash o)).1 hn) =
         AsChainShape.process (nd.st.1 hn) o (Model.digests rho.hash o) := by rfl
     simpa only [hr, hk, ht] using reportLaws_dutiesGossipCuts S epochOf rho hn v t
@@ -266,7 +268,8 @@ theorem reportLaws_engineDeliveryCuts (v : V) (t : Time)
         (Model.digests rho.hash o), nd.seen ++ [o]⟩ _
 
 theorem reportLaws_engineEventCuts (v : V)
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v) :

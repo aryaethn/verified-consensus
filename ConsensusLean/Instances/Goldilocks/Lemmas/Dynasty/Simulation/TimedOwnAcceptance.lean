@@ -51,7 +51,8 @@ private theorem scheduled_duty_fg_accept (hv : rho.ExecutionValid) (hcol : ¬ rh
     (proposalPrefix_published S epochOf rho hn hv v i s) hpnode (rho.ownKey v)
     (encodeTxs pre.st.2)
   have hg' : Model.releasable pre.seen (blockObj sp C) = true ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
+      (protoOf
+          (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).dependencies.ready
         (Model.closure pre.seen) (blockObj sp C) = true := hg
   have hrel : (rho.dutyStep v pre (.propose s hs)).2 = [blockObj sp C] :=
     proposalPrefix_duty_released S epochOf rho hn hv v i s hs hsel _ _ _ hpnode
@@ -88,7 +89,8 @@ private theorem scheduled_duty_fg_accept (hv : rho.ExecutionValid) (hcol : ¬ rh
 
 omit [DecidableEq V] in
 private theorem duties_fg_origin (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds
     {B : Blk (S.params (pubOf E) hn)} {acc : Bool}
     (hc : .fg (.block B acc) ∈ dutiesCuts S epochOf rho hn v nd ds) :
     ∃ pre post s hs, ds = pre ++ .propose s hs :: post ∧
@@ -126,12 +128,14 @@ private theorem tick_fg_accept (hv : rho.ExecutionValid) (hcol : ¬ rho.HashColl
       rw [hts] at he hh hc
       have hex : ∃ d p, ((goldilocksNode (S.params (pubOf E) hn)).proposal
           ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-          ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+          ((proposalPrefix S epochOf rho v i
+              ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
           ((S.params (pubOf E) hn).ts s)).2 = some (d, p) := by
         by_contra hnret
         have hnnone : ((goldilocksNode (S.params (pubOf E) hn)).proposal
             ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
-            ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+            ((proposalPrefix S epochOf rho v i
+                ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
             ((S.params (pubOf E) hn).ts s)).2 = none := by
           cases h : ((goldilocksNode (S.params (pubOf E) hn)).proposal
               ((proposalPrefix S epochOf rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac

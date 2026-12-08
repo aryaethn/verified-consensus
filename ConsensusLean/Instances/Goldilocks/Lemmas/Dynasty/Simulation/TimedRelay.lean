@@ -213,8 +213,8 @@ theorem projectedTrace_post_carrier_accepted_before_psync (hv : rho.ExecutionVal
       (nativeACTrace S epochOf rho hn).time k <
         (projectedTrace S epochOf rho hn).deadline y j (max τ g)
           (S.params (pubOf E) hn).Δ :=
-  projectedTrace_post_carrier_accepted_before_upTo S epochOf rho hn hv hcol le_rfl hnet v a hea htime
-    ho hdecode hs hrel hx hy hj hτ hb hd hU hsrc hreader hFB
+  projectedTrace_post_carrier_accepted_before_upTo S epochOf rho hn hv hcol le_rfl hnet v a hea
+    htime ho hdecode hs hrel hx hy hj hτ hb hd hU hsrc hreader hFB
 
 /-- A source honest at publication contributes its entire post-event tree
 to the projected honest universe, even if the next event is much later. -/

@@ -73,7 +73,8 @@ theorem nativeAddress_range (n k : Nat) (a : Nat × Nat)
       obtain ⟨i, hi, hlo, hhi, hm⟩ := ih ha
       exact ⟨i, by omega, hlo, hhi, hm⟩
     · rw [List.getElem?_append_right (Nat.le_of_not_gt hk)] at ha
-      change (nativeEventAddresses S epochOf rho hn n)[k - nativeCutMap S epochOf rho hn n]? = some a at ha
+      change (nativeEventAddresses S epochOf rho hn n)[k - nativeCutMap S epochOf rho hn n]? =
+          some a at ha
       have hlen := (List.getElem?_eq_some_iff.mp ha).1
       exact ⟨n, by omega, by omega, by rw [nativeCutMap_succ]; omega, ha⟩
 
@@ -98,7 +99,8 @@ theorem nativeAddress_add (n i j : Nat) (hi : i < n)
 theorem nativeAddress_origin {n k i j : Nat}
     (ha : (nativeAddresses S epochOf rho hn n)[k]? = some (i, j)) :
     ∃ e, rho.events[i]? = some e ∧ i < n ∧
-      k = nativeCutMap S epochOf rho hn i + j ∧ j < (timedCutsAt S epochOf rho hn e.node i).length := by
+      k = nativeCutMap S epochOf rho hn i + j ∧ j <
+          (timedCutsAt S epochOf rho hn e.node i).length := by
   obtain ⟨q, hq, hlo, hhi, hm⟩ := nativeAddress_range S epochOf rho hn n k (i, j) ha
   cases he : rho.events[q]? with
   | none => simp only [nativeEventAddresses, he, List.getElem?_nil] at hm; contradiction
@@ -141,7 +143,8 @@ theorem nativeIndex_lt {i j k l : Nat} (hij : i < j)
 post-state is the actual dynasty micro-state, with registry bookkeeping intact. -/
 noncomputable def nativeTrace :
     Trace (Fin (Fintype.card V))
-      (NodeState (goldilocksNode (S.params (pubOf E) hn)) (canonicalRegistry (Fintype.card V) epochOf))
+      (NodeState (goldilocksNode (S.params (pubOf E) hn))
+          (canonicalRegistry (Fintype.card V) epochOf))
       (Cut (goldilocksNode (S.params (pubOf E) hn))) where
   init y := (stateAt S epochOf rho hn (rho.key y) 0).node
   node k := match (nativeAddresses S epochOf rho hn rho.events.length)[k]? with
@@ -153,7 +156,8 @@ noncomputable def nativeTrace :
     | none => rho.horizon + 1
     | some (i, j) => match rho.events[i]? with
       | none => rho.horizon + 1
-      | some e => ((timedCutsAt S epochOf rho hn e.node i)[j]?).map Prod.fst |>.getD (rho.horizon + 1)
+      | some e => ((timedCutsAt S epochOf rho hn e.node i)[j]?).map Prod.fst |>.getD (rho.horizon
+          + 1)
   event k := ((nativeAddresses S epochOf rho hn rho.events.length)[k]?).map
     (fun (i, j) => Nat.pair i (nativeSegmentStart S epochOf rho hn i j))
     |>.getD (Nat.pair rho.events.length 0)
@@ -211,7 +215,8 @@ theorem nativeTrace_post_eq (k : Nat) :
 theorem nativeTrace_label_eq (k : Nat) :
     (nativeTrace S epochOf rho hn).label k =
       ((nativeAddresses S epochOf rho hn rho.events.length)[k]? >>= fun (i, j) =>
-        rho.events[i]? >>= fun e => ((timedCutsAt S epochOf rho hn e.node i)[j]?).map Prod.snd) := by
+        rho.events[i]? >>= fun e => ((timedCutsAt S epochOf rho hn
+            e.node i)[j]?).map Prod.snd) := by
   rfl
 
 theorem nativeTrace_awake_iff (y : Fin (Fintype.card V)) (t : Time) :
@@ -325,16 +330,19 @@ theorem nativeTrace_at {i j : Nat}
     let k := nativeCutMap S epochOf rho hn i + j
     (nativeTrace S epochOf rho hn).node k = rho.ownKey e.node ∧
       (nativeTrace S epochOf rho hn).time k = tc.1 ∧
-      (nativeTrace S epochOf rho hn).event k = Nat.pair i (nativeSegmentStart S epochOf rho hn i j) ∧
+      (nativeTrace S epochOf rho hn).event k = Nat.pair i
+          (nativeSegmentStart S epochOf rho hn i j) ∧
       (nativeTrace S epochOf rho hn).pos k = j - nativeSegmentStart S epochOf rho hn i j ∧
       (nativeTrace S epochOf rho hn).label k = some tc.2 ∧
-      (nativeTrace S epochOf rho hn).post k = timedMicroState S epochOf rho hn e.node i (j + 1) := by
+      (nativeTrace S epochOf rho hn).post k = timedMicroState S epochOf rho hn e.node i
+          (j + 1) := by
   have ha := nativeAddress_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hc).1
   simp [nativeTrace, ha, he, hc]
 
 theorem nativeACTrace_callAt (y : Fin (Fintype.card V)) (k : Nat)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
-    (nativeACTrace S epochOf rho hn).CallAt y k l ↔ (nativeTrace S epochOf rho hn).CallAt y k (.ac l) := by
+    (nativeACTrace S epochOf rho hn).CallAt y k l ↔ (nativeTrace S epochOf rho hn).CallAt y k
+        (.ac l) := by
   simp only [Trace.CallAt, nativeACTrace]
   cases h : (nativeTrace S epochOf rho hn).label k with
   | none => simp
@@ -424,8 +432,10 @@ theorem nativeTrace_state_at {i j : Nat}
 theorem nativeTrace_origin {k : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
     (hc : (nativeTrace S epochOf rho hn).label k = some c) :
     ∃ i j e, rho.events[i]? = some e ∧
-      (timedCutsAt S epochOf rho hn e.node i)[j]? = some ((nativeTrace S epochOf rho hn).time k, c) ∧
-      k = nativeCutMap S epochOf rho hn i + j ∧ (nativeTrace S epochOf rho hn).node k = rho.ownKey e.node := by
+      (timedCutsAt S epochOf rho hn e.node i)[j]? = some
+          ((nativeTrace S epochOf rho hn).time k, c) ∧
+      k = nativeCutMap S epochOf rho hn i + j ∧ (nativeTrace S epochOf rho hn).node k =
+          rho.ownKey e.node := by
   cases ha : (nativeAddresses S epochOf rho hn rho.events.length)[k]? with
   | none => simp [nativeTrace, ha] at hc
   | some a =>
@@ -468,13 +478,15 @@ theorem nativeACTrace_state_at {i j : Nat}
     {e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) (hj : j ≤ (timedCutsAt S epochOf rho hn e.node i).length) :
-    (nativeACTrace S epochOf rho hn).state (rho.ownKey e.node) (nativeCutMap S epochOf rho hn i + j) =
+    (nativeACTrace S epochOf rho hn).state (rho.ownKey e.node)
+        (nativeCutMap S epochOf rho hn i + j) =
       (timedMicroState S epochOf rho hn e.node i j).ac := by
   rw [nativeACTrace_state, nativeTrace_state_at S epochOf rho hn he hj]
 
 theorem nativeFGTrace_callAt (y : Fin (Fintype.card V)) (k : Nat)
     (l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))) :
-    (nativeFGTrace S epochOf rho hn).CallAt y k l ↔ (nativeTrace S epochOf rho hn).CallAt y k (.fg l) := by
+    (nativeFGTrace S epochOf rho hn).CallAt y k l ↔ (nativeTrace S epochOf rho hn).CallAt y k
+        (.fg l) := by
   simp only [Trace.CallAt, nativeFGTrace]
   cases h : (nativeTrace S epochOf rho hn).label k with
   | none => simp
@@ -631,7 +643,8 @@ theorem nativeFGTrace_exec {k : Nat}
     {l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))}
     (hc : (nativeFGTrace S epochOf rho hn).label k = some l) :
     FGLabel.StepWith (OnBlockLaw.dynasty (canonicalRegistry (Fintype.card V) epochOf)
-      (AsChainShape.encodeAC (sp := S.params (pubOf E) hn))) ((nativeFGTrace S epochOf rho hn).node k)
+      (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)))
+          ((nativeFGTrace S epochOf rho hn).node k)
       ((nativeFGTrace S epochOf rho hn).state ((nativeFGTrace S epochOf rho hn).node k) k) l
       ((nativeFGTrace S epochOf rho hn).post k) := by
   have hcall := (nativeFGTrace_callAt S epochOf rho hn _ k l).mp ⟨rfl, hc⟩
@@ -639,7 +652,8 @@ theorem nativeFGTrace_exec {k : Nat}
   have ht := nativeTrace_at S epochOf rho hn he hg
   have hl := timedMicroState_fg_law S epochOf rho hn e.node i j _ l hg
   change FGLabel.StepWith _ _ _ l
-    (((nativeTrace S epochOf rho hn).post k).fg.toStore, ((nativeTrace S epochOf rho hn).post k).record)
+    (((nativeTrace S epochOf rho hn).post k).fg.toStore,
+        ((nativeTrace S epochOf rho hn).post k).record)
   rw [nativeFGTrace_state]
   change FGLabel.StepWith _ ((nativeTrace S epochOf rho hn).node k)
     ((((nativeTrace S epochOf rho hn).state ((nativeTrace S epochOf rho hn).node k) k).fg.toStore,

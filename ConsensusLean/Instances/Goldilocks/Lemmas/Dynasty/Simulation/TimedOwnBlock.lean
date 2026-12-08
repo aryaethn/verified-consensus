@@ -329,7 +329,8 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
       Option.some.inj (hf0.symm.trans he)
     subst f
     have hqt := nativeTrace_at S epochOf rho hn hf0 hd
-    have hsame : (nativeTrace S epochOf rho hn).event k = (nativeTrace S epochOf rho hn).event q := by
+    have hsame : (nativeTrace S epochOf rho hn).event k =
+        (nativeTrace S epochOf rho hn).event q := by
       rw [hk, hat.2.2.1, hq0, hqt.2.2.1]
       simp only [nativeSegmentStart_eq, he, hpublic, ite_true]
     have hlt := Dynasty.nativeTrace_proposal_before_fg_block_same_event S epochOf rho hn hv

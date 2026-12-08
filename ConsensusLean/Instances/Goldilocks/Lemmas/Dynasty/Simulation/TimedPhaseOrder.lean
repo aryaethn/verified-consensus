@@ -90,7 +90,8 @@ theorem nativeTrace_group_phase (hv : rho.ExecutionValid)
     split at hl
     · rename_i h
       obtain ⟨e, he, ht, hph⟩ := nativeEventQuery_phase S epochOf rho hn hp h.choose_spec
-      obtain ⟨a, hj, ha, _⟩ := ((nativeEventQuery_iff S epochOf rho hn _ _ _ _ _).mp h.choose_spec).1
+      obtain ⟨a, hj, ha, _⟩ :=
+          ((nativeEventQuery_iff S epochOf rho hn _ _ _ _ _).mp h.choose_spec).1
       obtain ⟨f, hf, hnode⟩ := nativeEventQuery_origin S epochOf rho hn h.choose_spec
       cases he.symm.trans hf
       refine ⟨_, a, e, he, hj, ht, hph, ?_⟩

@@ -21,7 +21,8 @@ private theorem no_admission_append {cs ds : List (Cut (goldilocksNode
 
 omit [DecidableEq V] in
 theorem dutyCuts_private_tick_eq_nil_of_no_admission (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (hp : ¬ (S.params (pubOf E) hn).toParams.IsPublic (nd.st.1 hn).envelope.now)
     (h : deliveryTag (dutyCuts S epochOf rho hn v nd (.pollPropose t)) = none) :
     dutyCuts S epochOf rho hn v nd (.pollPropose t) = [] := by
@@ -100,7 +101,8 @@ theorem enginePrivateTick_eq_nil_of_no_admission (v : V) t
       · apply (hp _).elim
         rw [hs, ← Goldilocks.Simulation.slotTime_eq S hn s]
         exact (S.params (pubOf E) hn).toParams.slotTime_public s
-    have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+    have hlist : (protoOf
+        (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
         [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat,
           .poll t.toNat, .poll t.toNat] := by
       change (skeleton (pubOf E) S.vote).duties t = _
@@ -110,7 +112,8 @@ theorem enginePrivateTick_eq_nil_of_no_admission (v : V) t
       rw (config := { transparency := .default }) [hprop]
       rfl
     refine privateDuties_eq_nil_of_no_admission S epochOf rho hn v _
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t) ?_ hsel ?_
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t) ?_
+          hsel ?_
           ?_ hds
     · rw [hlist]
       intro d hm

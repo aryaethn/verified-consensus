@@ -68,7 +68,8 @@ theorem releaseCuts_poll (v : V)
   intro o ho
   obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp ho
   have ha :
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st (.poll u)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
+          (.poll u)).2 =
       (AsChainShape.pollBatch (S.release (pubOf E)) (st.1 hn) (u : Time)).2.map
         (fun q => (Model.Msg.data q.1, q.2)) := by
     dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -105,7 +106,8 @@ private theorem dutyStep_poll_ticked (v : V)
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   split
   · apply Model.releaseAll_invariant
-      (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State =>
+      (fun st :
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State =>
         (st.1 hn).envelope.ticked = false) rho.hash (rho.ownKey v)
     · intro st o hs ho h
       have hc := Model.releaseAll_subset _ _ _ _ o ho
@@ -115,7 +117,8 @@ private theorem dutyStep_poll_ticked (v : V)
       subst m cs
       have he : (AsChainShape.recordOwn (st.1 hn) (Model.Obj.mk
           (.signed (rho.ownKey v)
-            ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
+            ((protoOf
+                (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
               (.poll u) (.data b))) (.data b) children) hs).envelope.ticked =
           (st.1 hn).envelope.ticked := by
         unfold AsChainShape.recordOwn
@@ -148,7 +151,8 @@ theorem engineTickCuts_head (v : V) (t : Time)
   rw [engineTickCuts_eq, hw]
   simp only [ite_true]
   rw [dutiesGossipCuts_eq]
-  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
+  have hds : (protoOf
+      (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
         (skeleton (pubOf E) S.vote).proposeAt t ++ [.poll t.toNat, .poll t.toNat] := by
     change (skeleton (pubOf E) S.vote).duties t = _

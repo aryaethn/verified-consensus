@@ -23,7 +23,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 theorem native_proposal_decoded_payload_valid
-    (st : AsChainShape.State (S.params (pubOf E) hn) (canonicalRegistry (Fintype.card V) epochOf) S.vote)
+    (st : AsChainShape.State (S.params (pubOf E) hn)
+        (canonicalRegistry (Fintype.card V) epochOf) S.vote)
     (y : Fin (Fintype.card V)) (k s : Nat)
     (ha : st.node.ac = (nativeACTrace S epochOf rho hn).state y k)
     (ht : st.envelope.now = (S.params (pubOf E) hn).toParams.slotTime s)
@@ -255,7 +256,8 @@ end OwnOrigin
 
 theorem native_proposal_release_payload_valid
     (v : V)
-        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        (nd : Model.Node
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (y : Fin (Fintype.card V)) (k s : Nat) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (ha : (nd.st.1 hn).node.ac = (nativeACTrace S epochOf rho hn).state y k)
@@ -291,7 +293,8 @@ omit [DecidableEq V] in
 theorem releaseCuts_gossip_no_ac
     (key : Fin (Fintype.card V))
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) (t : Time)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+        (t : Time)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
     Cut.ac l ∉ releaseCuts S epochOf rho hn key nd
       (Model.gossipCandidates
@@ -306,15 +309,18 @@ theorem releaseCuts_gossip_no_ac
 omit [DecidableEq V] in
 theorem releaseCuts_nonproposal_no_ac
     (v : V)
-        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+        (nd : Model.Node
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (hd : ∀ s hs, d ≠ .propose s hs)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
     Cut.ac l ∉ releaseCuts S epochOf rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+          nd.st d).1,
           nd.seen⟩
       (rho.signedCandidate v d
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).2) :=
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act
+            nd.st d).2) :=
             by
   intro hc
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S epochOf rho hn _ _ _ l hc

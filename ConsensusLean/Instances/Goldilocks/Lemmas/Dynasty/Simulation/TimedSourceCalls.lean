@@ -35,7 +35,8 @@ theorem projectedTrace_sign_source {y : Fin (Fintype.card V)} {k : Nat}
       (projectedTrace S epochOf rho hn).time j = (projectedTrace S epochOf rho hn).time k ∧
       ((projectedTrace S epochOf rho hn).state y k).fg =
         ((projectedTrace S epochOf rho hn).state y j).fg := by
-  obtain ⟨j, hj, l, hl, hcall, ht, htarget, hfg⟩ := nativeTrace_sign_source S epochOf rho hn y k C signed
+  obtain ⟨j, hj, l, hl, hcall, ht, htarget, hfg⟩ :=
+      nativeTrace_sign_source S epochOf rho hn y k C signed
     ((projectedTrace_callAt S epochOf rho hn y k _).mp hc)
   refine ⟨j, hj, ⟨l, (projectedTrace_callAt S epochOf rho hn y j _).mpr hl,
     hcall, ?_⟩, ?_, ?_⟩

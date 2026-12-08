@@ -82,7 +82,8 @@ theorem projectedTrace_proposes_ownProposalAt_before (hv : rho.ExecutionValid)
         exact (List.getElem?_eq_some_iff.mp hgb).1
       have hlt := nativeIndex_lt S epochOf rho hn (l := p) hba hlen
       omega
-    · have hevent : (nativeTrace S epochOf rho hn).event k = (nativeTrace S epochOf rho hn).event q := by
+    · have hevent : (nativeTrace S epochOf rho hn).event k =
+        (nativeTrace S epochOf rho hn).event q := by
         rw [hka, hat.2.2.1, hqb, hbt.2.2.1, hba]
         have he : rho.events[a]? = some (.tick (rho.key z) t) := hba ▸ hb
         have hpublic : (S.params (pubOf E) hn).toParams.IsPublic t := by

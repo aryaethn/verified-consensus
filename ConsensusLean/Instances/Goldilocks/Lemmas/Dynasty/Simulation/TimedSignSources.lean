@@ -273,7 +273,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 omit [DecidableEq V] in
 private theorem noSign_releaseCuts (k : Model.Key (pubOf E))
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
-    (cs : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
+    (cs : List
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) :
     NoSign (releaseCuts S epochOf rho hn k nd cs) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil]; intro C signed; simp
@@ -349,7 +350,8 @@ theorem signLaws_dutiesGossipCuts (v : V) (t : Time)
 
 omit [DecidableEq V] in
 theorem signLaws_engineTickCuts (v : V) (t : Time)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
+    (nd : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) :
     Node.SignLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self t
       (nd.st.1 hn).node (engineTickCuts S epochOf rho hn v t nd) := by
   rw [engineTickCuts_eq]
@@ -374,7 +376,8 @@ theorem signLaws_engineDeliveryCuts (v : V) (t : Time)
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
     have hr :
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process nd.st o
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
+            nd.st o
         (Model.digests rho.hash o)).1 hn) =
         AsChainShape.process (nd.st.1 hn) o (Model.digests rho.hash o) := by rfl
     simpa only [hr, hk, ht] using signLaws_dutiesGossipCuts S epochOf rho hn v t
@@ -382,7 +385,8 @@ theorem signLaws_engineDeliveryCuts (v : V) (t : Time)
         (Model.digests rho.hash o), nd.seen ++ [o]⟩ _
 
 theorem signLaws_engineEventCuts (v : V)
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (w : V → Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
         (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v) :
@@ -598,7 +602,9 @@ theorem delivery_signed_poll_origin (hv : rho.ExecutionValid)
   · obtain ⟨pre, post, n, hds, hsel, hpoll⟩ :=
       dutiesGossipCuts_signed_poll_origin S epochOf rho hn v t _ _ hc
     rw
-        [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
+        [show
+            (protoOf
+            (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
         t =
       [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
         (hv.in_horizon _ (List.mem_of_getElem? he)).1] at hds

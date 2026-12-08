@@ -154,7 +154,8 @@ private theorem own_block_checks (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCo
   have hacn := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hac
   obtain ⟨l, hl, hblock⟩ := nativeTrace_accept_next S epochOf rho hn hacn
   exact ⟨held_payload_wellFormed (nativeTrace_reachable S epochOf rho hn _ _)
-    (nativeTrace_accept_mem S epochOf rho hn hacn), nativeACTrace_block_payload_valid S epochOf rho hn hv
+    (nativeTrace_accept_mem S epochOf rho hn hacn), nativeACTrace_block_payload_valid S epochOf rho
+        hn hv
       ((nativeACTrace_callAt S epochOf rho hn _ _ _).mpr hl) B hblock⟩
 
 private theorem released_block_checks (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
