@@ -3062,7 +3062,8 @@ about = "generic composition of the milestones (ShapeObligations.correct) and it
 # Milestones.Spec.Trace); Milestones.Statements.FG allows only the chain-level FG; Milestones.Statements.ComposeAnyAC
 # states C0.* for any AC; Spec.Run never allows AsChainShape, Simulation or
 # Obligations. Each allow is the full downward closure.
-# The protected layers (Spec.*, AsChainShape, Statements.Obligations) hold what the eight Challenge statements reach;
+# The protected layers (Spec.*, AsChainShape, Statements.Obligations, the ePBS Spec and Statements) hold what the nine
+# Challenge statements reach;
 # each Milestones.<L> layer (untrusted, docs/decisions.md §"Trusted surface and Challenge scope") mirrors the old layer <L>: the milestone
 # statements and the instance Spec only they reach, with <L>'s allow list plus <L> itself and the Milestones copy of
 # each entry.
@@ -6194,8 +6195,26 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.FinalWindow.Store"]
-about = "comparator solution: the review statements and the Goldilocks obligations endpoint (through its Main)"
+         "ProtocolBlocks.Lemmas.Quorum",
+         "Instances.EpbsGoldilocks.Proofs.Correct",
+         "Instances.EpbsGoldilocks.Spec",
+         "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements",
+         "ProtocolBlocks.Lemmas.Model.InjectGST",
+         "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.EpbsGoldilocks.Lemmas.Adequate",
+         "Instances.EpbsGoldilocks.Lemmas.FG",
+         "Instances.EpbsGoldilocks.Proofs.FGProjection",
+         "Instances.EpbsGoldilocks.Proofs.HeadViability",
+         "ProtocolBlocks.Proofs.ComposeAnyAC",
+         "ProtocolBlocks.Lemmas.Arithmetic",
+         "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG",
+         "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule",
+         "Instances.EpbsGoldilocks.Lemmas.Projection",
+         "Instances.EpbsGoldilocks.Proofs.LocalReadPoint"]
+about = "comparator solution: the review statements, the Goldilocks obligations endpoint and headlines (through its Main) and the ePBS headline (through Proofs.Correct.Main)"
 
 [[layer]]
 name = "Test"
@@ -6611,7 +6630,8 @@ review_root = "ConsensusLeanTest"
 challenge_module = "Challenge"
 solution_module = "Solution"
 statements_module = "ConsensusLean.Statements.Review"
-milestone_statements_modules = ["ConsensusLean.Instances.Goldilocks.Statements.Obligations"]
+milestone_statements_modules = ["ConsensusLean.Instances.Goldilocks.Statements.Obligations",
+                                "ConsensusLean.Instances.EpbsGoldilocks.Statements.Correct"]
 proved_milestone_modules = ["ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main",
                              "ConsensusLean.Instances.Goldilocks.Proofs.Growing.AC.Main",
                              "ConsensusLean.ProtocolBlocks.Proofs.FGStore.Main",

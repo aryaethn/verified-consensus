@@ -62,7 +62,7 @@ The definition also rules out vacuous protocols: a protocol that never sends any
 | Goldilocks' timing constants (catch-up, healing time, latency) | `goldilocksContract` in [`Instances/Goldilocks/Statements/Obligations.lean`](ConsensusLean/Instances/Goldilocks/Statements/Obligations.lean) |
 | the proofs | `ConsensusLean/Lemmas/`, `ConsensusLean/Proofs/`, `ConsensusLean/Instances/Goldilocks/Proofs/` |
 
-The certified result is eight Lean statements, listed in [`Challenge.lean`](Challenge.lean). The headline is `goldilocksCorrect`: Goldilocks is correct at every vote binding. The others support it:
+The certified result is nine Lean statements, listed in [`Challenge.lean`](Challenge.lean). The headline is `goldilocksCorrect`: Goldilocks is correct at every vote binding. A second headline, `epbsGoldilocksCorrectAll`, certifies ePBS Goldilocks correct, with no restriction of its valid runs, for every parameter set whose timeout is at least three times its number of FG slots, and every finite validator type (G4(a)); and, for every parameter set, the laws, non-framing, nesting and final monotonicity on every valid run, and accountable safety up to hash collisions. Every parameter set has at least two FG slots. The others support the Goldilocks headline:
 
 - `MeetsObligations`: Goldilocks meets the obligations at every vote binding, including the outage and sleepy claims;
 - `GoldilocksCorrectWithExcuses`: the headline on each single run, or an explicit binding failure (forgery, credential failure, inadmissible selection);

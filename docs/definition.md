@@ -13,8 +13,12 @@ the chain shape: slots, proposers, votes and a state machine, compiled to an L1 
 
 ## The headline statement
 
-`Challenge.lean` certifies eight statements: the five review statements below and, for Goldilocks, the endpoint
-and headline below and the headline's explicit-excuse form `GoldilocksCorrectWithExcuses`.
+`Challenge.lean` certifies nine statements: the five review statements below; for Goldilocks, the endpoint
+and headline below and the headline's explicit-excuse form `GoldilocksCorrectWithExcuses`; and the ePBS Goldilocks
+headline `EpbsGoldilocksCorrectAll` (G4(a) with no restriction of its valid runs, for every
+parameter set with `3 · fgSlots ≤ timeout`, `2 ≤ fgSlots` being the standing bound of `EpbsParams`,
+and every finite validator type; and, for every parameter set, the laws, non-framing, nesting and
+final monotonicity on every valid run, and accountable safety up to hash collisions).
 All three Goldilocks statements cover `goldilocks S` at every `S : Setup`; the endpoint includes
 the `persists`, `sleepySafe` and `sleepyLive` shape claims. The headline is `Consensus.Goldilocks.GoldilocksCorrect`, from
 `ConsensusLean/Instances/Goldilocks/Statements/Obligations.lean` (in namespace `Consensus.Goldilocks`), together

@@ -16,8 +16,8 @@ parsed):
   `import all`) or not, must have a pair (`Consensus.ReviewGuard.checkComplete`);
 * each `#guard_msgs` pins the exact axiom list (`propext`, `Classical.choice`, `Quot.sound`) of the
   review theorems, of their source theorems and of the solution's Goldilocks statements, the
-  obligations endpoint `meetsObligations` and the headline `goldilocksCorrect`
-  (whose statements are the milestone
+  obligations endpoint `meetsObligations` and the headline `goldilocksCorrect`, and of the ePBS
+  headline `epbsGoldilocksCorrectAll` (whose statements are the milestone
   definitions themselves, so they need no pair); an unfinished proof
   or a new axiom changes the message and fails the build. The other Goldilocks milestones are
   pinned, untrusted, by `ConsensusLeanTest/MilestoneAxioms.lean`. -/
@@ -67,6 +67,9 @@ run_meta do
 
 /-- info: 'Consensus.Goldilocks.goldilocksCorrectWithExcuses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.Goldilocks.goldilocksCorrectWithExcuses
+
+/-- info: 'Consensus.EpbsGoldilocks.epbsGoldilocksCorrectAll' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.epbsGoldilocksCorrectAll
 
 /-! ## Axiom pins: the source theorems -/
 

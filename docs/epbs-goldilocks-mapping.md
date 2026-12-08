@@ -6,7 +6,7 @@ are conditional economic milestones and are not correctness assumptions.
 
 | Reference | Rule or read | Statement |
 | --- | --- | --- |
-| G4(a) | Direct family on every valid run; recurrence counts designated ready self-builders, not successful proposals | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect` |
+| G4(a) | Direct family on every valid run; recurrence counts designated ready self-builders, not successful proposals | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect`; certified headline `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll` (every parameter set with `3 · fgSlots ≤ timeout` and finite validator type, with the laws, non-framing, nesting, final monotonicity and accountable safety for every parameter set) |
 | G4(b) | Refined beacon read with its bound parent status: regular at 6Δ, optimistic before 2Δ on every header. Designated self-FULL: regular at 10Δ or optimistic before 6Δ under the respective next-slot premises | `Consensus.EpbsGoldilocks.HonestProposalIncludedConfirmed` |
 | G4(c) | G4(a), G4(b) and payment erasure; no PTC participation floor | `Consensus.EpbsGoldilocks.OracleBoundedPtcImmunity` |
 | G4(c), erasure | Erase payment evidence but retain the root; AC actions commute and FG projection, confirmed block and head are unchanged | `Consensus.EpbsGoldilocks.PaymentNonInterference` |
@@ -18,7 +18,8 @@ are conditional economic milestones and are not correctness assumptions.
 | G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension. Each honest read from 14Δ gives one proposer credit if the FG drain for s+1 (the slot after the original proposal) holds through that read | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
 
 G4(a) is proved without premises as `Consensus.EpbsGoldilocks.Correct.correct_of_valid`: its network
-service premise holds of every valid run (`Consensus.EpbsGoldilocks.regimeService_of_valid`).
+service premise holds of every valid run (`Consensus.EpbsGoldilocks.regimeService_of_valid`). It is certified
+by the comparator as `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll` (`Challenge.lean`).
 
 The optimistic readers in G1 and G4(b) have Goldilocks `OptimisticInclusion`'s scope:
 ready at the cutoff and awake and AC-joined throughout the closed window ending there.

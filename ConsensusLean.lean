@@ -619,6 +619,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Family
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.ForkChoice
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Reads
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Correct
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.Goldilocks.AsChainShape

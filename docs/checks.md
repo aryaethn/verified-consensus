@@ -142,8 +142,9 @@ once the library holds a witness.
 at every vote binding, by its milestone proof. Its shape claims include outage resilience and sleepy safety and liveness. The
 headline `GoldilocksCorrect` is proved by composing the review statement and the endpoint: `ShapeObligations.correct`
 applied to `meets_obligations`, and its explicit-excuse form `GoldilocksCorrectWithExcuses` by
-`correctProtocol_with_excuses` applied to the headline. Challenge certifies these eight statements and nothing
-else: the trusted surface is the generic definition of a correct protocol plus the one instance module. The other Goldilocks milestones are ordinary proved lemmas:
+`correctProtocol_with_excuses` applied to the headline. Challenge certifies these eight statements and the ePBS headline `EpbsGoldilocksCorrectAll`, nine in all, and nothing
+else: the trusted surface is the generic definition of a correct protocol plus the Goldilocks obligations module and the
+ePBS headline module. The other Goldilocks milestones are ordinary proved lemmas:
 their statements are in the untrusted `Instances/Goldilocks/Milestones/` layers,
 `ConsensusLeanTest/MilestoneAxioms.lean` states and pins each one, and check.sh step 3b gates their closure
 (`proved_milestone_modules`). Which claims node each statement states, and where its mapping rows are:

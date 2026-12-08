@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Statements.Review
 public import ConsensusLean.Instances.Goldilocks.Statements.Obligations
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Correct
 
 @[expose] public section
 

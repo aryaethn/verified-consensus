@@ -812,6 +812,8 @@ example := ``Consensus.Goldilocks.AC.CommitteeDict.BindsSel
 
 /-! ## ePBS Goldilocks statements (docs/epbs-goldilocks-mapping.md) -/
 example := ``Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect
+example := ``Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll
+example := ``Consensus.EpbsGoldilocks.epbsGoldilocksCorrectAll
 example := ``Consensus.EpbsGoldilocks.HonestProposalIncludedConfirmed
 example := ``Consensus.EpbsGoldilocks.OracleBoundedPtcImmunity
 example := ``Consensus.EpbsGoldilocks.PaymentNonInterference

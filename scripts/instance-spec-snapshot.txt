@@ -2915,6 +2915,9 @@ def Consensus.EpbsGoldilocks.releaseCount : Nat → Nat := fun N => HDiv.hDiv.{0
   #2546708756/3760038156
 def Consensus.EpbsGoldilocks.releaseSignal : {n : Nat} → Consensus.EpbsGoldilocks.Beacon n → Finset.{0} (Fin n) → (Consensus.EpbsGoldilocks.HeadVote n → Prop) → Finset.{0} (Consensus.EpbsGoldilocks.HeadVote n) → Prop := fun {n} B assigned verified resolvedByCut => And (Finset.Nonempty.{0} assigned) (LE.le.{0} (Consensus.EpbsGoldilocks.releaseCount (Finset.card.{0} assigned)) (Finset.card.{0} (Consensus.EpbsGoldilocks.exactSigners B assigned verified resolvedByCut)))
   #4081908198/2136301659
+## ConsensusLean.Instances.EpbsGoldilocks.Statements.Correct
+def Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll : Prop := ∀ (ep : Consensus.EpbsGoldilocks.EpbsParams) (V : Type) [inst : Fintype.{0} V] [inst_1 : DecidableEq.{1} V], And (Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect ep) (Consensus.EpbsGoldilocks.EpbsSafetyUnrestricted ep)
+  #3944470172/1570324912
 ## ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 def Consensus.EpbsGoldilocks.AcceptAt : {ep : Consensus.EpbsGoldilocks.EpbsParams} → {V : Type} → [inst : Fintype.{0} V] → [inst_1 : DecidableEq.{1} V] → (Consensus.EpbsGoldilocks.epbsSystem ep V).Run → V → Nat → Consensus.EpbsGoldilocks.Beacon (Fintype.card.{0} V) → Prop := fun {ep} {V} [Fintype.{0} V] [DecidableEq.{1} V] r y k B => Consensus.EpbsGoldilocks.CallAt r y k (Consensus.Goldilocks.Cut.fg (Consensus.Goldilocks.FGLabel.block B Bool.true))
   #1336397048/3625414127

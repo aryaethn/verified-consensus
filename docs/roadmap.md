@@ -64,9 +64,10 @@ the certified endpoint `Consensus.Goldilocks.MeetsObligations`.
 | Deep FG sources: the switch `deepDepth` (off by default) lets `ac_to_fg` fall back to a deep candidate when it has no fast-lock candidate (`fgSource`); A1.5 source age and HR.1 (a) gain the deep arm; the contract requires `deep_final` and admits the outer gaps `DeepAdmits` (`docs/decisions.md` §"Contract numbers") | `Consensus.Goldilocks.AC.Growing.SourceAge`, `Consensus.Goldilocks.Healing.CutAndReset`, `Consensus.Goldilocks.ContractAssumptions`, `Consensus.Goldilocks.meetsObligations`, `Consensus.Goldilocks.goldilocksCorrect` | proved (standard axioms); the endpoint and headlines, proved in Solution, hold for each `S` and `A` satisfying `deep_final`, at every admitted index |
 | Continuation after healing under corruption growth (`Milestones/Statements/Continuation`, untrusted side property, not part of correctness): on a run healthy from GST up to a hand-over time `T` at or after the heal point and only sleepy afterwards, with fewer than `α·n` convicted by any two honest views, the available and stable outputs are ready-reader safe from the heal point and transaction-live with the healed latency, and the regime is realizable at every delay and GST with at least `β·n` corruption; with deep sources on (`deepDepth = some D`) its rows, at the headline contract, hold only at the admitted gaps and for assumptions satisfying `deep_final` | `Consensus.Goldilocks.GoldilocksContinues`, `Consensus.Goldilocks.goldilocks_continues` | proved (standard axioms; lemma, not certified; pinned by `ConsensusLeanTest/MilestoneAxioms`) |
 
-**Current Challenge scope.** `Challenge.lean` and `comparator.json` hold eight statements: the five review statements of
-`Statements/Review` and the Goldilocks statements of `Statements/Obligations` (the obligations endpoint, the headline
-`GoldilocksCorrect` and its explicit-excuse form `GoldilocksCorrectWithExcuses`). The endpoint includes the
+**Current Challenge scope.** `Challenge.lean` and `comparator.json` hold nine statements: the five review statements of
+`Statements/Review`, the Goldilocks statements of `Statements/Obligations` (the obligations endpoint, the headline
+`GoldilocksCorrect` and its explicit-excuse form `GoldilocksCorrectWithExcuses`), and the ePBS Goldilocks headline
+`Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll` of `Instances/EpbsGoldilocks/Statements/Correct`. The endpoint includes the
 outage and sleepy shape claims at every vote binding.
 
 **Committee scope.** The Goldilocks family is stated at every vote binding (`docs/decisions.md` §"Committee
@@ -83,7 +84,7 @@ Mapping from the ePBS Goldilocks claims to the Lean names: `docs/epbs-goldilocks
 
 | Milestone | Statement | Milestone theorem | Status |
 |---|---|---|---|
-| G4(a) correctness, with the network service premise proved from the run model (`Consensus.EpbsGoldilocks.regimeService_of_valid`: the healthy, sleepy, outage and admission fields) | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect` | `Consensus.EpbsGoldilocks.Correct.correct_of_valid` | proved (standard axioms; audited through `proved_milestone_modules`, not a Challenge root) |
+| G4(a) correctness, with the network service premise proved from the run model (`Consensus.EpbsGoldilocks.regimeService_of_valid`: the healthy, sleepy, outage and admission fields), plus any-timeout safety rows | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect`, `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrectAll` | `Consensus.EpbsGoldilocks.Correct.correct_of_valid`, `Consensus.EpbsGoldilocks.epbsGoldilocksCorrectAll` | proved (standard axioms); certified in `Solution` (`Challenge.lean`, `comparator.json`) |
 
 ## Shape examples
 

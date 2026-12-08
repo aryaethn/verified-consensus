@@ -771,20 +771,27 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
 
 ## Trusted surface and Challenge scope
 
-- **Challenge declares eight statements**: the five generic review statements
+- **Challenge declares nine statements**: the five generic review statements
   (`Review.ObligationsSufficient`, `ObligationsSufficientOn`, `RegimesRealizable`, `LogFaithful`,
-  `HeldIffServed`), and the Goldilocks endpoint and headline, `MeetsObligations` and `GoldilocksCorrect`
-  (§"Adversary growth") and the headline's explicit-excuse form `GoldilocksCorrectWithExcuses`.
+  `HeldIffServed`), the Goldilocks endpoint and headline, `MeetsObligations` and `GoldilocksCorrect`
+  (§"Adversary growth"), the headline's explicit-excuse form `GoldilocksCorrectWithExcuses`, and the ePBS
+  Goldilocks headline `EpbsGoldilocksCorrectAll` (G4(a) with no restriction of its valid runs, for every parameter
+  set with `3 · fgSlots ≤ timeout`, `2 ≤ fgSlots` being the standing bound of `EpbsParams`, and every finite
+  validator type; and, for every parameter set, the laws, non-framing, nesting and final monotonicity on every
+  valid run, and accountable safety up to hash collisions; in its own module
+  `Instances/EpbsGoldilocks/Statements/Correct`, because every closed `Prop` of a milestone statements module is
+  a root). The other ePBS claims (G4(b), G4(c), G5, economics) stay proved lemmas.
   Reason: keep the trusted surface to the generic definition
-  of a correct protocol plus the one instance endpoint and its headline forms. The other Goldilocks milestones (M₁, FGStore, ACBase, ACSteps, Compose, Persist, Regimes,
-  Service, Healing) are means to the endpoint, not claims a reviewer must read.
+  of a correct protocol plus the Goldilocks endpoint and its headline forms, and the ePBS headline. The other Goldilocks milestones (M₁, FGStore, ACBase, ACSteps, Compose, Persist, Regimes,
+  Service, Healing) and the other ePBS milestones are means to the headlines, not claims a reviewer must read.
   - They stay proved and built as ordinary lemmas, but are not comparator roots and not trusted: their statement
     modules, and every declaration of the instance Spec that only they reach (a compiled walk of the statement
-    closure of the eight roots, types and definition bodies, not proofs), live with unchanged names and bodies in
-    the untrusted `Instances/Goldilocks/Milestones/` layer family. It mirrors the Spec/Statements sub-layers, so the
-    allow matrix carries over; it allows `@[expose]` (the statements are unfolded by their proofs and tests) and no
-    `sorry`, which is why it is not `Lemmas`.
-  - What the eight roots reach stays in `Spec/`, `Statements/Obligations` and `AsChainShape.lean`, protected; a
+    closure of the nine roots, types and definition bodies, not proofs), live with unchanged names and bodies in
+    the untrusted `Instances/Goldilocks/Milestones/` and `Instances/EpbsGoldilocks/Milestones/` layer families.
+    They mirror the Spec/Statements sub-layers, so the allow matrix carries over; they allow `@[expose]` (the
+    statements are unfolded by their proofs and tests) and no `sorry`, which is why they are not `Lemmas`.
+  - What the nine roots reach stays in `Spec/`, `Statements/Obligations`, `AsChainShape.lean` and the ePBS
+    `Spec/` and `Statements/`, protected; a
     `protected` layer may import only trusted and protected layers (check-boundaries.py), so that closure cannot
     reach Milestones.
   - The milestones stay gated: `ConsensusLeanTest/MilestoneAxioms.lean` states and axiom-pins each, and check.sh
