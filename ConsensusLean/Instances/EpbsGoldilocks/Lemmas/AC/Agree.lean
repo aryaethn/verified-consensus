@@ -13,50 +13,13 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # Agreement at a HEAD cast -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 1800
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 variable (sp : Goldilocks.AC.ACParams)
-
-private theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
-    x.status = .pending ∧ k = true := by
-  unfold AC.present at h
-  dsimp only at h
-  by_cases hx : x.status = .pending
-  · refine ⟨hx, ?_⟩
-    cases k
-    · simp [hx] at h
-    · rfl
-  · rw [ite_eq_right (fun hc => hx hc.1)] at h
-    exact absurd h hx
-
-/-- Every HEAD emitted by `tryHead` names a non-PENDING status unless its target beacon
-is of the vote's own slot. -/
-theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
-      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
-  classical
-  intro e he v hv hs hp
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  generalize AC.walk sp A Φ t false = w at he
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  rw [List.mem_singleton] at he
-  subst he
-  simp only [Message.head.injEq] at hv
-  subst hv
-  obtain ⟨-, hk⟩ := present_pending hp
-  exact hs (beq_iff_eq.1 hk)
 
 theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hB : B ∈ Φ.tree) (hx : B.root = x.root) :
@@ -211,7 +174,7 @@ theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   rw [List.mem_singleton] at he
   subst he
   cases hv
-  exact ⟨B,hB,hs,by cases H; simp_all [AC.present]⟩
+  exact ⟨B,hB,hs,by cases H; simp_all⟩
 
 private theorem deepest_mem {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     (hx : Confirmation.deepest Φ p = some x) : p x := by
@@ -669,26 +632,19 @@ private theorem domain_of_walkInput (A : State sp.n) {q : Tally sp.n} {prop : Bo
     (hd : q.walkDomain = some (a, dom)) {x : Node} (hx : dom x) :
     AC.domain sp A q.frame q.frame.tree x := by
   classical
-  have he := (List.cons.inj h).1
-  have hd' := congrArg Tally.walkDomain he
-  rw [show ({ q with emittedHead := none } : Tally sp.n).walkDomain = q.walkDomain from rfl, hd]
-    at hd'
-  have hd' := congrArg Prod.snd (Option.some.inj hd')
-  let early := {B ∈ q.frame.tree |
-    A.targetStamp ⟨B.root,.pending⟩ <
-      Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-      ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
-  let unrestricted := prop = true ∨ false = true ∨ q.frame.viableTree early = ∅
-  change (fun u => AC.domain sp A q.frame (if unrestricted then q.frame.tree else early) u ∧ _) =
-    dom at hd'
-  have hh : AC.domain sp A q.frame (if unrestricted then q.frame.tree else early) x := by
-    rw [← hd'] at hx
-    exact hx.1
+  have h1 : (AC.walk sp A q.frame q.time prop).1.tallies.head?.bind Tally.walkDomain =
+      some (a, dom) := by rw [show _ = _ from h]; exact hd
+  simp only [AC.walk, List.head?_cons, Option.bind_some, Option.some.injEq,
+    Prod.mk.injEq] at h1
+  obtain ⟨-, rfl⟩ := h1
+  obtain ⟨S, incl, hh⟩ : ∃ S ⊆ q.frame.tree, AC.domain sp A q.frame S x := by
+    rcases hx.1 with ⟨hdom, -⟩ | ⟨-, -, -, hdom⟩
+    · refine ⟨_, ?_, hdom⟩
+      split
+      · exact subset_rfl
+      · exact fun B hB => hB.1
+    · exact ⟨_, subset_rfl, hdom⟩
   obtain ⟨B,⟨hB,hFB,W,hW,hWv,hBW⟩,hr,hst⟩ := hh
-  have incl : (if unrestricted then q.frame.tree else early) ⊆ q.frame.tree := by
-    split
-    · exact Set.Subset.rfl
-    · exact fun _ hb => hb.1
   refine ⟨B,⟨incl hB,hFB,W,incl hW,hWv,hBW⟩,hr,hst.imp id ?_⟩
   rintro ⟨hrdy,hviable | ⟨C,⟨hC,hFC,D,hD,hDv,hCD⟩,hBC⟩⟩
   · exact ⟨hrdy, Or.inl hviable⟩

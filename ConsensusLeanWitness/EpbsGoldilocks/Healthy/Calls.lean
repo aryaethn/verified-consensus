@@ -59,7 +59,6 @@ noncomputable def tryHeadC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp
   let x := if readyAt A c deadline H then H else
     (deepestN c fun x => Ext c ⟨F.root,.pending⟩ x ∧ Ext c x H ∧ readyAt A c deadline x).getD
       ⟨F.root,.pending⟩
-  let x := AC.present x ((beaconC c F x).slot == s)
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with tallies := U.tallies.modifyHead fun q => {q with emittedHead := some ballot}}
   let v := Message.head ballot
@@ -130,7 +129,7 @@ def regularC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (F : Beac
   match cf with
   | none => U
   | some x =>
-    let path := fun y => candC c s y ∧ y.root ≠ sp.genesisRoot ∧ Ext c y x ∧
+    let path := fun y => candC c s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Ext c y x ∧
       ¬vetoC sp A c F hr t y
     let f := deepestN c fun y => path y ∧ sp.committeeSize ≤ 2 * scoreC V (Ext c y)
     let z := deepestN c fun y => path y ∧ ∀ j : Int, (s : Int) - sp.k < j → j < s →
@@ -149,27 +148,30 @@ theorem Rooted.regular_eq (hc : Rooted c F) (A : State sp.n) (t : Time) (s : Nat
   · rename_i x heq
     rw [heq]
     dsimp only
-    have hpath : ∀ y, (Confirmation.Candidate (chainFrame c F hr) s y ∧ y.root ≠ sp.genesisRoot ∧
-        Extends (chainFrame c F hr) y x ∧ ¬AC.veto sp A (chainFrame c F hr) t y) ↔
-        (candC c s y ∧ y.root ≠ sp.genesisRoot ∧ Ext c y x ∧ ¬vetoC sp A c F hr t y) := by
+    have hpath : ∀ y, (Confirmation.Candidate (chainFrame c F hr) s y ∧
+        y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Extends (chainFrame c F hr) y x ∧
+          ¬AC.veto sp A (chainFrame c F hr) t y) ↔
+        (candC c s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Ext c y x ∧ ¬vetoC sp A c F hr t y) := by
       intro y; rw [hc.candidate_iff, hc.veto_iff, hc.chain.extends_iff]
     rw [hc.chain.deepest_eq (p := fun y => (Confirmation.Candidate (chainFrame c F hr) s y ∧
-        y.root ≠ sp.genesisRoot ∧ Extends (chainFrame c F hr) y x ∧
+        y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Extends (chainFrame c F hr) y x ∧
           ¬AC.veto sp A (chainFrame c F hr) t y) ∧ sp.committeeSize ≤
         2 * Declaration.score ⟨(headViewC A c s ⊤).held,
           (headViewC A c s (ETime.of (sp.ts s + 2 * sp.Δ))).support⟩ 
             (Extends (chainFrame c F hr) y))
-      (fun y => (candC c s y ∧ y.root ≠ sp.genesisRoot ∧ Ext c y x ∧ ¬vetoC sp A c F hr t y) ∧
+      (fun y => (candC c s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Ext c y x ∧
+          ¬vetoC sp A c F hr t y) ∧
         sp.committeeSize ≤ 2 * scoreC ⟨(headViewC A c s ⊤).held,
           (headViewC A c s (ETime.of (sp.ts s + 2 * sp.Δ))).support⟩ (Ext c y))
       (fun y => by rw [hpath, extends_eq hc.chain, score_eq])
       (fun y hy => by obtain ⟨B, hB, h, -⟩ := hy.1.1; exact ⟨B, hB, h⟩)]
     rw [hc.chain.deepest_eq (p := fun y => (Confirmation.Candidate (chainFrame c F hr) s y ∧
-        y.root ≠ sp.genesisRoot ∧ Extends (chainFrame c F hr) y x ∧
+        y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Extends (chainFrame c F hr) y x ∧
           ¬AC.veto sp A (chainFrame c F hr) t y) ∧ ∀ j : Int, (s : Int) - sp.k < j → j < s →
         ∃ w, Function.update A.saved (s : Int) (some x) j = some w ∧
           Extends (chainFrame c F hr) y w)
-      (fun y => (candC c s y ∧ y.root ≠ sp.genesisRoot ∧ Ext c y x ∧ ¬vetoC sp A c F hr t y) ∧
+      (fun y => (candC c s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧ Ext c y x ∧
+          ¬vetoC sp A c F hr t y) ∧
         ∀ j : Int, (s : Int) - sp.k < j → j < s →
           savedExt c (Function.update A.saved (s : Int) (some x)) j y)
       (fun y => by rw [hpath]; simp only [savedExt_iff, hc.chain.extends_iff])

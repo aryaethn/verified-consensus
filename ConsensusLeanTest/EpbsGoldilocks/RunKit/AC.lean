@@ -287,10 +287,6 @@ theorem choice_good {A : State sp.n} (henv : ∀ e ∈ A.envelopes, e.1.root ≠
       rintro (rfl : y = _)
       exact not_ready_full henv hG (hQ _ (deepest_spec hd))
 
-private theorem present_not_full {x : Node} {keep : Bool} (h : x ≠ ⟨g, .full⟩) :
-    AC.present x keep ≠ ⟨g, .full⟩ := by
-  obtain ⟨r,s⟩ := x; cases s <;> cases keep <;> simp_all [AC.present]
-
 theorem Clean.tryHead {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : Time}
     (hΦ : FOK Φ t) (hG : ∃ C ∈ Φ.tree, C.root = g) {self : Fin sp.n} :
     Clean g FOK (AC.tryHead sp A Φ t self).1 ∧
@@ -308,10 +304,8 @@ theorem Clean.tryHead {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t 
   split
   · exact ⟨hw.congr rfl rfl rfl rfl (fun _ hq => Or.inl hq), by simp⟩
   refine ⟨Clean.optimistic (Clean.receive hw.modifyHead ?_) hΦ, ?_⟩
-  · apply present_not_full
-    exact choice_good h.env hG (fun _ hx => hx.2.2)
+  · exact choice_good h.env hG (fun _ hx => hx.2.2)
   · simp only [List.mem_singleton, forall_eq]
-    apply present_not_full
     exact choice_good h.env hG (fun _ hx => hx.2.2)
 
 theorem ballot_good {A : State sp.n} (henv : ∀ e ∈ A.envelopes, e.1.root ≠ g) {i : Fin sp.n}
@@ -771,16 +765,17 @@ theorem proposal_parent {A : State sp.n} (henv : ∀ e ∈ A.envelopes, e.1.root
   intro hfull
   rcases headWalk_full _ _ _ hfull with h' | h'
   · rw [anchor_nil (locks_unlock hl)] at h'; cases h'
-  · obtain ⟨⟨B, hB, hroot, hst⟩, -⟩ := h'
+  · obtain ⟨S, hS, B, hB, hroot, hst⟩ : ∃ S ⊆ Φ.tree, AC.domain sp A Φ S _ := by
+      rcases h'.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+      · refine ⟨_, ?_, hd⟩
+        split
+        · exact subset_rfl
+        · exact fun _ h => h.1
+      · exact ⟨_, subset_rfl, hd⟩
     rcases hst with hst | ⟨hst, -⟩
     · cases hst
     obtain ⟨P, ⟨u, hu⟩, hb, -⟩ := hst rfl
-    have hBt : B ∈ Φ.tree := by
-      have := hB.1
-      split at this
-      · exact this
-      · exact this.1
-    exact (henv _ hu (hb.2.2.1.trans (htree B hBt))).elim
+    exact (henv _ hu (hb.2.2.1.trans (htree B (hS hB.1)))).elim
 
 /-! ## No vote in a later slot -/
 

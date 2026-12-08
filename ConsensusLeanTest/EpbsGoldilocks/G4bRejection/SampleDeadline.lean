@@ -122,7 +122,6 @@ theorem voter_retreats (a : Node) (heads votes : Declaration sp.n Node) (ptc : P
     (hF : ¬ dom ⟨1, .full⟩) (hE : dom ⟨1, .empty⟩) :
     headWalk (Φ1 sp) a 2 heads (fun _ => ptc) votes dom signed id fuel
       (X sp) .pending = ⟨1, .empty⟩ ∧
-    AC.present ⟨1, .empty⟩ false = ⟨1, .empty⟩ ∧
     ¬ Extends (Φ2 sp) ⟨(C sp).root, .pending⟩ ⟨1, .empty⟩ := by
   have hst : chooseStatus (Φ1 sp) a 2 (X sp) heads ptc dom signed id votes = .empty := by
     unfold chooseStatus
@@ -130,7 +129,7 @@ theorem voter_retreats (a : Node) (heads votes : Declaration sp.n Node) (ptc : P
       ite_eq_left (show 2 = (X sp).slot + 1 by simp [X])]
     dsimp only
     rw [ite_eq_right fun h => hF h.1, ite_eq_left (show dom ⟨(X sp).root, .empty⟩ from hE)]
-  refine ⟨?_, rfl, fun h => ?_⟩
+  refine ⟨?_, fun h => ?_⟩
   · cases fuel with
     | zero => rw [headWalk]; simp only [↓reduceIte, hst]; rfl
     | succ k =>
