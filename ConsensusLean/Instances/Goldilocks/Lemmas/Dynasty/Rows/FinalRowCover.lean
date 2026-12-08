@@ -205,10 +205,10 @@ theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨r, hrk, hproc⟩ := final_row_service_before_call Q svc ht hp hc hdelivery hkb hs hjt hvk
   exact ⟨att, j, r, hs, hw, hval, hheight, hTh, hjt, hrk, hproc⟩
 
-/-- The signing deadline after a warm proposal leaves enough delivery time
-before a proposal separated by the timeout, including the release hold. -/
-theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg M cap)
-    {u x : Nat} {t : Time} (hux : u + S.δt ≤ x)
+/-- The signing deadline after a proposal leaves enough delivery time before a
+proposal one final gap later, including the release hold. -/
+theorem final_row_delivery_slack_of_gap (Q : HealthyQueryAt S A V cfg M cap)
+    {u x : Nat} {t : Time} (hux : u + A.finalSlots ≤ x)
     (ht : t ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) :
     t + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤
@@ -218,18 +218,25 @@ theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg M cap)
   have hdel := Obligations.release_final_delivery (f := A.fgSlots)
     (R := A.releaseGap) (G := A.signGap) Q.run.1.ΔAC_pos
     (by simpa only [A.fgDelay_val] using hfg)
-  have htime : 4 * (A.finalSlots : Time) ≤ 4 * (S.δt : Time) := by
-    exact_mod_cast (show 4 * A.finalSlots ≤ 4 * S.δt by
-      have h := A.timeout_releaseFinalSlots
-      rw [← A.finalSlots_eq] at h
-      omega)
-  have hslots : (u : Time) + S.δt ≤ x := by exact_mod_cast hux
+  have hslots : (u : Time) + A.finalSlots ≤ x := by exact_mod_cast hux
   change t ≤ 4 * Q.run.1.ΔAC * ((u + 1 : Nat) : Time) +
     2 * Q.run.1.ΔAC + (A.signGap : Time) * Q.run.1.ΔAC at ht
   change t + _ ≤ 4 * Q.run.1.ΔAC * (x : Time)
   rw [← A.finalSlots_eq] at hdel
   push_cast at ht
   nlinarith [Q.run.1.ΔAC_pos]
+
+/-- The signing deadline after a warm proposal leaves enough delivery time
+before a proposal separated by the timeout, including the release hold. -/
+theorem final_row_delivery_slack (Q : HealthyQueryAt S A V cfg M cap)
+    {u x : Nat} {t : Time} (hux : u + S.δt ≤ x)
+    (ht : t ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ) :
+    t + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤
+      Q.params.toParams.slotTime x :=
+  final_row_delivery_slack_of_gap Q (by
+    have h : 3 * A.finalSlots ≤ S.δt := A.timeout
+    omega) ht
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem source_safe_kind (Q : HealthyQueryAt S A V cfg M cap)
