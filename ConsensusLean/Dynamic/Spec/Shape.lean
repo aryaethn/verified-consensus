@@ -59,6 +59,9 @@ structure EngineReadouts {O : OutputSchema} {Info : Type}
     (Model.protoOf (Shape.compiled (Shape.unweighted F)) E).State → TestEvent V → Option Ledger
   adopted : (E : Env V) → V →
     (Model.protoOf (Shape.compiled (Shape.unweighted F)) E).State → Ledger
+  /-- Current governing tables, with their applied sets, from fork-local engine state. -/
+  governing : (E : Env V) → (key : Fin (Fintype.card V) ≃ V) → V →
+    (Model.protoOf (Shape.compiled (Shape.unweighted F)) E).State → Set (Source V)
 
 def EngineReadouts.consumed {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] {F : Shape.WChainShapeFamily O Info}
@@ -87,31 +90,28 @@ def EngineReadouts.Pinned {O : OutputSchema} {Info : Type}
     (D : ExecutionData (Shape.WSys F V)) : Prop :=
   (∀ r, I.runKey r = r.2.key) ∧
   (∀ r v i, I.events r v i = R.consumed r v i ∧
-    I.adoptedChain r v i = R.adopted r.1 v (r.2.stateBefore i v).st) ∧
+    I.adoptedChain r v i = R.adopted r.1 v (r.2.stateBefore i v).st ∧
+    I.governing r v i = R.governing r.1 r.2.key v (r.2.stateBefore i v).st) ∧
   (∀ r v i e, D.eligibleTest r v i e ↔ e ∈ R.consumed r v i) ∧
   ∀ r v i e, D.acceptedCheckpoint r v i e = R.acceptance r v i e
 
-/-- Separate dynamic L2 target at a named supported class. The actual shape,
-compiled system, progress reader and engine readers are fixed before the claim.
-The engine reader implementation itself still needs concrete model review. -/
+/-- Separate dynamic L2 target. The actual shape, compiled system, progress reader and
+engine readers are fixed before the claim. There is no policy class: membership is
+canonical. The engine reader implementation itself still needs concrete model review. -/
 structure DynamicShapeAdapter (O : OutputSchema) (Info : Type)
-    [DecidableEq Info] [Countable Info] (V : Type) [Fintype V] [DecidableEq V]
-    (C : Advertisement V) where
-  shape : Policy (Slot V) → Shape.WChainShapeFamily O Info
-  engine : (M : Policy (Slot V)) → EngineReadouts (shape M) V
-  interface : (M : Policy (Slot V)) → Interface (Shape.WSys (shape M) V)
-  execution : (M : Policy (Slot V)) → ExecutionData (Shape.WSys (shape M) V)
+    [DecidableEq Info] [Countable Info] (V : Type) [Fintype V] [DecidableEq V] where
+  shape : Shape.WChainShapeFamily O Info
+  engine : EngineReadouts shape V
+  interface : Interface (Shape.WSys shape V)
+  execution : ExecutionData (Shape.WSys shape V)
 
 /-- Model-level extraction certification. This is a new target, NOT discharged
 by supplying an arbitrary eligibleTest predicate. Promotion requires identifying
 that predicate with actual engine/FG quorum consumption, before relying on it. -/
 def DynamicExtractionFaithful {O : OutputSchema} {Info : Type}
-    [DecidableEq Info] [Countable Info] (C : Advertisement V)
-    (F : DynamicShapeAdapter O Info V C) : Prop :=
-  ∀ M, M ∈ C.supports →
-    (F.engine M).Pinned (F.interface M) (F.execution M) ∧ ∃ B :
-      ExecutionBinding (Shape.WSys (F.shape M) V) M (F.interface M),
-      B.toExecutionData = F.execution M
+    [DecidableEq Info] [Countable Info] (F : DynamicShapeAdapter O Info V) : Prop :=
+  F.engine.Pinned F.interface F.execution ∧ ∃ B :
+    ExecutionBinding (Shape.WSys F.shape V) F.interface, B.toExecutionData = F.execution
 
 /-- Weighted, same-run L2 activity: seven budget-bearing L0 witness clauses,
 plus the bad-proposer witness, with the budget on that very witness. -/
@@ -137,7 +137,7 @@ premise. Proposal inclusion is refined to transaction inclusion by the existing
 payload bridge; weighted common-source accountability is an additional claim. -/
 structure DynamicChainClaims {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (F : Shape.WChainShapeFamily O Info)
-    (M : Policy (Slot V)) (I : Interface (Shape.WSys F V))
+    (I : Interface (Shape.WSys F V))
     (K : Contract Blocks.ProgressReq) (R : EnvPoint V → Prop := fun _ => True) : Prop where
   outputValid : (Shape.WSys F V).HoldsAlways fun r => R ((Shape.WSys F V).pt r) →
     ∀ cap g, O.output cap = some g → Shape.OutputValid r.2 g
@@ -149,7 +149,7 @@ structure DynamicChainClaims {O : OutputSchema} {Info : Type}
     (Shape.chainTrace r.2).Monotone g 0
   accountable : ∀ g, O.output .final = some g → (Shape.WSys F V).Holds
     (fun r => R ((Shape.WSys F V).pt r))
-    (fun r => AccountablySafe _ M I r K.params.α g)
+    (fun r => AccountablySafe _ I r K.params.α g)
   healthyLive : ∀ cap g, O.output cap = some g → ∀ idx gst, (Shape.WSys F V).Holds
     (fun r => R ((Shape.WSys F V).pt r) ∧
       (Shape.WSys F V).Healthy (Shape.shapeProgress (Shape.unweighted F) V).toExternal K gst r ∧
@@ -190,47 +190,40 @@ structure DynamicChainClaims {O : OutputSchema} {Info : Type}
       (resilienceTarget O g) T ((Shape.WSys F V).recoveryAt K b₁ r))
 
 structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
-    [DecidableEq Info] [Countable Info] (C : Advertisement V)
-    (F : DynamicShapeAdapter O Info V C) (K : CapabilityContract Blocks.ProgressReq)
+    [DecidableEq Info] [Countable Info] (F : DynamicShapeAdapter O Info V)
+    (K : CapabilityContract Blocks.ProgressReq)
     (R : EnvPoint V → Prop := fun _ => True) : Prop where
-  advertisement : K.advertisement V = some C
   admissible : K.base.params.Admissible
   serves : O.Serves
-  claims : ∀ M, M ∈ C.supports → DynamicChainClaims (F.shape M) M (F.interface M) K.base R
-  progressFits : ∀ M ∈ C.supports, Shape.ProgressFits K.base (Shape.unweighted (F.shape M))
+  claims : DynamicChainClaims F.shape F.interface K.base R
+  progressFits : Shape.ProgressFits K.base (Shape.unweighted F.shape)
   progressTolerant : Shape.ProgressTolerant O K.base
-  guardIdle : ∀ M ∈ C.supports, Shape.GuardIdleAlways (Shape.unweighted (F.shape M))
-  fidelity : DynamicExtractionFaithful C F
-  /-- Policy classification under an explicit environment convention, not
+  guardIdle : Shape.GuardIdleAlways (Shape.unweighted F.shape)
+  fidelity : DynamicExtractionFaithful F
+  /-- Request classification under an explicit environment convention, not
   request authentication: signed is not pinned and no safety row consumes this
   premise. L0 runKey is unpinned; fidelity's L2 Pinned fixes the actual key. -/
-  integrity : ∀ M ∈ C.supports, (Shape.WSys (F.shape M) V).Holds
-    (ConsentedSubmitted _ M (F.interface M))
-    (fun _ => RequestIntegrity M (F.execution M))
+  integrity : (Shape.WSys F.shape V).Holds (ConsentedSubmitted _ F.interface)
+    (fun _ => RequestIntegrity F.execution)
   final : (O.output .final).isSome
-  adequate : ∀ M ∈ C.supports, Adequate (Shape.WSys (F.shape M) V)
-    (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) (F.interface M)
-  stamps : ∀ M ∈ C.supports, ∀ gst, (Shape.WSys (F.shape M) V).Holds
-    (fun r => (Shape.WSys (F.shape M) V).Healthy
-      (Shape.shapeProgress (Shape.unweighted (F.shape M)) V).toExternal K.base gst r ∧
-      FGObservationBudget _ (F.interface M) r)
-    (FaithfulStamps _ (F.interface M) K.service)
-  binding : ∀ M ∈ C.supports, (Shape.WSys (F.shape M) V).Holds (fun _ => True)
-    (Bind _ M (F.interface M))
-  reads : ∀ M ∈ C.supports, (Shape.WSys (F.shape M) V).Holds (fun _ => True)
-    (ReadBinding _ (F.interface M))
-  paths : ∀ M ∈ C.supports, (Shape.WSys (F.shape M) V).Holds (fun _ => True)
-    (PathBinding _ (F.interface M))
-  handoff : ∀ M ∈ C.supports, HandoffLive _ (F.interface M)
-    (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) K.base K.service
-  adoption : ∀ M, ∀ h : M ∈ C.supports, Adoption _ M (C.serves M h) (F.interface M)
-    (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) K.base K.service
-  active : K.base.params.Room (Fintype.card V) → ∀ M ∈ C.supports,
-    DynamicActive O (F.shape M) (F.interface M) K.base
-  changes : K.base.params.Room (Fintype.card V) → ∀ M, ∀ h : M ∈ C.supports,
-    ∃ r, (Shape.WSys (F.shape M) V).Valid r ∧ ¬ (Shape.WSys (F.shape M) V).Excuse r ∧
-      Changes _ M (C.serves M h) (F.interface M)
-        (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) K.base r
+  adequate : Adequate (Shape.WSys F.shape V)
+    (Shape.shapeProgress (Shape.unweighted F.shape) V) F.interface
+  stamps : ∀ gst, (Shape.WSys F.shape V).Holds
+    (fun r => (Shape.WSys F.shape V).Healthy
+      (Shape.shapeProgress (Shape.unweighted F.shape) V).toExternal K.base gst r ∧
+      FGObservationBudget _ F.interface r)
+    (FaithfulStamps _ F.interface K.service)
+  binding : (Shape.WSys F.shape V).Holds (fun _ => True) (Bind _ F.interface)
+  reads : (Shape.WSys F.shape V).Holds (fun _ => True) (ReadBinding _ F.interface)
+  paths : (Shape.WSys F.shape V).Holds (fun _ => True) (PathBinding _ F.interface)
+  changeLiveness : ChangeLiveness _ F.interface
+    (Shape.shapeProgress (Shape.unweighted F.shape) V) K.base K.service
+  active : K.base.params.Room (Fintype.card V) →
+    DynamicActive O F.shape F.interface K.base
+  nonVacuous : K.base.params.Room (Fintype.card V) →
+    ∃ r, (Shape.WSys F.shape V).Valid r ∧ ¬ (Shape.WSys F.shape V).Excuse r ∧
+      DepositRealized _ F.interface
+        (Shape.shapeProgress (Shape.unweighted F.shape) V) K.base K.service r
 
 end
 end Consensus.Valset

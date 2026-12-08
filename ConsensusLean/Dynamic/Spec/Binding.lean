@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Dynamic.Spec.Policy
+public import ConsensusLean.Dynamic.Spec.Membership
 public import ConsensusLean.Spec.Blocks.Payload
 
 /-! # Authenticated execution binding and validator-set safety budgets -/
@@ -19,6 +19,8 @@ structure Source (V : Type) where
   chain : Ledger
   ledger : Ledger
   log : CommittedLog
+  /-- Indexed occurrences of `log` this table applies, read from fork-local engine state. -/
+  applied : Finset Nat
 
 /-- Full event identity retains the pre-state, both role sources, signer set,
 and the pass/fail bit. Failed candidates never need own-read ancestry. -/
@@ -111,18 +113,17 @@ structure ExecutionData (S : WSystem V) where
   /-- The checkpoint authenticated by this certificate/acceptance or import,
   not an arbitrary prefix of its candidate. Fixed concrete extraction. -/
   acceptedCheckpoint : S.Run → V → Nat → TestEvent V → Option Ledger
-  /-- Global at the same Tx, owner slot and domain. RequestIntegrity says signed
-  implies ownerConsent. On a ConsentedSubmitted run, a signed authorized read
+  /-- Owner signature at the same Tx and owner slot. RequestIntegrity says every
+  decoded request is signed by its owner. On a ConsentedSubmitted run, a request read
   by an honest node whose mapped owner is independently honest implies
   SubmittedToSome. This is not a cryptographic signer ↔ person iff, nor a proof
   that the owner submitted it: SubmittedToSome names an honest awake recipient.
   Request authentication is not modelled: Tx is opaque, the engine has no
-  request verifier, and Pinned does not pin signed. RequestIntegrity is a policy
-  classification; no safety row consumes ConsentedSubmitted or assumes request
-  unforgeability. Budgets charge the actual sets. Unforgeable covers only
-  delivered Obj signatures. At L0 runKey is unpinned like the rest of I; the
-  headline uses the L2 Pinned fidelity pin to the actual run key. -/
-  signed : Tx → Option (Slot V) → Nat → Prop
+  request verifier, and Pinned does not pin signed. No safety row consumes
+  ConsentedSubmitted or assumes request unforgeability. Budgets charge the actual
+  sets. Unforgeable covers only delivered Obj signatures. At L0 runKey is unpinned
+  like the rest of I; the headline uses the L2 Pinned fidelity pin to the actual run key. -/
+  signed : Tx → Option (Slot V) → Prop
 
 def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
     ExecutionData (S.restrict P) where
@@ -147,34 +148,30 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
 
 /-- Explicit environment convention in the opaque-transaction model, consumed
 only by the integrity row, not by safety. Request authentication is not modelled. -/
-def ConsentedSubmitted (S : WSystem V) (M : Policy (Slot V)) (I : Interface S)
-    (r : S.Run) : Prop :=
-  ∀ g v i x, i ≤ (S.trace r).cuts →
+def ConsentedSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
+  ∀ g v i x q, i ≤ (S.trace r).cuts →
     (S.pt r).HonestAt v ((S.trace r).cutTime i) → x ∈ (S.trace r).read g v i →
-    M.authorized x → M.ownerConsent x →
-    (∃ k, M.owner x = some k ∧
-      (S.pt r).HonestAt (I.runKey r k) ((S.trace r).cutTime i)) →
+    Request.decode (Fintype.card V) x = some q →
+    (S.pt r).HonestAt (I.runKey r q.owner) ((S.trace r).cutTime i) →
     (S.pt r).SubmittedToSome x ((S.trace r).cutTime i)
 
-def RequestIntegrity (M : Policy (Slot V)) (E : ExecutionData S) : Prop :=
-  (∀ x, M.authorized x → M.debit x → E.signed x (M.owner x) (M.domain x)) ∧
-  (∀ x, M.authorized x → M.ownerConsent x → E.signed x (M.owner x) (M.domain x)) ∧
-  (∀ x, E.signed x (M.owner x) (M.domain x) → M.ownerConsent x)
+/-- Every decoded request is signed by its owner, and only owners sign requests. -/
+def RequestIntegrity (E : ExecutionData S) : Prop :=
+  ∀ x k, E.signed x k ↔ ∃ q, Request.decode (Fintype.card V) x = some q ∧ k = some q.owner
 
-def Bound (P : Policy (Slot V)) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
+/-- An authenticated table is canonical membership of an applied set of its own log. -/
+def Bound (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
   (I.authentic r s ∧ s.log = I.commitLog r s.ledger ∧
     s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot) ∧ s.ledger <+: s.chain ∧
-    ((s.snapshot.index = 0 ∧ s.log = [] ∧ s.ledger = [] ∧
-      s.snapshot.weights = pull (I.runKey r) (P.captured P.init)) ∨
-      (s.snapshot.index = (P.snapshot s.log).1 ∧
-        s.snapshot.weights = pull (I.runKey r) (P.snapshot s.log).2)) ∧
+    AppliedSet (Fintype.card V) s.log s.applied ∧
+    s.snapshot.weights = pull (I.runKey r) (membersOn s.log s.applied) ∧
     0 < total s.snapshot.weights
 
 /-- Predicates in this record are *instance obligations*. Their implementation
 is the trusted concrete extraction, not freely chosen L0 observations. Both
 failed and successful authenticated quorum tests are included; malformed checks
 that fail before authentication are not eligible quorum tests. -/
-structure ExecutionBinding (S : WSystem V) (M : Policy (Slot V)) (I : Interface S)
+structure ExecutionBinding (S : WSystem V) (I : Interface S)
     extends ExecutionData S where
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
@@ -211,11 +208,11 @@ structure ExecutionBinding (S : WSystem V) (M : Policy (Slot V)) (I : Interface 
     (I.finalLog r g v i).Pairwise (fun a b => a.epoch ≤ b.epoch)
   eventsExact : ∀ r v i e, e ∈ I.events r v i ↔ eligibleTest r v i e
   eventWellFormed : ∀ r v i e, S.Valid r ∧ ¬ S.Excuse r → eligibleTest r v i e →
-    Bound M I r e.previous ∧ Bound M I r e.current ∧
+    Bound I r e.previous ∧ Bound I r e.current ∧
     e.previous.chain = e.candidate ∧ e.current.chain = e.candidate ∧
     e.preState = I.commitLog r e.candidate.dropLast ∧
-    e.previous.log = (M.installedPair e.preState).previous ∧
-    e.current.log = (M.installedPair e.preState).current ∧
+    e.previous.log <+: e.current.log ∧ e.current.log <+: e.preState ∧
+    e.previous.applied ⊆ e.current.applied ∧
     (e.passed = true ↔
       (0 < total e.previous.snapshot.weights ∧
         2 * total e.previous.snapshot.weights ≤ 3 * mass e.previous.snapshot.weights e.signers) ∧
@@ -237,17 +234,17 @@ structure ExecutionBinding (S : WSystem V) (M : Policy (Slot V)) (I : Interface 
       I.readChain r g v i <+: e.candidate
   governingExact : ∀ r v i,
     (S.Valid r ∧ ¬ S.Excuse r →
-      (fun s => s.log) '' I.governing r v i =
-        {L | L ∈ M.installed (I.commitLog r (I.adoptedChain r v i))}) ∧
+      ∀ s ∈ I.governing r v i, s.log <+: I.commitLog r (I.adoptedChain r v i)) ∧
     ∀ s ∈ I.governing r v i, s.chain = I.adoptedChain r v i
+  /-- Applied sets only grow along a chain: a table of a log prefix applies no more. -/
+  appliedMonotone : ∀ r a b, S.Valid r ∧ ¬ S.Excuse r → I.authentic r a → I.authentic r b →
+    a.log <+: b.log → a.applied ⊆ b.applied
   rootExact : ∀ r s, I.authentic r s →
     s.ledger <+: s.chain ∧ s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot
-  /-- Explicit boot provenance: P0 is not the first captured table P1. -/
+  /-- Every authenticated table is canonical membership of an applied set of its log. -/
   provenance : ∀ r s, I.authentic r s →
-    (s.snapshot.index = 0 ∧ s.ledger = [] ∧ s.log = [] ∧
-      s.snapshot.weights = pull (I.runKey r) (M.captured M.init)) ∨
-    (s.snapshot.index = (M.snapshot s.log).1 ∧
-      s.snapshot.weights = pull (I.runKey r) (M.snapshot s.log).2)
+    AppliedSet (Fintype.card V) s.log s.applied ∧
+      s.snapshot.weights = pull (I.runKey r) (membersOn s.log s.applied)
 
 /-- Canonical stamp faithfulness is asserted, not assumed in Bind. An epoch
 stamp's time interval contains the actual block time; finalized epoch never
@@ -263,22 +260,17 @@ def FaithfulStamps (S : WSystem V) (I : Interface S) {Idx : Type} (D : Service I
       τ ≤ (S.trace r).cutTime i ∧
       (match e with | .handoff t f => f ≤ t | _ => True) ∧ EpochsThrough pre epoch
 
-/-- Installed-source selection closes the stale-genesis escape. Archived tests
-remain valid when their *certified candidate* actually installs the old source. -/
-def Installed (P : Policy (Slot V)) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
-  s.log ∈ P.installed (I.commitLog r s.chain)
-
 /-- Both projections are exact. Completeness must be proved from the actual node
 transition, not established by supplying empty tests. No own-read ancestry for tests. -/
-def Bind (S : WSystem V) (M : Policy (Slot V)) (I : Interface S) (r : S.Run) : Prop :=
+def Bind (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
   ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
     (I.governing r v i).Nonempty ∧
-    (∀ s ∈ I.governing r v i, Bound M I r s ∧ Installed M I r s ∧
-      s.chain = I.adoptedChain r v i) ∧
+    (∀ s ∈ I.governing r v i, Bound I r s ∧
+      s.log <+: I.commitLog r (I.adoptedChain r v i) ∧ s.chain = I.adoptedChain r v i) ∧
     (∀ a b, (a, b) ∈ I.tests r v i →
-      Bound M I r a ∧ Bound M I r b ∧ a.chain = b.chain ∧
-      a.log = (M.installedPair (I.commitLog r a.chain.dropLast)).previous ∧
-      b.log = (M.installedPair (I.commitLog r a.chain.dropLast)).current) ∧
+      Bound I r a ∧ Bound I r b ∧ a.chain = b.chain ∧
+      a.log <+: b.log ∧ b.log <+: I.commitLog r a.chain.dropLast ∧
+      a.applied ⊆ b.applied) ∧
     (S.weights r v i).uses =
       (fun ab => (ab.1.snapshot, ab.2.snapshot)) '' I.tests r v i
 
@@ -313,32 +305,36 @@ def PairBudget (S : WSystem V) (I : Interface S) (ahead : Time) (r : S.Run) : Pr
 
 /-- One positive authenticated indexed snapshot actually certifies both reads.
 Evidence is already in the union of the views at the two read cuts. No regime. -/
-def AccountablySafe (S : WSystem V) (M : Policy (Slot V)) (I : Interface S)
+def AccountablySafe (S : WSystem V) (I : Interface S)
     (r : S.Run) (α : ℚ) (g : S.schema.Id) : Prop :=
   ∀ u i v j, i ≤ (S.trace r).cuts → j ≤ (S.trace r).cuts →
     (S.pt r).HonestAt u ((S.trace r).cutTime i) →
     (S.pt r).HonestAt v ((S.trace r).cutTime j) →
     Compatible ((S.trace r).read g u i) ((S.trace r).read g v j) ∨
-    ∃ a b, Bound M I r a ∧ Bound M I r b ∧ a.snapshot = b.snapshot ∧
+    ∃ a b, Bound I r a ∧ Bound I r b ∧ a.snapshot = b.snapshot ∧
       a.ledger = b.ledger ∧
       a.chain = I.readChain r g u i ∧ b.chain = I.readChain r g v j ∧
       I.onReadPath r g u i a ∧ I.onReadPath r g v j b ∧
       (∃ k, k < (I.readChain r g u i).length ∧
         ¬ (I.readChain r g u i).take (k + 1) <+: I.readChain r g v j ∧
-        a.log ∈ M.installed (I.commitLog r ((I.readChain r g u i).take k)) ∧
+        a.log <+: I.commitLog r ((I.readChain r g u i).take k) ∧
         ∃ c e, c ≤ i ∧ e ∈ I.events r u c ∧ e.passed = true ∧
           e.candidate = (I.readChain r g u i).take (k + 1) ∧
           e.preState = I.commitLog r ((I.readChain r g u i).take k) ∧
-          ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
-           (e.current.snapshot = a.snapshot ∧ e.current.log = a.log))) ∧
+          ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log ∧
+              e.previous.applied = a.applied) ∨
+           (e.current.snapshot = a.snapshot ∧ e.current.log = a.log ∧
+              e.current.applied = a.applied))) ∧
       (∃ k, k < (I.readChain r g v j).length ∧
         ¬ (I.readChain r g v j).take (k + 1) <+: I.readChain r g u i ∧
-        b.log ∈ M.installed (I.commitLog r ((I.readChain r g v j).take k)) ∧
+        b.log <+: I.commitLog r ((I.readChain r g v j).take k) ∧
         ∃ c e, c ≤ j ∧ e ∈ I.events r v c ∧ e.passed = true ∧
           e.candidate = (I.readChain r g v j).take (k + 1) ∧
           e.preState = I.commitLog r ((I.readChain r g v j).take k) ∧
-          ((e.previous.snapshot = b.snapshot ∧ e.previous.log = b.log) ∨
-           (e.current.snapshot = b.snapshot ∧ e.current.log = b.log))) ∧
+          ((e.previous.snapshot = b.snapshot ∧ e.previous.log = b.log ∧
+              e.previous.applied = b.applied) ∨
+           (e.current.snapshot = b.snapshot ∧ e.current.log = b.log ∧
+              e.current.applied = b.applied))) ∧
       α * (total a.snapshot.weights : ℚ) ≤
         (mass a.snapshot.weights
           (Finset.univ.filter fun x => S.convicts r (S.view r u i ∪ S.view r v j) x) : ℚ)

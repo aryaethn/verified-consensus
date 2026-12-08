@@ -2,8 +2,8 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import ConsensusLean.Dynamic.Spec.Binding
 public import ConsensusLean.Dynamic.Spec.Correctness
+public import ConsensusLean.Dynamic.Spec.Membership
 public import ConsensusLean.Dynamic.Spec.Model
-public import ConsensusLean.Dynamic.Spec.Policy
 public import ConsensusLean.Dynamic.Spec.Shape
 public import ConsensusLean.Dynamic.Spec.Weights
 public import ConsensusLean.Dynamic.Statements

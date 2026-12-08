@@ -11,25 +11,24 @@ open Goldilocks.AsChainShape (Setup schema)
 /-- All seven same-run budgeted activity clauses and the bad-proposer witness. -/
 def WitnessRowsAll : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A), DynamicPremises S A V cfg C K →
+    (cfg : AsChainShape.AdapterConfig V)
+    (K : DynamicContract S A), DynamicPremises S A V cfg K →
     K.toCapabilityContract.base.params.Room (Fintype.card V) →
-    ∀ M ∈ C.supports,
-      let F := AsChainShape.dynamicAdapter S cfg C
-      Valset.DynamicActive schema (F.shape M) (F.interface M) K.toCapabilityContract.base
+    let F := AsChainShape.dynamicAdapter S cfg
+    Valset.DynamicActive schema F.shape F.interface K.toCapabilityContract.base
 
-/-- Actual authorized-request adoption and changed captured weights, on one clean run. -/
-def ChangesRun : Prop :=
+/-- Non-vacuity: one clean healthy run on which a fresh positive deposit is finalized and
+applied by a ready reader's governing table after its change deadline. -/
+def DepositRun : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A), DynamicPremises S A V cfg C K →
+    (cfg : AsChainShape.AdapterConfig V)
+    (K : DynamicContract S A), DynamicPremises S A V cfg K →
     K.toCapabilityContract.base.params.Room (Fintype.card V) →
-    ∀ M, ∀ h : M ∈ C.supports,
-      let F := AsChainShape.dynamicAdapter S cfg C
-      let sys := WSys (F.shape M) V
-      ∃ r, sys.Valid r ∧ ¬ sys.Excuse r ∧
-        Valset.Changes sys M (C.serves M h) (F.interface M)
-          (shapeProgress (Shape.unweighted (F.shape M)) V) K.toCapabilityContract.base r
+    let F := AsChainShape.dynamicAdapter S cfg
+    let sys := WSys F.shape V
+    ∃ r, sys.Valid r ∧ ¬ sys.Excuse r ∧
+      Valset.DepositRealized sys F.interface
+        (shapeProgress (Shape.unweighted F.shape) V) K.toCapabilityContract.base K.service r
 
 end
 end Consensus.Goldilocks.Dynasty

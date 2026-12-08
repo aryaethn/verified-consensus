@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.State
-public import ConsensusLean.Dynamic.Spec.Policy
+public import ConsensusLean.Dynamic.Spec.Membership
 public import ConsensusLean.Spec.Blocks.Payload
 
 /-! # Dynasty extension -/
@@ -25,59 +25,58 @@ structure Registry (n : Nat) where
   capture : App → Weight (Fin n)
   activate : App → Weight (Fin n) → App
 
-/-- Policy execution state and its committed inputs. The pending epochs are filled from
-the actual block and finalized root, and consumed only when that block triggers a handoff. -/
-structure PolicyApp {n : Nat} (P : Valset.FGPolicy n) where
-  state : P.policy.State × List (Option (Fin n) × Nat)
+/-- Canonical-membership application state: the committed log, the indexed occurrences
+applied by the latest capture, and the pending epochs. The epochs are filled from the actual
+block and finalized root, and consumed only when that block triggers a handoff. -/
+structure CanonApp where
   log : Valset.CommittedLog
+  applied : Finset Nat
   epoch : Nat
   finalizedEpoch : Nat
   slots : Nat → Nat
 
-/-- Build the registry from committed policy operations, not arbitrary block callbacks.
-Requests precede the marker of their block. Pop performs policy handoff/capture; the FG
-freezes that vector before policy rotation and activation. -/
-noncomputable def policyRegistry {n : Nat} (P : Valset.FGPolicy n) : Registry n where
-  App := PolicyApp P
-  seed := ⟨(P.policy.init, []), [], 0, 0, fun _ => 0⟩
+/-- The one dynasty registry. Blocks append their decoded requests to the committed log;
+a handoff appends its marker and captures canonical membership of the whole log so far
+(all-at-once). Activation installs the frozen vector and changes no state. -/
+noncomputable def canonicalRegistry (n : Nat) (epochOf : Nat → Nat) : Registry n where
+  App := CanonApp
+  seed := ⟨[], ∅, 0, 0, fun _ => 0⟩
   update a B s :=
-    let entries := (P.decode B.input).map (fun x => Valset.Entry.request x (P.epochOf B.slot))
+    let entries := (Blocks.decodeTxs B.input).map
+      (fun x => Valset.Entry.request x (epochOf B.slot))
     let slots := Function.update a.slots B.root B.slot
-    ⟨entries.foldl P.policy.step a.state, a.log ++ entries,
-      P.epochOf B.slot, P.epochOf (slots s.F), slots⟩
+    ⟨a.log ++ entries, a.applied, epochOf B.slot, epochOf (slots s.F), slots⟩
   pop a :=
     { a with
-      state := (P.policy.handoff a.state.1 a.epoch a.finalizedEpoch, a.state.2)
-      log := a.log ++ [.handoff a.epoch a.finalizedEpoch] }
-  capture a := P.policy.captured a.state.1
-  activate a _ :=
-    { a with state :=
-      (P.policy.activate (P.policy.rotate a.state.1 a.epoch a.finalizedEpoch)
-        a.epoch a.finalizedEpoch, a.state.2) }
+      log := a.log ++ [.handoff a.epoch a.finalizedEpoch]
+      applied := Finset.range (a.log.length + 1) }
+  capture a := Valset.membersOn a.log a.applied
+  activate a _ := a
 
-/-- Committed replay agrees at observable boundaries (not between pop and activation). -/
-def PolicyApp.Consistent {n : Nat} {P : Valset.FGPolicy n} (a : PolicyApp P) : Prop :=
-  a.state = P.policy.replay a.log
+/-- Previous/current capture-source logs of the dynasty's dual quorum. -/
+structure InstalledPair where
+  previous : Valset.CommittedLog
+  current : Valset.CommittedLog
 
-/-- The instance-level decoder join. FGPolicy remains the frozen generic interface;
-the concrete node's input decoder must be exactly the engine's transaction decoder. -/
-structure PolicyConfig (n : Nat) extends Valset.FGPolicy n where
-  decode_approved : ∀ input, decode input = Blocks.decodeTxs input
+def InstalledPair.logs (p : InstalledPair) : List Valset.CommittedLog := [p.previous, p.current]
 
-/-- Zero-input contexts, including unsampled intermediate update and activation states. -/
-inductive ZeroPath {n : Nat} (R : Registry n) : R.App → Prop
-  | seed : ZeroPath R R.seed
-  | update {a} : ZeroPath R a → ∀ B s, B.input = 0 → ZeroPath R (R.update a B s)
-  | cycle {a} : ZeroPath R a → ∀ B s w, B.input = 0 →
-      ZeroPath R (R.activate (R.pop (R.update a B s)) w)
+def markers (L : Valset.CommittedLog) : Nat :=
+  (L.filter fun e => match e with | .handoff _ _ => true | _ => false).length
 
-/-- Pending owner decision: stronger witness-friendly admissibility, not a safety premise.
-All three zero-input phases preserve capture, for every installed vector. -/
-def Registry.WitnessNoop {n : Nat} (R : Registry n) : Prop :=
-  ∀ a, ZeroPath R a → ∀ B s w, B.input = 0 →
-    R.capture (R.update a B s) = R.capture a ∧
-    R.capture (R.pop (R.update a B s)) = R.capture a ∧
-    R.capture (R.activate (R.pop (R.update a B s)) w) = R.capture a
+/-- Capture-source prefixes, in committed marker order. -/
+def markerPrefixes (L : Valset.CommittedLog) : List Valset.CommittedLog :=
+  (List.range L.length).filterMap fun i =>
+    match (L[i]? : Option Valset.Entry) with
+    | some (.handoff _ _) => some (L.take (i + 1))
+    | _ => none
+
+/-- Capture zero is genesis; capture j ends at the j-th marker. -/
+def markerCapture (L : Valset.CommittedLog) (j : Nat) : Valset.CommittedLog :=
+  if j = 0 then [] else (markerPrefixes L).getD (j - 1) []
+
+/-- The dynasty's installed roles lag the latest capture by two and one markers. -/
+def markerPair (L : Valset.CommittedLog) : InstalledPair :=
+  ⟨markerCapture L (markers L - 2), markerCapture L (markers L - 1)⟩
 
 /-- Every captured vector has positive total weight. -/
 def Registry.Admissible {n : Nat} (R : Registry n) : Prop :=
@@ -86,13 +85,6 @@ def Registry.Admissible {n : Nat} (R : Registry n) : Prop :=
 /-- The stock, all-one application, with no mutable registry state. -/
 def Registry.unit (n : Nat) : Registry n :=
   ⟨Unit, (), fun _ _ _ => (), fun _ => (), fun _ => Consensus.unit, fun _ _ => ()⟩
-
-/-- A registry for every population. Positivity is required only for nonempty populations;
-the pending witness-noop class still includes the empty-population registry. -/
-structure Registries where
-  registry : (n : Nat) → Registry n
-  admissible : ∀ n, 0 < n → (registry n).Admissible
-  witnessNoop : ∀ n, (registry n).WitnessNoop
 
 /-- Fork-local configuration. Snapshot identities include capture roots as well as indices;
 equal weight vectors alone do not authenticate a handoff. -/
@@ -297,12 +289,6 @@ def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
 /-- All three frozen vectors are unit; their indices and capture roots may rotate. -/
 def UnitCfg {n : Nat} {App : Type} (c : Cfg n App) : Prop :=
   c.previous.weights = unit ∧ c.current.weights = unit ∧ c.next.weights = unit
-
-/-- All-one registry family, with positivity only at nonempty populations. -/
-def unitRegistries : Registries where
-  registry := Registry.unit
-  admissible n hn _ := by simpa [Registry.unit, total, mass, Consensus.unit] using hn
-  witnessNoop _ := fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
 
 end Consensus.Goldilocks.Dynasty
 
