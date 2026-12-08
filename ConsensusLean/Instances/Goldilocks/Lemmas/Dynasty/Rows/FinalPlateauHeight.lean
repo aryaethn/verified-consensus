@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 
 public section
 
@@ -54,6 +55,17 @@ theorem final_full_frame (Q : FinalQueryAt S A V cfg M)
   · change Anc st.toStore.toFrame.tree st.toStore.toFrame.F B
     rw [Goldilocks.Store.toFrame_tree, Goldilocks.Store.toFrame_F]
     exact Anc.restrict .refl hfB
+
+/-- The frame of an honest AC call has a nonempty viable tree: the maximum-height viable head
+above cached finality (`final_full_frame`) is in it. -/
+theorem final_call_viableTree_nonempty (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y j ell) :
+    (ell.frame.viableTree ell.frame.tree).Nonempty := by
+  rw [Simulation.projectedTrace_call_frame S _ Q.run.2 Q.hn (Compose.projAC_callAt.mp hc)]
+  obtain ⟨B, hB, hv, hFB⟩ := final_full_frame Q hy
+  exact ⟨B, Frame.mem_viableTree_iff.mpr ⟨hB, hFB, B, hB, hv, .refl⟩⟩
 
 /-- An actual own proposal inherits the plateau floor from its viable parent. -/
 theorem final_proposal_window_height (Q : FinalQueryAt S A V cfg M)
