@@ -2074,6 +2074,7 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Mai
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Realizable
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Safe
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Main
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Model
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.OptimisticInclusion
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Pool
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.VoteDeadline

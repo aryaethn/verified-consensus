@@ -714,6 +714,7 @@ example := ``Consensus.Model.Run.SignsByDeadline
 example := ``Consensus.Goldilocks.ForwardSecure.voteRoleDeadline
 example := ``Consensus.Goldilocks.ForwardSecure.GoldilocksSignsByDeadline
 example := ``Consensus.Goldilocks.ForwardSecure.ForwardSecureVotesOfModel
+example := ``Consensus.Goldilocks.ForwardSecure.forward_secure_votes_of_model
 example := ``Consensus.Goldilocks.Test.ForwardSecureModel.forwardUnforgeable_none
 example := ``Consensus.Goldilocks.Test.ForwardSecureModel.signsByDeadline_none
 example := ``Consensus.Goldilocks.Test.ForwardSecureModel.forwardUnforgeable_of_const

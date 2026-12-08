@@ -49,6 +49,7 @@ theorem forwardUnforgeable_of_const (rho : Model.Run F E) (hv : rho.ExecutionVal
   have hhont' : u ∉ rho.faultyAt t' := by rw [hc]; exact hhon
   exact ⟨j, t', hj, hsend, hs j u t' hsend hhont' o' hrel k r hauth hu d hτ, hrel⟩
 
+omit [DecidableEq V] in
 /-- **The model and node deadlines agree**: the deadline of the committee vote role of slot `s`
 is `Growing.voteDeadline` of slot `s` at the setup's AC parameters. -/
 theorem voteRoleDeadline_duty (S : Setup) (E : Env V) (hn : 1 ≤ Fintype.card V) (s : Nat)
