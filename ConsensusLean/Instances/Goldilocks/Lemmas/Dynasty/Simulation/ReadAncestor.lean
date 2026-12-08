@@ -103,21 +103,24 @@ theorem read_ancestor_captured (hv : run.2.ExecutionValid) (hcol : ¬ run.2.Hash
     · exact List.mem_of_mem_getLast? hl
   exact (Store.chains_prefix_of_anc hr hBF).subset hlast
 
+/-- Engine cut times are nonnegative on execution-valid runs. -/
+theorem cutTime_nonneg (hv : run.2.ExecutionValid) (j : Nat) : 0 ≤ run.2.cutTime j := by
+  cases j with
+  | zero => simp [Model.Run.cutTime]
+  | succ j =>
+    simp only [Model.Run.cutTime]
+    split
+    · rename_i e he
+      exact (hv.in_horizon e (List.mem_of_getElem? he)).1
+    · exact le_rfl
+
 /-- The store of a node honest at an engine cut holds only honest-run blocks. -/
 theorem honest_store_sub (hv : run.2.ExecutionValid) {v : V} {j : Nat}
     (hj : j ≤ run.2.events.length) (hh : run.2.point.HonestAt v (run.2.cutTime j)) :
     ((run.2.stateBefore j v).st.1 hn).fg.toStore.tree ⊆
       (projectedTrace S P run.2 hn).HonestBlocksAt
         (fun u => {z | run.2.key z ∉ run.2.faultyAt u}) := by
-  have h0 : 0 ≤ run.2.cutTime j := by
-    cases j with
-    | zero => simp [Model.Run.cutTime]
-    | succ j =>
-      simp only [Model.Run.cutTime]
-      split
-      · rename_i e he
-        exact (hv.in_horizon e (List.mem_of_getElem? he)).1
-      · exact le_rfl
+  have h0 := cutTime_nonneg S P run hv j
   intro X hX
   refine ⟨run.2.key.symm v, nativeCutMap S P run.2 hn j, run.2.cutTime j, h0,
     fun q hq => projectedTrace_prefix_before_boundary S P run.2 hn hv hj hq, ?_, ?_⟩
