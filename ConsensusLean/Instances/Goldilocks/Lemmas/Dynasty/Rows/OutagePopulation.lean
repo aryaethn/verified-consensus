@@ -21,7 +21,7 @@ open Shape Goldilocks.AsChainShape Compose.Growing
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- **The native outage population**: at a window end `z ≤ horizon` and a window start `a` that

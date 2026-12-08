@@ -26,7 +26,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A native node honest, awake and joined at `t_s + 6Δ` runs the update of slot `s`. -/
 private theorem native_update_of_awake_joined {V : Type} [Fintype V] [DecidableEq V]
     {E : Env V} (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) {y : Fin (Fintype.card V)} {s : Nat}
     (hy : rho.key y ∉ rho.faultyAt
       ((S.params (Model.pubOf E) hn).ts s + 6 * (S.params (Model.pubOf E) hn).Δ))
@@ -58,7 +58,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native committee count at `t_s + 6Δ` supplies an honest update of slot `s`. -/
 private theorem native_slot_updater {V : Type} [Fintype V] [DecidableEq V]
     {E : Env V} (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {θ : ℚ} {c W : Time} (hθ : 1 / 2 ≤ θ)
     (hc : 8 * (S.params (Model.pubOf E) hn).Δ ≤ c + 1)
@@ -91,7 +91,7 @@ contract's catch-up `18Δ` meets. Only the original pair budget, genesis synchro
 participation are assumed. -/
 theorem native_include_sleepy_at {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
