@@ -15,13 +15,13 @@ is the vote committee, and its healthy fault bound holds from GST onward. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's run committees, read at each slot start, are its vote
 committees: the stock committee consumers' facts and their `βK = 1/2` fault
 bound from GST through the horizon hold for this time-indexed committee. -/
-theorem final_committee_faults (Q : HealthyQueryAt S A V cfg M cap) :
+theorem final_committee_faults (Q : HealthyQueryAt S A V cfg cap) :
     Compose.Growing.CommitteeFacts Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       (Generic.dictOfTime Q.params (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2)) ∧
     Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2)

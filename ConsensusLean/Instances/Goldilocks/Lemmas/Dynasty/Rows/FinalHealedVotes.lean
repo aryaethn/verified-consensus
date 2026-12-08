@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Every healed source written by the deadline is extended by a later honest cast. -/
-theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -53,7 +53,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
   rcases hcover with hq | hc
   swap
   · exact hc.s2 B s hB
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -104,7 +104,7 @@ theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Healed sources written by the deadline are compatible, also inside quarantine. -/
-theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -133,7 +133,7 @@ theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a
   rcases hcover with hq | hc
   swap
   · exact hc.s1 B s C u hB hC
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

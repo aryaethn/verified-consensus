@@ -26,13 +26,13 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 open Consensus.Goldilocks.Dynasty.Simulation
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A positive duty slot with an honest ready designated proposer and publication slack before
 the reader cut has an accepted own proposal of that slot, by its designated proposer, which stays
 honest one delay after the slot start and releases it at the slot start. -/
-theorem final_designated_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_designated_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} (hs : 0 < s)
     (hb : Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline)
     (hd : HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
@@ -85,7 +85,7 @@ theorem final_designated_own_released {cap : Capability} (Q : HealthyQueryAt S A
 set_option backward.isDefEq.respectTransparency false in
 /-- A positive duty slot with an honest ready designated proposer has an accepted own
 proposal of that slot (`final_designated_own_released` without the release). -/
-theorem final_designated_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_designated_own {cap : Capability} (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} (hs : 0 < s)
     (hb : Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline)
     (hd : HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
@@ -109,7 +109,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Four accepted finality anchors at the given duty slots, the shape of
 `final_window_duties` at `start`, each proposed by its slot's designated
 proposer, which stays honest one delay after the slot start and releases it at the slot start. -/
-theorem final_four_designated_released_of_duties (Q : FinalQueryAt S A V cfg M) {start : Nat}
+theorem final_four_designated_released_of_duties (Q : FinalQueryAt S A V cfg) {start : Nat}
     (hd : ∀ a : Fin 4,
       let s := start + a.val * A.finalSlots
       0 < s ∧ Q.query < Q.grid.slotTime s ∧
@@ -183,7 +183,7 @@ theorem final_four_designated_released_of_duties (Q : FinalQueryAt S A V cfg M) 
 set_option backward.isDefEq.respectTransparency false in
 /-- Four accepted finality anchors at the given duty slots
 (`final_four_designated_released_of_duties` without the releases). -/
-theorem final_four_designated_of_duties (Q : FinalQueryAt S A V cfg M) {start : Nat}
+theorem final_four_designated_of_duties (Q : FinalQueryAt S A V cfg) {start : Nat}
     (hd : ∀ a : Fin 4,
       let s := start + a.val * A.finalSlots
       0 < s ∧ Q.query < Q.grid.slotTime s ∧
@@ -213,7 +213,7 @@ theorem final_four_designated_of_duties (Q : FinalQueryAt S A V cfg M) {start : 
 set_option backward.isDefEq.respectTransparency false in
 /-- Four accepted finality anchors at the final gap, each proposed by its slot's
 designated proposer, which stays honest one delay after the slot start. -/
-theorem final_four_designated (Q : FinalQueryAt S A V cfg M) :
+theorem final_four_designated (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
       StrictMono (fun a => q a + 1) ∧ ∀ a,
         Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
@@ -240,7 +240,7 @@ theorem final_anchor_span {start : Nat} :
 
 /-- A post-drain high origin above `B` that the later proposal call passes
 places `B` below the call's duty head. -/
-theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg M)
+theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg)
     {x : Nat} {p : Fin (Fintype.card V)} {kX : Nat} {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -292,7 +292,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A block below the duty head of a later honest proposal's own proposal call
 is an honest ancestor of that proposal: the parent is the duty head, held by
 the proposer at the acceptance pre-state. -/
-theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg M)
+theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -322,7 +322,7 @@ theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg M)
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O) :
     Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B X := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
     rw [ht]
@@ -369,7 +369,7 @@ set_option backward.isDefEq.respectTransparency false in
 is held at the acceptance pre-state below the proposal's parent, and the
 selected current-entry rows of the parent give the height step. The duty-head
 ancestry and the rows at an equal-height parent stay inputs. -/
-theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
+theorem final_anchor_step (Q : FinalQueryAt S A V cfg)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -421,7 +421,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
               ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).J))) :
     Obligations.Growing.AnchorStepAt Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) B X := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

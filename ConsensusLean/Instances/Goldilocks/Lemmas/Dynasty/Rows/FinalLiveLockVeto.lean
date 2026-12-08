@@ -12,11 +12,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Native primitive facts discharge provenance and lock expiry; warm comparison
 is needed only for the live held locks, not for all historical origins. -/
-theorem final_no_veto_of_live_lock_compatibility (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_no_veto_of_live_lock_compatibility (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y i ell)
@@ -30,7 +30,7 @@ theorem final_no_veto_of_live_lock_compatibility (Q : HealthyQueryAt S A V cfg M
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B L) :
     ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y i).locks ell.frame
       (Q.trace.time i) B := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

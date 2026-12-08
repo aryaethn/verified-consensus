@@ -121,7 +121,7 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
         run.2 hn).state z k).fg.σ W.root).h) :
     ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.toStore.Anc X W := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
   let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
   have ha := Simulation.nativeTrace_store_reachable S policy run.2 hn y i
@@ -206,7 +206,7 @@ theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
       run.2 hn).state y (k + 1)).fg.toStore.Anc X
         ((Simulation.nativeTrace S epochOf
           run.2 hn).state y (k + 1)).fg.F := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   apply accepted_finality_cached
     (Simulation.nativeTrace_store_reachable S policy run.2 hn y k)
     (native_accept_update S policy run.2 hn hc) hX hroot hFX
@@ -245,7 +245,7 @@ theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
     let tr := projectedTrace S epochOf run.2 hn
     let H := fun t => {v | run.2.key v ∉ run.2.faultyAt t}
     Anc (tr.HonestBlocksAt H) X Y ∨ Anc (tr.HonestBlocksAt H) Y X := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
   let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
   let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
@@ -348,7 +348,7 @@ theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
       (fun t => {v | run.2.key v ∉ run.2.faultyAt t})) A
       ((Simulation.nativeTrace S epochOf
         run.2 hn).state y j).fg.F := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   let tr := Simulation.nativeTrace S policy run.2 hn
   let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
     (fun t => {v | run.2.key v ∉ run.2.faultyAt t})

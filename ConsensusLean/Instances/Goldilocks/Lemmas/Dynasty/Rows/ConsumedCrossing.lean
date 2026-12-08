@@ -43,9 +43,9 @@ theorem crossing_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
         ∃ Z ∈ (stateAt S epochOf run.2 hn v (k + 1)).fg.tree,
           Store.blockView AsChainShape.encodeAC Z = b := by
   classical
-  let policy := fun n => epochOf
+  let policy := epochOf
   let gp : FGParams := { (S.params (pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (policy (Fintype.card V)) }
+    registry := canonicalRegistry (Fintype.card V) policy }
   obtain ⟨votes, hc, hrows⟩ := stateTransition_crossing_certificate gp hr hs hcross
   obtain ⟨k, hk, r, hreceipt, hcandidate, hheight, hprev, hcur, _, _⟩ :=
     countedAt_consumed S policy run.2 hn v i hc hl held

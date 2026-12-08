@@ -19,7 +19,7 @@ open Shape Goldilocks.AsChainShape
 namespace FinalProgress
 
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-  (cfg : AsChainShape.AdapterConfig V) (M : Valset.Policy (Valset.Slot V))
+  (cfg : AsChainShape.AdapterConfig V)
 
 /-- A healthy query at capability `cap`: progress holds from readiness through `stop`, the
 query is matured, and the reader is ready at an actual cut no earlier than the query. -/
@@ -65,7 +65,7 @@ structure HealthyQueryAt (cap : Capability) where
       (goldilocksContract A (contract_coefficients S A)) run) reader (run.2.cutTime cut)
 
 namespace HealthyQueryAt
-variable {S A V cfg M} {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+variable {S A V cfg} {cap : Capability} (Q : HealthyQueryAt S A V cfg cap)
 
 abbrev params := S.params (Model.pubOf Q.run.1) Q.hn
 

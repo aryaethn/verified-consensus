@@ -38,9 +38,9 @@ theorem native_left_signed_row {V : Type} [Fintype V] [DecidableEq V]
         a.h = (((projectedTrace S epochOf run.2 hn).state y i).fg.σ E.root).h ∧
         a.T =
           (((projectedTrace S epochOf run.2 hn).state y i).fg.σ E.root).Th := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (policy (Fintype.card V)) }
+    registry := canonicalRegistry (Fintype.card V) policy }
   let exe := FGExecution.dynasty gp
   have hr := Simulation.nativeTrace_store_reachable S policy run.2 hn y i
   have hC' := hC

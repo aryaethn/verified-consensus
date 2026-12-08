@@ -23,13 +23,13 @@ such readers' confirmed reads and monotonicity of one reader's effective record.
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Healed reads agree.** Two readers, each read at a cut after its own honest
 slot-`u` update with every earlier cut at a time up to its read time `≤` deadline,
 have compatible confirmed reads at any read times. -/
-theorem final_healed_reads_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_reads_compatible (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -57,7 +57,7 @@ theorem final_healed_reads_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : 
         (Node.frame (Q.trace.state y i)) w)
       ((goldilocksNode Q.params).confirmed (Q.trace.state y' i').ac
         (Node.frame (Q.trace.state y' i')) w') := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun
@@ -105,7 +105,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **A healed reader's effective record only extends.** From a cut after its own
 honest slot-`u` update to any later cut, every earlier cut at a time `≤ t ≤`
 deadline, the reader's effective record extends. -/
-theorem final_healed_effective_mono (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_healed_effective_mono (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -130,7 +130,7 @@ theorem final_healed_effective_mono (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
       ((AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
         (Node.frame (Q.trace.state y i)).F) := by
   have hji : j < i := by omega
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun

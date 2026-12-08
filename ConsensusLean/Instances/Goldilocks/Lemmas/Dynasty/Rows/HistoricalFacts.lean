@@ -38,7 +38,7 @@ theorem native_sleepy_historicalFacts {V : Type} [Fintype V] [DecidableEq V]
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
       (projectedTrace S epochOf run.2 hn)
       (Simulation.nativeACTrace S epochOf run.2 hn).init := by
-  let policy := fun n => epochOf
+  let policy := epochOf
   let tr := projectedTrace S policy run.2 hn
   let proposer := NodeAsChainShape.CanonicalTrace.runProposer run.2 hn
   let dg := Goldilocks.Simulation.dgOf (n := Fintype.card V) run.2.hash S.genesisRoot

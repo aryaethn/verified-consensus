@@ -22,7 +22,7 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape FinalProgress Blocks
 
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-  (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
+  (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy liveness of the confirmed output**: the available and stable rows of
@@ -30,7 +30,7 @@ set_option backward.isDefEq.respectTransparency false in
 theorem healthy_live_confirmed :
     let F := AsChainShape.dynamicAdapter S cfg
     let base := K.toCapabilityContract.base
-    DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
+    DynamicPremises S A V cfg K →
       let sys := WSys F.shape V
       ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g →
         ∀ idx gst, sys.Holds
@@ -42,7 +42,7 @@ theorem healthy_live_confirmed :
               (sys.pt r).horizon r)
           (fun r => ProposalLiveReady r.2 (sys.cDur base r) g (sys.heal base cap idx gst r)
             (base.params.latency cap idx)) := by
-  intro F base _ M _ sys cap g hcap hg idx gst r hv hA
+  intro F base _ sys cap g hcap hg idx gst r hv hA
   obtain ⟨E, rho⟩ := r
   by_cases hcol : rho.HashCollision
   · exact Or.inr hcol
@@ -55,7 +55,7 @@ theorem healthy_live_confirmed :
   obtain ⟨v₀, hr₀⟩ := hex
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
   let P := cfg.epochOf
-  let policy := fun n => epochOf
+  let policy := epochOf
   let sp := S.params (Model.pubOf E) hn
   have hΔ : (1 : Time) ≤ E.ΔAC := E.ΔAC_pos
   have hlat : ((base.params.latency cap idx : Nat) : Time) =
@@ -82,7 +82,7 @@ theorem healthy_live_confirmed :
     rfl
   have hib : i + 1 ≤ rho.events.length :=
     Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp hi).1
-  let Q : HealthyQueryAt S A V cfg M cap :=
+  let Q : HealthyQueryAt S A V cfg cap :=
     { run := ⟨E, rho⟩, hn := hn, index := idx, gst := gst, query := t, stop := rho.horizon,
       reader := v₀, cut := i + 1, valid := hv, noCollision := hcol, observationBudget := hobs,
       healthy := hh, progress := hprog, stop_bounded := le_rfl, mature := ht,

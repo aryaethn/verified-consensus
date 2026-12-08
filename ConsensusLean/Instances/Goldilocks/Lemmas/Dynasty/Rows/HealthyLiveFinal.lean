@@ -24,7 +24,7 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape FinalProgress Blocks
 
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
-  (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
+  (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy liveness of the finalized output**: the final row of `HealthyLive`, with its
@@ -32,7 +32,7 @@ own premises and no others. -/
 theorem healthy_live_final :
     let F := AsChainShape.dynamicAdapter S cfg
     let base := K.toCapabilityContract.base
-    DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
+    DynamicPremises S A V cfg K →
       let sys := WSys F.shape V
       ∀ g, schema.output .final = some g →
         ∀ idx gst, sys.Holds
@@ -44,7 +44,7 @@ theorem healthy_live_final :
               (sys.pt r).horizon r)
           (fun r => ProposalLiveReady r.2 (sys.cDur base r) g (sys.heal base .final idx gst r)
             (base.params.latency .final idx)) := by
-  intro F base _ M _ sys g hg idx gst r hv hA
+  intro F base _ sys g hg idx gst r hv hA
   obtain ⟨E, rho⟩ := r
   by_cases hcol : rho.HashCollision
   · exact Or.inr hcol
@@ -56,7 +56,7 @@ theorem healthy_live_final :
   obtain ⟨v₀, hr₀⟩ := hex
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
   let P := cfg.epochOf
-  let policy := fun n => epochOf
+  let policy := epochOf
   let sp := S.params (Model.pubOf E) hn
   have hΔ : (1 : Time) ≤ E.ΔAC := E.ΔAC_pos
   set T := t + ((base.params.latency .final idx : Nat) : Time) * E.ΔAC with hTdef
@@ -89,7 +89,7 @@ theorem healthy_live_final :
       positivity
     linarith
   -- the final query of a reader ready at `T`
-  let Qf : ∀ v, rho.point.Ready (sys.cDur base ⟨E, rho⟩) v T → FinalQueryAt S A V cfg M :=
+  let Qf : ∀ v, rho.point.Ready (sys.cDur base ⟨E, rho⟩) v T → FinalQueryAt S A V cfg :=
     fun v hr =>
       { run := ⟨E, rho⟩, hn := hn, index := idx, gst := gst, query := t, stop := rho.horizon,
         reader := v, cut := n, valid := hv, noCollision := hcol, observationBudget := hobs,

@@ -39,7 +39,7 @@ theorem cache_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
           (run.2.point.lookAhead ahead (run.2.cutTime (k + 1))) ∧ a.T = X.root ∧
         ∃ W ∈ st.toStore.tree, a ∈ W.fgPayload := by
   classical
-  let policy := fun n => epochOf
+  let policy := epochOf
   by_cases hg : X = (S.params (pubOf run.1) hn).toParams.genesisBlock
       (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload
   · exact Or.inl hg
@@ -56,7 +56,7 @@ theorem cache_naming_at_consumption {V : Type} [Fintype V] [DecidableEq V]
     · obtain ⟨Y, hY, he, _⟩ := hJo
       exact ⟨Y, hY, Or.inl he⟩
   let gp : FGParams := { (S.params (pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (policy (Fintype.card V)) }
+    registry := canonicalRegistry (Fintype.card V) policy }
   rcases ProtocolBlocks.dynasty_replay_cache_quorum gp
       (Store.chains_replay hs Y.root) hcache with hgen |
       ⟨pre, B, suf, s, t, Q, hchain, hp, _, hc, hj, _⟩

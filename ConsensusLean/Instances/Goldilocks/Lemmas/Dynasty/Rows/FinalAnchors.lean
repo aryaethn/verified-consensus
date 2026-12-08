@@ -10,11 +10,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 open Consensus.Goldilocks.Dynasty.Simulation
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V}
 
 /-- A ready selected duty constructs an actual adjacent own acceptance, with
 its native tick position, projected readiness and release at the slot start retained. -/
-theorem final_duty_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_duty_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
@@ -60,7 +60,7 @@ theorem final_duty_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg
 
 /-- A ready selected duty returns its own accepted proposal (`final_duty_own_released`
 without the release). -/
-theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
@@ -73,7 +73,7 @@ theorem final_duty_own {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨B, q, ho, hb, hp, ht', hready, hpos, -⟩ := final_duty_own_released Q hs ht hsel hr
   exact ⟨B, q, ho, hb, hp, ht', hready, hpos⟩
 
-private theorem final_four_own (Q : FinalQueryAt S A V cfg M) :
+private theorem final_four_own (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat), ∀ a,
       Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
         Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
@@ -120,7 +120,7 @@ private theorem final_four_own (Q : FinalQueryAt S A V cfg M) :
 
 /-- Four scheduled own proposals retain their actual adjacent proposal witnesses,
 strict acceptance order, freshness and publication slack. -/
-theorem final_four_own_ordered (Q : FinalQueryAt S A V cfg M) :
+theorem final_four_own_ordered (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
       StrictMono (fun a => q a + 1) ∧ ∀ a,
         Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
@@ -156,7 +156,7 @@ theorem final_four_own_ordered (Q : FinalQueryAt S A V cfg M) :
 
 /-- Four actual accepted proposals at the final gap, strictly ordered in
 native cut order, fresh after the query and with publication slack. -/
-theorem final_four_ordered (Q : FinalQueryAt S A V cfg M) :
+theorem final_four_ordered (Q : FinalQueryAt S A V cfg) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (k : Fin 4 → Nat),
       StrictMono k ∧ ∀ a,
         (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧

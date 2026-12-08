@@ -21,7 +21,7 @@ include hv hcol hobs
 /-- Native same-label origins use the shared comparison in the original
 historical block universe, with primitive execution facts supplied internally. -/
 theorem same_label_compatible_of_native :
-    let policy := fun n => epochOf
+    let policy := epochOf
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let sp := S.params (Model.pubOf run.1) hn
@@ -38,7 +38,7 @@ theorem same_label_compatible_of_native :
 /-- Native origin-frontier extension is the shared successor step, not a second
 frontier induction or an additional endpoint premise. -/
 theorem origins_below_succ_of_native :
-    let policy := fun n => epochOf
+    let policy := epochOf
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let sp := S.params (Model.pubOf run.1) hn

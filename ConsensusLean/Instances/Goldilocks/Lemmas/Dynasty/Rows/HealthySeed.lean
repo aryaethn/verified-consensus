@@ -24,14 +24,14 @@ before any slot after the query; `final_seeded_designated` adds it to the four f
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The post-drain seed proposal of a healthy query**, for its reset `a`: the capability's
 recurrence, whose pattern fits from the query to the window end, gives a slot `u` with
 `drainTime a ≤ t_u ≤ drainTime a + 4(X − 1)Δ` whose designated proposer is honest one delay
 after `t_u` and proposes its own block at `t_u`. -/
-theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hspan : Q.query + (((if cap = .final then finalWindow A else Pattern.single).span : Nat) :
@@ -50,7 +50,7 @@ theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
       Q.params.ts u + 8 * Q.params.Δ ≤ Q.query ∧
       Q.params.ts u + 4 * (S.δt : Time) * Q.params.Δ ≤ Q.query + 1 := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
   have hΔs : Q.params.Δ = Q.run.1.ΔAC := rfl
   have hk : (2 : Time) ≤ S.k := by exact_mod_cast S.two_le_k
@@ -219,7 +219,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The post-drain seed before any slot after the query**: for the reset `a` of a final
 query, the honest designated post-drain seed proposal of `healthy_seed_proposal` lies at least
 `δt` slots before every slot `start` that begins after the query. -/
-theorem final_seeded_of_start (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seeded_of_start (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (start : Nat) (hq : Q.query < Q.params.ts start) :
@@ -270,7 +270,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The final anchors with a post-drain seed**: the four accepted final anchors and, for the
 reset `a`, the honest designated post-drain seed proposal of `healthy_seed_proposal`, at least
 `δt` slots before the first anchor. -/
-theorem final_seeded_designated (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_seeded_designated (Q : FinalQueryAt S A V cfg) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),

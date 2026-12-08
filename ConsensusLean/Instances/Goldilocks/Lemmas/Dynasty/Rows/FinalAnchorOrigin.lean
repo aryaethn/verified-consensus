@@ -21,13 +21,13 @@ anchor itself, a high origin written at `t_u + 6Δ`. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **An honest post-drain update fast-locks the slot's honest proposal.** The
 update selection of `final_post_drain_update_selection` makes `B` the deepest
 fast candidate that conflicts with no lock. -/
-theorem final_post_drain_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_post_drain_fast_update (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -58,7 +58,7 @@ theorem final_post_drain_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a : T
 set_option backward.isDefEq.respectTransparency false in
 /-- **The proposal is a healed member at every honest post-drain update.** The
 update's fast lock on `B` has label `u` at or above the reset's lock floor. -/
-theorem final_post_drain_healed_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_post_drain_healed_update (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -99,7 +99,7 @@ set_option backward.isDefEq.respectTransparency false in
 The honest slot-`u` proposal `B`, high at some honest store, is the stored fast
 lock of an honest slot-`u` update at `t_u + 6Δ`, which precedes every later slot
 `x ≥ u + 2`. -/
-theorem final_anchor_high_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_anchor_high_origin (Q : HealthyQueryAt S A V cfg cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -125,7 +125,7 @@ theorem final_anchor_high_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst y r l O ∧
       Q.trace.time r < Q.params.ts x ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O := by
-  let policy := fun n => cfg.epochOf
+  let policy := cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

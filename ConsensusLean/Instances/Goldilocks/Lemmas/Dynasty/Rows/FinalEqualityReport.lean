@@ -13,11 +13,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- Selection at an actual update supplies the same signer's later report,
 preserving native ancestry across the same-clock admission interval. -/
-theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg cap)
     {y : Fin (Fintype.card V)} {k u : Nat} {B : Blk Q.params}
     {ell : ACLabel (goldilocksNode Q.params)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
