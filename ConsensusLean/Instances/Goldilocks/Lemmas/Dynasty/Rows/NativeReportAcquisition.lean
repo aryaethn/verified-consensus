@@ -1022,7 +1022,8 @@ theorem final_report_row_by_sign_gap_upTo (Q : HealthyQueryAt S A V cfg M cap) {
         (Healing.Growing.healedOriginFloor Q.params a) C s T →
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
-    (hhigh : ∀ q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q → Q.trace.time q ≤
+    (hhigh : ∀ q, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q → Q.trace.time q ≤
         (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ + (A.signGap : Time) * Q.params.Δ) →
       B ∈ (Q.trace.state y q).fg.tree →
       Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
@@ -1103,7 +1104,8 @@ theorem final_report_row_by_sign_gap_upTo (Q : HealthyQueryAt S A V cfg M cap) {
     ((final_native_regime Q hib).2.2.2.2.2.1 (Q.trace.time i) (h0 i) le_rfl (r + 1) hg1 hnext)
     (fun x q e hx hv hq hs => hext r hur x q e hx hv (hq.trans (hti ▸ htb)) hs) hc hcall hjoin
     hib ((hti ▸ htb).trans hWT) (hti ▸ htb.trans hwc) hO1 hO2
-    (fun q hjq hqi => hhigh q (by linarith [hm hjq]) ((hm hqi).trans (hti ▸ htb)))
+    (fun q hjq hqi => hhigh q (hyle _ ((hm hqi).trans (hti ▸ htb))) (by linarith [hm hjq])
+      ((hm hqi).trans (hti ▸ htb)))
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The report row of a validator by its signing deadline.** After a post-drain slot `u`
@@ -1170,7 +1172,7 @@ theorem final_report_row_by_sign_gap (Q : HealthyQueryAt S A V cfg M cap) {a : T
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
   final_report_row_by_sign_gap_upTo (T := Q.deadline) Q hcover hmargin hzu hpub hbound hbound hwc hy
-      hsupply hext hO1 hO2 hhigh
+      hsupply hext hO1 hO2 (fun q _ => hhigh q)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The native report cover.** The report cover of `final_seed_height_native` for nodes honest
@@ -1279,7 +1281,8 @@ theorem final_report_cover_post_drain_upTo (Q : HealthyQueryAt S A V cfg M cap) 
         (Healing.Growing.healedOriginFloor Q.params a) C s T →
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C B)
-    (hhigh : ∀ y q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
+    (hhigh : ∀ y q, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
       Q.trace.time q ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) → B ∈ (Q.trace.state y q).fg.tree →
       Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
@@ -1401,7 +1404,8 @@ theorem final_report_cover_post_drain (Q : HealthyQueryAt S A V cfg M cap) {a : 
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h :=
   final_report_cover_post_drain_upTo (T := Q.deadline) Q hreset hcover hR hgu hBs ho hta hdes hz hzu
-      hpub hbound hbound hwc hd hO1 hO2 hhigh
+      hpub hbound hbound hwc hd hO1 hO2
+      (fun y q _ => hhigh y q)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The post-drain native report cover, with origin compatibility discharged.**
@@ -1431,7 +1435,8 @@ theorem final_report_cover_post_drain_native (Q : HealthyQueryAt S A V cfg M cap
       (A.signGap : Time) * Q.params.Δ) ≤ c)
     (hd : max (Healing.cutZ Q.params.toParams Q.gst) (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) ≤ d)
-    (hhigh : ∀ y q, Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
+    (hhigh : ∀ y q, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      Q.params.ts u + 6 * Q.params.Δ ≤ Q.trace.time q →
       Q.trace.time q ≤ (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ) → B ∈ (Q.trace.state y q).fg.tree →
       Healing.Growing.HZ Q.trace (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
