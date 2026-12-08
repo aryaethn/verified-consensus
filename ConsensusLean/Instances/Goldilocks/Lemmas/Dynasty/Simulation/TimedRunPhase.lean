@@ -14,20 +14,6 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-omit [DecidableEq V] in
-private theorem deliveryTag_phase_two
-    {cs : List (Cut (goldilocksNode (S.params (pubOf E) hn)))}
-    {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
-    (h : deliveryTag cs = some tag) : tag.phase = 2 := by
-  obtain ⟨c, _, hc⟩ := deliveryTag_source cs tag h
-  cases c with
-  | fg l => cases l <;> simp [admissionTag_eq] at hc <;> subst tag <;> rfl
-  | ac l =>
-    rw [admissionTag_eq] at hc
-    cases hl : l.call <;> simp [hl] at hc
-    subst tag
-    rfl
-
 /-- Away from public ticks, native tags are either restart or admission.
 A private flush is an admission even though its engine event is a tick. -/
 private theorem nativeEventQuery_private_phase
@@ -44,11 +30,11 @@ private theorem nativeEventQuery_private_phase
     exact ⟨_, he, hq.2.2.1, Or.inl ⟨by rw [hq.2.2.2]; rfl, rfl⟩⟩
   | deliver v o u =>
     simp only [he] at hq
-    exact ⟨_, he, hq.2.2.1, Or.inr ⟨deliveryTag_phase_two S hn hq.2.2.2,
+    exact ⟨_, he, hq.2.2.1, Or.inr ⟨deliveryTag_phase S hn hq.2.2.2,
       by change 0 < 2; decide⟩⟩
   | tick v u =>
     simp only [he] at hq
-    exact ⟨_, he, hq.2.2.1, Or.inr ⟨deliveryTag_phase_two S hn hq.2.2.2.2,
+    exact ⟨_, he, hq.2.2.1, Or.inr ⟨deliveryTag_phase S hn hq.2.2.2.2,
       by change 0 < 1; decide⟩⟩
 
 private theorem projectedTrace_private_group_phase (hv : rho.ExecutionValid)

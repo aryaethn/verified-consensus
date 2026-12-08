@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGDelivery
 import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventorySchedule
 
@@ -145,35 +146,6 @@ theorem foldl_releaseCuts (k : Model.Key (pubOf E))
           (Model.digests rho.hash c), nd.seen ++ [c]⟩
     · exact ih nd
 
-omit [DecidableEq V] in
-private theorem act_identity
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    let post :=
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn
-    (post.envelope.self, post.envelope.now) =
-      ((st.1 hn).envelope.self, (st.1 hn).envelope.now) := by
-  cases d with
-  | act s k => rfl
-  | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact propose_identity _ _ _ s
-  | pollPropose t =>
-    dsimp only [protoOf, compiled, compile, withMempool,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact nodeTick_identity _ _ _
-  | poll t =>
-    dsimp only [protoOf, compiled, compile,
-      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
-      Goldilocks.NodeAsChainShape.familyOps]
-    rw [dite_eq_left hn]
-    exact pollBatch_identity _ _ (t : Time)
-
 noncomputable def dutyCuts (v : V)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
@@ -208,7 +180,7 @@ theorem foldl_dutyCuts (v : V)
   unfold dutyCuts Model.Run.dutyStep
   split
   · rw [List.foldl_append, foldl_actCuts]
-    have h := act_identity S P hn nd.st d
+    have h := act_envelope_identity S P hn nd.st d
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
@@ -217,26 +189,6 @@ theorem foldl_dutyCuts (v : V)
           nd.seen⟩
       (rho.signedCandidate v d
         ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2)
-  · rfl
-
-omit [DecidableEq V] in
-private theorem duty_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    let post := (rho.dutyStep v nd d).1.st.1 hn
-    (post.envelope.self, post.envelope.now) =
-      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
-  classical
-  unfold Model.Run.dutyStep
-  split
-  · apply Model.releaseAll_invariant
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
-      (fun st => ((st.1 hn).envelope.self, (st.1 hn).envelope.now) =
-        ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now))
-      rho.hash (rho.ownKey v)
-    · intro st o hs _ h
-      exact (recordOwn_identity (st.1 hn) o hs).trans h
-    · exact act_identity S P hn nd.st d
   · rfl
 
 noncomputable def dutiesCuts (v : V) :
@@ -270,7 +222,7 @@ theorem foldl_dutiesCuts (v : V)
   | nil => rfl
   | cons d ds ih =>
     rw [dutiesCuts, List.foldl_append, foldl_dutyCuts, rho.runDuties_cons]
-    have h := duty_identity S P rho hn v nd d
+    have h := dutyStep_envelope_identity S P rho hn v nd d
     have hk := congrArg Prod.fst h
     have ht := congrArg Prod.snd h
     dsimp only at hk ht
@@ -287,7 +239,7 @@ private theorem duties_identity (v : V)
   | nil => rfl
   | cons d ds ih =>
     rw [rho.runDuties_cons]
-    exact (ih (rho.dutyStep v nd d).1).trans (duty_identity S P rho hn v nd d)
+    exact (ih (rho.dutyStep v nd d).1).trans (dutyStep_envelope_identity S P rho hn v nd d)
 
 /-- Cuts of the duties followed by the engine's final gossip release. -/
 noncomputable def dutiesGossipCuts (v : V) (t : Time)
@@ -867,7 +819,7 @@ theorem blockLaws_dutyCuts (v : V)
   · apply Node.blockLaws_append
     · exact blockLaws_actCuts _ _ _ _ _
     · rw [foldl_actCuts]
-      have h := act_identity S P hn nd.st d
+      have h := act_envelope_identity S P hn nd.st d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -891,7 +843,7 @@ theorem blockLaws_dutiesCuts (v : V)
     apply Node.blockLaws_append
     · exact blockLaws_dutyCuts _ _ _ _ _ _ _
     · rw [foldl_dutyCuts]
-      have h := duty_identity S P rho hn v nd d
+      have h := dutyStep_envelope_identity S P rho hn v nd d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -1035,7 +987,7 @@ theorem acLaws_dutyCuts (v : V)
   · apply Node.acLaws_append
     · exact acLaws_actCuts _ _ _ _ _
     · rw [foldl_actCuts]
-      have h := act_identity S P hn nd.st d
+      have h := act_envelope_identity S P hn nd.st d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -1059,7 +1011,7 @@ theorem acLaws_dutiesCuts (v : V)
     apply Node.acLaws_append
     · exact acLaws_dutyCuts _ _ _ _ _ _ _
     · rw [foldl_dutyCuts]
-      have h := duty_identity S P rho hn v nd d
+      have h := dutyStep_envelope_identity S P rho hn v nd d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -1290,7 +1242,7 @@ theorem fgLaws_dutyCuts (v : V)
   · apply Node.fgLaws_append
     · exact fgLaws_actCuts _ _ _ _ _
     · rw [foldl_actCuts]
-      have h := act_identity S P hn nd.st d
+      have h := act_envelope_identity S P hn nd.st d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
@@ -1314,7 +1266,7 @@ theorem fgLaws_dutiesCuts (v : V)
     apply Node.fgLaws_append
     · exact fgLaws_dutyCuts _ _ _ _ _ _ _
     · rw [foldl_dutyCuts]
-      have h := duty_identity S P rho hn v nd d
+      have h := dutyStep_envelope_identity S P rho hn v nd d
       have hk := congrArg Prod.fst h
       have ht := congrArg Prod.snd h
       dsimp only at hk ht
