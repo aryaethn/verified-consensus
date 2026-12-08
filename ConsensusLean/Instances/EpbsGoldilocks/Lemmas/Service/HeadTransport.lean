@@ -154,7 +154,7 @@ theorem headRelayRow_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
   · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
   · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
     exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
-  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, hcall⟩
 
 /-- **The post-stop service supplies the HEAD relay row from the stop time `g`**, through any
 `b`: the same serving argument as `headRelayRow_of_service`. -/
@@ -174,7 +174,7 @@ theorem headRelayRow_of_postStop (hv : (epbsSystem ep V).Valid r) {g : Time}
   · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
   · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
     exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
-  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, hcall⟩
 
 /-- **A relayed HEAD ballot is held at a later call** of a node that did not restart after the
 ballot's slot started: pooled, or capped by two other ballots of its signer, stamped before
