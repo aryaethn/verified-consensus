@@ -6,26 +6,30 @@ public section
 namespace Consensus.Goldilocks.Dynasty
 
 /-- An actual passed opening event supplies the exact predecessor-log and
-installed-pair witnesses required by accountable safety. -/
+capture-prefix witnesses required by accountable safety. -/
 theorem opening_event_witness {V : Type} [Fintype V]
-    {sys : WSystem V} {M : Valset.Policy (Valset.Slot V)} {I : Valset.Interface sys}
+    {sys : WSystem V} {I : Valset.Interface sys}
     (r : sys.Run) (v : V) (i c : Nat)
     (hc : c ≤ i) (e : Valset.TestEvent V) (he : e ∈ I.events r v c)
     (predecessor : e.preState = I.commitLog r e.candidate.dropLast)
-    (previous : e.previous.log = (M.installedPair e.preState).previous)
-    (current : e.current.log = (M.installedPair e.preState).current)
+    (previous : e.previous.log <+: e.preState)
+    (current : e.current.log <+: e.preState)
     (hp : e.passed = true) (a : Valset.Source V)
-    (role : (e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
-      (e.current.snapshot = a.snapshot ∧ e.current.log = a.log))
+    (role : (e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log ∧
+        e.previous.applied = a.applied) ∨
+      (e.current.snapshot = a.snapshot ∧ e.current.log = a.log ∧
+        e.current.applied = a.applied))
     (L other pre : List Nat) (root : Nat) (suf : List Nat)
     (hL : L = pre ++ root :: suf) (hcan : e.candidate = pre ++ [root])
     (missing : ¬ (pre ++ [root]).IsPrefix other) :
     ∃ k, k < L.length ∧ ¬ L.take (k + 1) <+: other ∧
-      a.log ∈ M.installed (I.commitLog r (L.take k)) ∧
+      a.log <+: I.commitLog r (L.take k) ∧
       ∃ c e, c ≤ i ∧ e ∈ I.events r v c ∧ e.passed = true ∧
         e.candidate = L.take (k + 1) ∧ e.preState = I.commitLog r (L.take k) ∧
-        ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
-         (e.current.snapshot = a.snapshot ∧ e.current.log = a.log)) := by
+        ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log ∧
+            e.previous.applied = a.applied) ∨
+         (e.current.snapshot = a.snapshot ∧ e.current.log = a.log ∧
+            e.current.applied = a.applied)) := by
   have takePre : L.take pre.length = pre := by simp [hL]
   have takeRoot : L.take (pre.length + 1) = pre ++ [root] := by
     rw [hL, List.take_append]; simp
@@ -34,11 +38,9 @@ theorem opening_event_witness {V : Type} [Fintype V]
   refine ⟨pre.length, by simp [hL], takeRoot ▸ missing, ?_,
     c, e, hc, he, hp, hcan.trans takeRoot.symm, state, role⟩
   rw [← state]
-  rcases role with ⟨_, log⟩ | ⟨_, log⟩
-  · rw [← log, previous]
-    simp [Valset.Policy.installed, Dynasty.InstalledPair.logs]
-  · rw [← log, current]
-    simp [Valset.Policy.installed, Dynasty.InstalledPair.logs]
+  rcases role with ⟨_, log, _⟩ | ⟨_, log, _⟩
+  · exact log ▸ previous
+  · exact log ▸ current
 
 /-- Restricting a successful history beyond an opening preserves the opening
 test, its frozen source pair, and its divergence from the opposite history. -/

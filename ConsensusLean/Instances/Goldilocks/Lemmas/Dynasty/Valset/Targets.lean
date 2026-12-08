@@ -8,17 +8,14 @@ namespace Consensus.Goldilocks.Dynasty
 theorem handoff_live : HandoffLiveAt := by
   sorry
 
-theorem adoption : AdoptionAt := by
-  sorry
-
 theorem stamps : Stamps := by
-  intro S A V _ _ cfg C K H M hM gst
+  intro S A V _ _ cfg K H gst
   dsimp only
   intro r hv _
   by_cases hc : (Shape.WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Excuse r
   · exact Or.inr hc
-  · exact Or.inl (Binding.faithful_stamps S A cfg C K H M hM r hv hc)
+  · exact Or.inl (Binding.faithful_stamps S A cfg K H r hv hc)
 
 end Consensus.Goldilocks.Dynasty
 end
