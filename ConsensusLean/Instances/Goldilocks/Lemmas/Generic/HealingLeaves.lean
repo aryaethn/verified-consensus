@@ -136,32 +136,6 @@ theorem held_att_signed_at_with {P : Params} {A : NodeAC P}
       (h.antitone (hle k hk) hav)
     exact ⟨k', hk'.trans hk, hs⟩
 
-private theorem record_step_with {P : Params} {A : NodeAC P}
-    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
-    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
-    {y : Fin P.n} (i : Nat) (hy : y ∈ H (tr.time i)) :
-    (tr.state y (i + 1)).record = (tr.state y i).record ∨
-      ∃ att, tr.SignAt y i att ∧
-        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att := by
-  by_cases hc : ∃ c, tr.CallAt y i c
-  · obtain ⟨c, hc⟩ := hc
-    have hlaw := hrun.cutLaw y i c hc hy
-    have hsucc := tr.state_succ_of_call hc
-    cases c with
-    | ac ℓ => exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
-    | fg ℓ =>
-      rcases ℓ with ⟨B, _ | _⟩ | a' | ⟨C, _ | a'⟩
-      · exact Or.inl (by rw [hsucc, hlaw.2])
-      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
-      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2)
-      · exact Or.inl (by rw [hsucc, hlaw.2])
-      · exact Or.inr ⟨a', ⟨C, hc⟩,
-          hsucc ▸ (FG.Record.createAtt_some hlaw.1).2.1⟩
-  · exact Or.inl (by rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩])
-
 /-- Selected admission does not change client-record provenance: each recorded
 target, timeout or lock comes from an actual earlier signing in this run. -/
 theorem client_record_origin_with {P : Params} {A : NodeAC P}
@@ -178,7 +152,8 @@ theorem client_record_origin_with {P : Params} {A : NodeAC P}
       ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
   Healing.client_record_origin_of_steps y h r
     (by rw [Trace.state, hrun.init y (hrun.antitone ht hy)]; rfl) i
-    fun j hj => record_step_with hrun j (hrun.antitone (hle j hj) hy)
+    fun j hj => Healing.record_step_of_cutLaw y j fun c hc =>
+      hrun.cutLaw y j c hc (hrun.antitone (hle j hj) hy)
 
 /-- Selected-law store invariants are available at any honest observation
 horizon; concrete replay and cache invariants remain separate suppliers. -/
