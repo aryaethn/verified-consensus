@@ -266,7 +266,7 @@ theorem growing_live_witness_at {tx : Tx} (F : ChainShapeFamily O Info) (K : Con
       rho.point = (growthTxPoint key hn Δ (zero_lt_one.trans hΔ1) ΔF (zero_lt_one.trans hΔF1)
         allAwake H 1 tx) ∧
       rho.key = key' ∧ rho.sel = sel ∧
-      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧
+      rho.relay = Model.eagerRelay rho.point.env rho.point.faultyAt rho.point.submit ∧ rho.Causal ∧
       (Sys F V).Valid r ∧ ¬ (Sys F V).Excuse r ∧
       ((Sys F V).pt r).env.ΔAC = Δ ∧ ((Sys F V).pt r).env.ΔFG = ΔF ∧
       CommLog.EagerFrom ((Sys F V).pt r) ((Sys F V).log r) g ∧
@@ -290,13 +290,13 @@ theorem growing_live_witness_at {tx : Tx} (F : ChainShapeFamily O Info) (K : Con
   have h0 : 0 ≤ max 0 start := le_max_left _ _
   have hp0 : 0 ≤ max 0 progressStart := le_max_left _ _
   let p := growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H 1 tx
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p
     (show 0 ≤ H from le_trans (by decide : (0 : Time) ≤ 1) hH) g sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt p.faultyAt_mono H
     events key' sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
     (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
   have hselEq : (shapeProgress F V).selected p.env (key', sel) = fun _ => C := funext hC
-  refine ⟨rho, rfl, rfl, rfl, rfl, hv, hnc, rfl, rfl, Model.sysOf_eagerFrom rho he,
+  refine ⟨rho, rfl, rfl, rfl, rfl, hcau, hv, hnc, rfl, rfl, Model.sysOf_eagerFrom rho he,
     ?_, ?_, ?_, ?_, hprog _ _ _,
     growthPoint_txLiveActive (tx := tx) key hn hΔ hΔF H 1 _ _ _ (by decide) ?_,
     growthPoint_active (tx := tx) key hn hΔ hΔF H 1 _ _ _ (by decide) hΔ1 hH ?_, ?_⟩
@@ -364,7 +364,7 @@ theorem growing_live_witness (F : ChainShapeFamily O Info) (K : Contract Progres
   have h0 : 0 ≤ max 0 start := le_max_left _ _
   have hp0 : 0 ≤ max 0 progressStart := le_max_left _ _
   obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn (extremalCommittee F E)
-  obtain ⟨rho, -, -, -, -, h⟩ := growing_live_witness_at (tx := 42) F K key hn ha hroom cap i
+  obtain ⟨rho, -, -, -, -, -, h⟩ := growing_live_witness_at (tx := 42) F K key hn ha hroom cap i
     Δ ΔF g start progressStart hΔ1 hΔF1 H (by dsimp [H]; linarith) (by dsimp [H]; linarith)
     (by dsimp [H]; linarith) key' _ (extremalSel_admits F _) _
     (selected_of_duty F _ key' _ fun _ _ => rfl)
@@ -398,7 +398,7 @@ theorem growing_outage_witness_at {tx : Tx} (F : ChainShapeFamily O Info) (K : C
       growthTxPoint key hn Δ (zero_lt_one.trans hΔ1) ΔF (zero_lt_one.trans hΔF1)
         (asleepAlways (kv key hn 2 (by decide))) H κ tx) ∧
       r.2.key = key' ∧
-      r.2.relay = Model.eagerRelay r.2.point.env r.2.point.faultyAt r.2.point.submit ∧
+      r.2.relay = Model.eagerRelay r.2.point.env r.2.point.faultyAt r.2.point.submit ∧ r.2.Causal ∧
       (Sys F V).Valid r ∧ ¬ (Sys F V).Excuse r ∧
       ((Sys F V).pt r).env.ΔAC = Δ ∧ ((Sys F V).pt r).env.ΔFG = ΔF ∧
       (Sys F V).Outage (shapeProgress F V).toExternal K T b₀ b₁ r ∧
@@ -422,7 +422,7 @@ theorem growing_outage_witness_at {tx : Tx} (F : ChainShapeFamily O Info) (K : C
   have hH0 : 0 ≤ H := by dsimp [H, b₁, b₀]; linarith
   let awake := asleepAlways (kv key hn 2 (by decide))
   let p := growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx
-  obtain ⟨hash, events, hv, hnc, he⟩ := real_run_eager key' F p hH0 0 sel hsel
+  obtain ⟨hash, events, hv, hnc, he, hcau⟩ := real_run_eager key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt p.faultyAt_mono H
     events key' sel p.submit (Model.eagerRelay p.env p.faultyAt p.submit) hash
     (Model.stdIssue _ _) (Model.stdVerify _ _ sel)
@@ -448,7 +448,7 @@ theorem growing_outage_witness_at {tx : Tx} (F : ChainShapeFamily O Info) (K : C
       (hmarg H d hC))
   have hselEq : (shapeProgress F V).selected p.env (key', sel) = fun _ => C := funext hselected
   have hse := Model.sysOf_eagerFrom (O := O) rho he
-  refine ⟨r, T, b₀, b₁, kv key hn 0 (by decide), κ, ⟨H, rfl⟩, rfl, rfl, hv, hnc, rfl, rfl,
+  refine ⟨r, T, b₀, b₁, kv key hn 0 (by decide), κ, ⟨H, rfl⟩, rfl, rfl, hcau, hv, hnc, rfl, rfl,
     ⟨⟨hT, ?_, ?_, ?_⟩, ⟨?_, hse.psync (by dsimp [b₁, b₀]; linarith) hΔ1 hΔF1⟩,
       growthPoint_eta (tx := tx) key hn hΔ hΔF awake H κ ha.θ_range.1 hroom.1
         (asleepAlways_readyAt (tx := tx) key hn hΔ hΔF H) _ _ _ _ _, fun δ _ _ => ?_⟩,
@@ -496,7 +496,7 @@ theorem growing_outage_witness (F : ChainShapeFamily O Info) (K : Contract Progr
   obtain ⟨key', sel, C, hsel, hselected, hgood⟩ := exists_outage_selection F
     (⟨Δ, zero_lt_one.trans hΔ1, ΔF, zero_lt_one.trans hΔF1,
       asleepAlways (kv key hn 2 (by decide))⟩ : Env V) key hn
-  obtain ⟨r, T, b₀, b₁, u, κ, -, -, -, h⟩ := growing_outage_witness_at (tx := 42) F K key hn ha
+  obtain ⟨r, T, b₀, b₁, u, κ, -, -, -, -, h⟩ := growing_outage_witness_at (tx := 42) F K key hn ha
     hroom Δ ΔF k hΔ1 hΔF1 key' sel hsel C hselected
     (fun H => asleepAlways_committee_margin key hn _ _ H ha.θ_range hroom.1 C hgood)
   exact ⟨r, T, b₀, b₁, u, κ, h⟩
