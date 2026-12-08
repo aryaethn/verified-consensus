@@ -77,7 +77,8 @@ omit sp st acp₀ in
 /-- Every actual dynasty read has linkage, increasing positions and proposal provenance. -/
 theorem engine_output_valid {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (S : Setup) (epochOf : Nat → Nat)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) (g : Out) :
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
+    (g : Out) :
     Shape.OutputValid rho g := by
   intro v i _ _
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩

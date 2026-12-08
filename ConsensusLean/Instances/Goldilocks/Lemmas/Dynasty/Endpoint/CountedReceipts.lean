@@ -159,7 +159,7 @@ theorem receipt_engine_event {V : Type} [Fintype V] [DecidableEq V]
       (canonicalRegistry (Fintype.card V) epochOf))
     (hr : r ∈ (stateAt S epochOf run.2 hn v (k + 1)).consumed.drop
       (stateAt S epochOf run.2 hn v k).consumed.length) :
-    AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r) ∈
+    AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r) ∈
       (AsChainShape.engineReadouts S epochOf V).consumed run v (k + 1) := by
   obtain ⟨e, he, hv⟩ := consumed_transition_event S epochOf run.2 hn v k r hr
   simp only [Valset.EngineReadouts.consumed]
