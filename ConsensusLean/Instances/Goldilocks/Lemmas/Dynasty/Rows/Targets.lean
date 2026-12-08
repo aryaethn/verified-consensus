@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.R
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -42,8 +43,8 @@ theorem sleepy_live : SleepyLive S A V cfg C K :=
 theorem healed_safe : HealedSafe S A V cfg C K := by
   sorry
 
-theorem persists : Persists S A V cfg C K := by
-  sorry
+theorem persists : Persists S A V cfg C K :=
+  native_persists S A V cfg C K
 
 theorem final_progress : FinalProgress S A V cfg C K := by
   sorry
