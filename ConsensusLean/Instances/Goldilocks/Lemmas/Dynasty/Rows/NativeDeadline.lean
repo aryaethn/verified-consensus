@@ -18,57 +18,57 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The accepted proposal and its parent are actual viable heads at a deadline
 vote; the proposal is also in the viable voter tree. -/
 theorem native_deadline_heads {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     (hnet : run.2.log.PSync run.2.point 0)
-    (hinv : SleepyInvariantUpTo (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hinv : SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) run.2.horizon)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {s : Nat} (hs0 : 0 < s) {p : Fin (Fintype.card V)}
     (hp : run.2.key p ∉ run.2.faultyAt
       ((S.params (Model.pubOf run.1) hn).ts s + (S.params (Model.pubOf run.1) hn).Δ))
     {B : Blk (S.params (Model.pubOf run.1) hn)} {k : Nat}
-    (hacc : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.AcceptAt p k B)
-    (htk : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k =
+    (hacc : (projectedTrace S epochOf run.2 hn).projAC.AcceptAt p k B)
+    (htk : (projectedTrace S epochOf run.2 hn).time k =
       (S.params (Model.pubOf run.1) hn).ts s) (hBs : B.slot = s)
     {i : Nat} {ℓp : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
     {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
       (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
-    (hc : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.CallAt p i ℓp)
+    (hc : (projectedTrace S epochOf run.2 hn).projAC.CallAt p i ℓp)
     (hcall : ℓp.call = .proposal)
     (hd : (AC.acProposal (S.params (Model.pubOf run.1) hn)
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.state p i)
-      ℓp.frame ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i)).2 = some (d, pay))
-    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+      ((projectedTrace S epochOf run.2 hn).projAC.state p i)
+      ℓp.frame ((projectedTrace S epochOf run.2 hn).time i)).2 = some (d, pay))
+    (hti : (projectedTrace S epochOf run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts s)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon)
     (hPQ : B.parent = some d.head.root)
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : run.2.key y ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j))
+      ((projectedTrace S epochOf run.2 hn).time j))
     {ℓy : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
     {e : AC.Em (S.params (Model.pubOf run.1) hn) (List (FG.Att (Fintype.card V)))}
-    (hcy : AC.CastAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y j ℓy e)
+    (hcy : AC.CastAt (projectedTrace S epochOf run.2 hn).projAC y j ℓy e)
     (hes : e.msg.slot = s)
-    (htj : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j =
+    (htj : (projectedTrace S epochOf run.2 hn).time j =
       (S.params (Model.pubOf run.1) hn).ts s + (S.params (Model.pubOf run.1) hn).Δ)
-    (hjb : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j ≤ run.2.horizon) :
+    (hjb : (projectedTrace S epochOf run.2 hn).time j ≤ run.2.horizon) :
     B ∈ ℓy.frame.viableTree
         (AC.voterBlockTree (S.params (Model.pubOf run.1) hn) e.readPoint ℓy.frame s) ∧
       B ∈ ℓy.frame.viableHeads ∧ d.head ∈ ℓy.frame.viableHeads := by
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
+  let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {x | run.2.key x ∉ run.2.faultyAt t}
   have hpi : p ∈ H (tr.time i) := facts.run.antitone (by
     rw [hti]; linarith [(S.params (Model.pubOf run.1) hn).toParams.hΔ]) hp
-  have sync := native_sleepyServiceBefore S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet
+  have sync := native_sleepyServiceBefore S epochOf run.2 hn hv hcol hnet
   have hold := SleepyKernel.proposal_walk_passes_old_with facts.run facts.acRun sync
     facts.store facts.calendar hinv hpi hc hcall hd hti hib hKB hBK
   obtain ⟨hΦp, hΦpU⟩ := SleepyKernel.frameIn_at facts.run facts.acRun hpi hc
@@ -88,11 +88,11 @@ theorem native_deadline_heads {V : Type} [Fintype V] [DecidableEq V]
     (SleepyKernel.frameIn_at facts.run facts.acRun hpk hcB).2 hBk
   have hQP : Anc (tr.HonestBlocksAt H) d.head B := .single ⟨hΦpU hQt, hBU, hPQ⟩
   have holdB := fun O hO => (hold O hO).trans hQP
-  have hvt := native_proposal_at_deadline S P run hn hv hcol ahead hahead hb hnet hKB hBK
+  have hvt := native_proposal_at_deadline S epochOf run hn hv hcol ahead hahead hb hnet hKB hBK
     hs0 hp ⟨ℓB, hcB, hcallB⟩ htk hBs holdB hy hcy hes htj hjb
   have hBt := hvt.1.1
   have hFQ : Anc (tr.HonestBlocksAt H) ℓy.frame.F d.head := by
-    rcases native_vote_fcRoot_old S P run hn hv hcol ahead hahead hb hKB hBK hs0 hy hcy hes hjb
+    rcases native_vote_fcRoot_old S epochOf run hn hv hcol ahead hahead hb hKB hBK hs0 hy hcy hes hjb
         with hg | ⟨O, hO, hFO⟩
     · have hgen := facts.store.genesis p i (tr.time i) (facts.run.time_nonneg i) hib
         (fun _ h => facts.run.time_mono h.le) hpi
@@ -111,7 +111,7 @@ theorem native_deadline_heads {V : Type} [Fintype V] [DecidableEq V]
       X ∈ ℓy.frame.viableHeads := by
     intro X hX hOX
     rw [SleepyKernel.frame_of_projAC_at facts.run hy hcy.1] at hX ⊢
-    exact ⟨hX.1, hX.2, native_vote_viable_of_old S P run hn hv hcol ahead hahead hb
+    exact ⟨hX.1, hX.2, native_vote_viable_of_old S epochOf run hn hv hcol ahead hahead hb
       hKB hBK hs0 hy hcy hes hjb hX.1 hOX⟩
   exact ⟨hvt, viable B hBt holdB, viable d.head hQty hold⟩
 

@@ -58,10 +58,10 @@ theorem final_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {
     (htq : Q.trace.time (q + 1) = Q.params.ts x)
     (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -139,7 +139,7 @@ theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap)
   have hCPr' : (Q.trace.state p (q + 1)).fg.Anc C Pr := by
     rw [projectedTrace_state, Simulation.project_eq]
     exact hCPr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -204,10 +204,10 @@ theorem final_fast_high_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M c
     (htq : Q.trace.time (q + 1) = Q.params.ts x)
     (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -257,7 +257,7 @@ theorem final_report_healed_member_or_finalized (Q : HealthyQueryAt S A V cfg M 
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C D) ∨
     C = (Q.trace.state z r).fg.F ∧ C.root ≠ Q.params.genesisRoot := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -330,7 +330,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
           AC.OptimisticLockAt Q.trace.projAC v w l O OV)) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -346,7 +346,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
   have hle : ∀ j < r, Q.trace.time j ≤ Q.trace.time r := fun j hj => hr.time_mono hj.le
   obtain ⟨_, hz0, _, c, hsnap⟩ := final_cutZ_snapshot Q
   have hF := (G.cache z r _ ht hrh hle hz).1
-  obtain ⟨X, hX, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M)
+  obtain ⟨X, hX, att, ha, hav, haT⟩ := native_cache_honest_row S cfg.epochOf
     Q.run Q.hn Q.valid Q.observationBudget.1 z r (Q.trace.time r) ht
     (fun j hj => by simpa only [projectedTrace_time] using hle j hj) hz
     (Or.inr rfl) hng
@@ -361,7 +361,7 @@ theorem final_high_finalized_origin (Q : HealthyQueryAt S A V cfg M cap)
     exact hhigh
   obtain ⟨m, hmr, _, k, hkm, _, D, ⟨q, hqk, hD, hDT⟩,
       w, hwk, C, l, O, OV, hC, hO, hDC, _⟩ :=
-    native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    native_high_row_member S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget.1 Q.gst _ _ _ _ _ _ hr.toLocalRun pairing _ hac.localRun
       hac.vstart a T (Q.trace.time r) c ht hrh hzr hz0 hsnap hpre hdrain
       z r hle hz X hX att ha havr hah
@@ -464,7 +464,7 @@ theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M
     (hR : Healing.drainTime Q.params a ≤ Q.params.ts u) :
     Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F d.head := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -473,7 +473,7 @@ theorem final_high_finalized_below_proposal_head (Q : HealthyQueryAt S A V cfg M
   have hwi : Q.trace.time w < Q.trace.time i := (hr.time_mono hwr.le).trans_lt hri
   have hwi' : w < i := lt_of_not_ge fun hiw => (hr.time_mono hiw).not_gt hwi
   obtain ⟨_, _, _, _, _, hfrac, _, _⟩ := final_native_regime Q (le_refl Q.deadline)
-  have hl := native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+  have hl := native_label_lt_at_proposal S cfg.epochOf Q.run Q.hn Q.valid
     (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
     (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac
     (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision)
@@ -512,7 +512,7 @@ theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : T
     (hg : AC.gbar Q.gst ≤ Q.params.ts x)
     (hR : Healing.drainTime Q.params a ≤ Q.params.ts x) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
   classical
@@ -555,7 +555,7 @@ theorem final_report_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap) {a : T
         (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time w))
         (hw : w < r) (he : Q.trace.time w = Q.params.ts s + 6 * Q.params.Δ ∨
           ∃ O OV, AC.OptimisticLockAt Q.trace.projAC v w s O OV) : s < x := by
-      apply native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+      apply native_label_lt_at_proposal S cfg.epochOf Q.run Q.hn Q.valid
         (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
         (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac
         (native_committeeFacts S _ Q.run.2 Q.hn Q.valid Q.noCollision)
@@ -731,7 +731,7 @@ theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
     Healing.Growing.HZ Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
       ((Q.trace.state p (q + 1 + 1)).fg.σ X.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
   let E := FGExecution.dynasty { Q.params.toParams.fg with
     registry := policyRegistry (policy _) }
@@ -756,7 +756,7 @@ theorem final_seed_height_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
   have hbudget := final_step_live_budget Q ho (by simpa only [hpX.slot] using htq)
     (by simpa only [hpX.slot] using hp) hd Pr.root hpar
   have result := Generic.selected_seed_height_of_reporters G
-    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget) E hstep (hc.le.trans hxd) hbudget
     (htq ▸ hr.time_nonneg _) hxd hk hp hB hBP hhigh (congrArg FG.ChainState.h view)
     (fun z r => Q.run.2.key z ∉ Q.run.2.faultyAt
@@ -867,7 +867,7 @@ theorem final_seed_rows_of_signatures (Q : HealthyQueryAt S A V cfg M cap)
             a.h = ((Q.trace.state p (q + 1)).fg.σ Pr.root).h ∧
             a.T = ((Q.trace.state p (q + 1)).fg.σ Pr.root).Th := by
   intro T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
   let E := FGExecution.dynasty { Q.params.toParams.fg with
     registry := policyRegistry (policy _) }
@@ -994,7 +994,7 @@ theorem final_seed_signatures (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
           a.h = ((Q.trace.state p (q + 1)).fg.σ T.root).h ∧ a.T = T.root := by
   intro T hT _ hTB hTh hTe _ z hz r R hrep hrc hzr _ hTR hRh
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision

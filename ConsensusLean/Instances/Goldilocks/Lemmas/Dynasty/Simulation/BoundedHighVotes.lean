@@ -22,14 +22,14 @@ window. Origin-window service remains available through the actual run horizon,
 without requiring that later horizon to lie in quarantine. -/
 theorem native_high_origin_votes_before
     {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V)
     (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (g b : Time) (hbh : b ≤ run.2.horizon) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let sp := S.params (Model.pubOf run.1) hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ law labels proposer dg ini ownOrigin,
@@ -55,11 +55,11 @@ theorem native_high_origin_votes_before
   dsimp only
   intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   let sp := S.params (Model.pubOf run.1) hn
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn b hv hcol
-  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+  have G := heldStoreGeometry S epochOf run.2 hn b hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S epochOf
     run.2 hn H b
   have label : ∀ x i j B, Healing.Growing.HighOrigin tr H g x i j B →
       tr.time i ≤ b → Healing.cutZ sp.toParams g ≤ sp.ts j := by
@@ -67,7 +67,7 @@ theorem native_high_origin_votes_before
     exact Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos ho hib
       hz0 hzb hsnap
   apply Generic.selected_high_origin_votes_geometry G src hrun hac hK hpos
-    (nativeChainAccountabilityFacts S P run hn hv hcol hobs b) hz0 hzb hsnap
+    (nativeChainAccountabilityFacts S epochOf run hn hv hcol hobs b) hz0 hzb hsnap
   · intro x i j B ho hib
     exact Generic.selected_high_origin_committee_count_geometry G src hrun hac
       hcf hβ hpos hK.hsize ho hib hz0 hzb hsnap (hrun.time_nonneg i) hib
@@ -75,7 +75,7 @@ theorem native_high_origin_votes_before
     exact Generic.selected_high_origin_committee_count_geometry G src hrun hac
       hcf hβ hpos hK.hsize ho hib hz0 hzb hsnap (hz0.trans hzb) le_rfl
   · intro x i j B ho hib
-    exact projectedTrace_syncACAt_window S (fun n => (P n).toFGPolicy) run.2 hn hv H
+    exact projectedTrace_syncACAt_window S epochOf run.2 hn hv H
       hsync ((AC.le_gbar g).trans (Healing.gbar_le_of_cutZ_le sp (label x i j B ho hib)))
   · intro x i j B ho hib y k ell e hy hc hkb hj
     exact Generic.selected_transfer_service_of_awake hrun calendar hac hawake hcf hβ hpos
@@ -86,7 +86,7 @@ theorem native_high_origin_votes_before
       fun x i B hx ha hai hib => hsync.2 x i B hx ha hai (hib.trans hbh)⟩
   · intro y k ell e hy hkb hc E C hE hET hEh hEC hlt
     have hC := (Anc.mem hEC (fun h => by subst C; omega)).2
-    exact native_left_entry_vote_origin S P run hn hv hcol hb g hz0 (hzb.trans hbh)
+    exact native_left_entry_vote_origin S epochOf run hn hv hcol hb g hz0 (hzb.trans hbh)
       law labels proposer dg ini ownOrigin hrun pairing events calendar ini
       (Generic.dictOfTime sp cm) hac hK y k c hy (hkb.trans hbh) hsnap
       (fun D hD => hkb.trans (hq D hD)) hc hC hE hET hEh hEC hlt
@@ -97,11 +97,11 @@ induction; unanimity has the native warm-vote producer's exact shape. The
 seed floor then uses shared held geometry, not a stock transition. -/
 theorem native_seed_floor_of_unanimous_vote
     {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) (E := E))
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) (E := E))
     (hn : 1 ≤ Fintype.card V)
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) (g b : Time) :
-    let tr := projectedTrace S P rho hn
+    let tr := projectedTrace S epochOf rho hn
     let sp := S.params (Model.pubOf E) hn
     let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
     ∀ law labels proposer dg ini ownOrigin,
@@ -138,12 +138,12 @@ theorem native_seed_floor_of_unanimous_vote
   obtain ⟨z, i, e, hz, hib, ⟨ell, hc⟩, heu⟩ := hvote
   obtain ⟨D, hD, hDr, hOD⟩ := hext i hib z ell e hz hc (heu ▸ hmu)
   have he : D = Q := Simulation.projectedTrace_honest_blocks_root_injective
-    S P rho hn hv hcol hD hQ (hDr.trans (hun z i e hz ⟨ell, hc⟩ heu))
+    S epochOf rho hn hv hcol hD hQ (hDr.trans (hun z i e hz ⟨ell, hc⟩ heu))
   have hOQ : Anc (tr.HonestBlocksAt H) O Q := he ▸ hOD
   refine ⟨hOQ, ?_⟩
   exact Generic.selected_high_of_ancestor_geometry
-    (heldStoreGeometry S P rho hn b hv hcol)
-    (Simulation.projectedTrace_sourceCalls S P rho hn H b)
+    (heldStoreGeometry S epochOf rho hn b hv hcol)
+    (Simulation.projectedTrace_sourceCalls S epochOf rho hn H b)
     hrun ho hrb ht htb hk hy hQheld hOQ
 
 private theorem signed_source_high_origin
@@ -194,14 +194,14 @@ Each is traced to its earlier high report origin; bounded high-origin induction
 compares those origins without an ordinary-source seed or a reset premise. -/
 theorem native_high_signing_sources_compatible
     {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V)
     (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (g b : Time) (hbh : b ≤ run.2.horizon) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let sp := S.params (Model.pubOf run.1) hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ law labels proposer dg ini ownOrigin,
@@ -230,11 +230,11 @@ theorem native_high_signing_sources_compatible
   intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync v k C att w l D row
     hvk hkb hc hh hwl hlb hd hrow
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   let sp := S.params (Model.pubOf run.1) hn
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn b hv hcol
-  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+  have G := heldStoreGeometry S epochOf run.2 hn b hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S epochOf
     run.2 hn H b
   obtain ⟨i, hik, j, O, ho, hCO⟩ :=
     signed_source_high_origin G src hrun pairing hac hz0 hzb hsnap hq hvk hkb hc hh
@@ -242,7 +242,7 @@ theorem native_high_signing_sources_compatible
     signed_source_high_origin G src hrun pairing hac hz0 hzb hsnap hq hwl hlb hd hrow
   have hib := (hrun.time_mono hik.le).trans hkb
   have hrb := (hrun.time_mono hrl.le).trans hlb
-  have high := native_high_origin_votes_before S P run hn hv hcol hb hobs g b hbh
+  have high := native_high_origin_votes_before S epochOf run hn hv hcol hb hobs g b hbh
     law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync
   have count : ∀ x q s B, Healing.Growing.HighOrigin tr H g x q s B →
@@ -255,7 +255,7 @@ theorem native_high_signing_sources_compatible
     (fun x q s B hB hqb => count x q s B hB hqb _ (hrun.time_nonneg q) hqb)
     (fun x q s B hB hqb => count x q s B hB hqb b (hz0.trans hzb) le_rfl)
     (fun x q s B hB hqb => projectedTrace_syncACAt_window S
-      (fun n => (P n).toFGPolicy) run.2 hn hv H hsync
+      epochOf run.2 hn hv H hsync
       ((AC.le_gbar g).trans (Healing.gbar_le_of_cutZ_le sp
         (Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos hB hqb
           hz0 hzb hsnap))))
@@ -274,14 +274,14 @@ the target. High target and predecessor floors exclude low historical rows;
 all chronological source comparisons are produced by bounded native induction. -/
 theorem native_high_reset_row_fields
     {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V)
     (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (g b : Time) (hbh : b ≤ run.2.horizon) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let sp := S.params (Model.pubOf run.1) hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ law labels proposer dg ini ownOrigin,
@@ -325,10 +325,10 @@ theorem native_high_reset_row_fields
   intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync z j a C y m t T
     hz hjb hc ht htb hm hy hT hTe hah hh hprev hwitness hjust
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   let sp := S.params (Model.pubOf run.1) hn
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have pair := native_high_signing_sources_compatible S P run hn hv hcol hb hobs g b hbh
+  have pair := native_high_signing_sources_compatible S epochOf run hn hv hcol hb hobs g b hbh
     law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync
   have priorHonest : ∀ k, k ≤ j → z ∈ H (max (Healing.cutZ sp.toParams g) (tr.time k)) :=
@@ -343,7 +343,7 @@ theorem native_high_reset_row_fields
     rcases hBD with hBD | hDB
     · exact AC.anc_total hac.localRun.coherent hBD hTD
     · exact Or.inr (hTD.trans hDB)
-  apply Simulation.selected_reset_row_fields S (fun n => (P n).toFGPolicy)
+  apply Simulation.selected_reset_row_fields S epochOf
     run.2 hn hv hcol (hrun.antitone (le_max_right _ _) hz) hjb hc ht htb hm hy hT hTe hah
   · exact target z j C a hz hjb hc (hah ▸ hh)
   · intro k hkj att _ hatt B hbcall

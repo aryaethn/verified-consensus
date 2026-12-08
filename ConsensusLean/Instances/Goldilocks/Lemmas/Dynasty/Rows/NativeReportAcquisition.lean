@@ -88,7 +88,7 @@ theorem final_report_of_recent_fast_lock (Q : HealthyQueryAt S A V cfg M cap)
           (Q.trace.time j)).Nonempty)) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.upTo (hac.localRun.time_nonneg j)
   have hc' := (Trace.upTo_callAt Q.trace.projAC).mpr ⟨le_rfl, hc⟩
@@ -163,7 +163,7 @@ theorem final_report_of_recent_fast_lock_held_upTo (Q : HealthyQueryAt S A V cfg
       ((Q.trace.state y j).fg.σ B.root).h) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+  have hac := projectedTrace_acRun S cfg.epochOf Q.run.2 Q.hn
     Q.valid rfl Q.noCollision
   obtain ⟨-, hPhiU⟩ := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg j)).localRun hy
     ((Trace.upTo_callAt Q.trace.projAC).mpr ⟨le_rfl, hc⟩)
@@ -221,7 +221,7 @@ theorem final_toFG_frame_mem (Q : HealthyQueryAt S A V cfg M cap)
     (hFX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
       (Q.trace.state y j).fg.F X) :
     X ∈ ell.frame.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have sub : ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y j).fg.toStore.tree ⊆
       Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
     intro Z hZ
@@ -289,7 +289,7 @@ private theorem final_held_of_anc (Q : HealthyQueryAt S A V cfg M cap)
     {B X : Blk Q.params} (hX : X ∈ (Q.trace.state y j).fg.tree)
     (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X) :
     B ∈ (Q.trace.state y j).fg.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have sub : ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y j).fg.toStore.tree ⊆
       Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
     intro Z hZ
@@ -316,7 +316,7 @@ private theorem final_height_le_of_anc (Q : HealthyQueryAt S A V cfg M cap)
     {B X : Blk Q.params} (hX : X ∈ (Q.trace.state y j).fg.tree)
     (hBX : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X) :
     ((Q.trace.state y j).fg.σ B.root).h ≤ ((Q.trace.state y j).fg.σ X.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have sub : ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y j).fg.toStore.tree ⊆
       Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
     intro Z hZ
@@ -573,7 +573,7 @@ theorem final_report_row_of_fast_update_upTo (Q : HealthyQueryAt S A V cfg M cap
     (hBD : Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
     (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
-    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+    (hf : 2 * ((voteK S cfg.epochOf Q.run.2).committee (r + 1) ∩
       {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
       Q.params.committeeSize)
     (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
@@ -618,7 +618,7 @@ theorem final_report_row_of_fast_update_upTo (Q : HealthyQueryAt S A V cfg M cap
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
   have hbh := Q.deadline_bounded
@@ -724,7 +724,7 @@ theorem final_report_row_of_fast_update (Q : HealthyQueryAt S A V cfg M cap) {a 
     (hBD : Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
     (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
-    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+    (hf : 2 * ((voteK S cfg.epochOf Q.run.2).committee (r + 1) ∩
       {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
       Q.params.committeeSize)
     (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
@@ -777,7 +777,7 @@ private theorem final_joinedAt_of_update (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j r : Nat} {ell : ACLabel (goldilocksNode Q.params)}
     (hu : AC.UpdateAt Q.trace.projAC y j r ell) :
     Q.trace.JoinedAt y (Q.trace.time j) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hc : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).CallAt y j ell := by
     have h := hu.1
     rwa [projectedTrace_projAC] at h
@@ -813,7 +813,7 @@ theorem final_report_row_of_fast_update_origin_upTo (Q : HealthyQueryAt S A V cf
     (hBD : Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
     (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
-    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+    (hf : 2 * ((voteK S cfg.epochOf Q.run.2).committee (r + 1) ∩
       {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
       Q.params.committeeSize)
     (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
@@ -849,7 +849,7 @@ theorem final_report_row_of_fast_update_origin_upTo (Q : HealthyQueryAt S A V cf
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have hbh := Q.deadline_bounded
   have hyj : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) :=
@@ -932,7 +932,7 @@ theorem final_report_row_of_fast_update_origin (Q : HealthyQueryAt S A V cfg M c
     (hBD : Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
     (hslot : Q.params.slot (Q.trace.time i) ≤ r + 2)
-    (hf : 2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
+    (hf : 2 * ((voteK S cfg.epochOf Q.run.2).committee (r + 1) ∩
       {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
       Q.params.committeeSize)
     (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
@@ -1038,7 +1038,7 @@ theorem final_report_row_by_sign_gap_upTo (Q : HealthyQueryAt S A V cfg M cap) {
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hd := Q.params.toParams.hΔ
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid

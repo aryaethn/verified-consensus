@@ -23,19 +23,19 @@ open Shape Goldilocks.AsChainShape Compose.Growing
 /-- **The native outage window**: the outage premise's times, on the run's horizon and delay,
 discharge the window numbers and inequalities of the outage lock premises. -/
 theorem native_outage_window (S : Setup) (A : ContractAssumptions S) {V : Type} [Fintype V]
-    [DecidableEq V] (P : ∀ n, Valset.FGPolicy n) {E : Env V}
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    [DecidableEq V] (epochOf : Nat → Nat) {E : Env V}
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V)
-    (hv : rho.ExecutionValid) {X : External (WSys (AsChainShape.goldilocks S P) V).toSystem}
+    (hv : rho.ExecutionValid) {X : External (WSys (AsChainShape.goldilocks S epochOf) V).toSystem}
     {T b₀ b₁ : Time}
-    (h : (WSys (AsChainShape.goldilocks S P) V).Outage X
+    (h : (WSys (AsChainShape.goldilocks S epochOf) V).Outage X
       (goldilocksContract A (contract_coefficients S A)) T b₀ b₁ ⟨E, rho⟩) :
     let sp := S.params (Model.pubOf E) hn
     let j₀ := Compose.coverLabel sp b₀
     let a := outageWinStart sp b₀ rho.horizon
     let z := outageWinEnd sp b₁ rho.horizon
     let η := ((goldilocksContract A (contract_coefficients S A)).params.η : Time) * E.ΔAC
-    let c := max ((WSys (AsChainShape.goldilocks S P) V).cDur
+    let c := max ((WSys (AsChainShape.goldilocks S epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) ⟨E, rho⟩) (η - 1)
     0 ≤ T ∧ T + (4 * sp.k + 6) * sp.Δ ≤ b₀ ∧
     (sp.ts j₀ + 2 * sp.Δ ≤ b₀ ∧ b₀ < sp.ts (j₀ + 1 : Nat) + 2 * sp.Δ ∧
@@ -61,7 +61,7 @@ theorem native_outage_window (S : Setup) (A : ContractAssumptions S) {V : Type} 
     change ((12 * S.k + 7 : Nat) : Time) * E.ΔAC = (12 * (S.k : Time) + 7) * E.ΔAC
     push_cast
     rfl
-  have hcD : (WSys (AsChainShape.goldilocks S P) V).cDur
+  have hcD : (WSys (AsChainShape.goldilocks S epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) ⟨E, rho⟩ = 19 * sp.Δ := by
     change ((contract_catchUp S A : Nat) : Time) * E.ΔAC = 19 * E.ΔAC
     rw [show (contract_catchUp S A : Nat) = 19 from rfl]

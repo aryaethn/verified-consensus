@@ -25,12 +25,12 @@ theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
     (hb : b ≤ Q.run.2.horizon)
     (hX : X ∈ (Q.trace.state y i).fg.tree) (hp : X.parent = some B.root) :
-    let st := ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+    let st := ((Simulation.nativeTrace S cfg.epochOf
       Q.run.2 Q.hn).state y i).fg
-    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget
         ((st.chainState B.root).cfg.previous, (st.chainState B.root).cfg.current) b := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y i).fg
   have reach := Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y i
   have hXn : X ∈ st.toStore.tree := by
@@ -45,7 +45,7 @@ theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
   have he : pr = B.root := Option.some.inj (hpr.symm.trans hp)
   subst pr
   have hx := Store.chain_local reach hXn
-  have horizon := Simulation.step_prefix_observation_budget S (cfg.policies M) Q.run
+  have horizon := Simulation.step_prefix_observation_budget S cfg.epochOf Q.run
     Q.hn
   dsimp only [Params.fg] at horizon
   obtain ⟨j, hj, hjt, sub⟩ := projectedTrace_tree_subset_engine_before S policy Q.run.2
@@ -86,7 +86,7 @@ theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg M cap)
       B ∈ (Q.trace.state z (k + 1)).fg.tree ∧
       (Q.trace.state z (q + 1 + 1)).fg.σ B.root =
         (Q.trace.state z (k + 1)).fg.σ B.root := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
     intro hf
     apply hp.honest
@@ -129,21 +129,21 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
     (hkb : Q.trace.time k ≤ Q.deadline)
     (hBheld : B ∈ (Q.trace.state z (kB + 1)).fg.tree)
     (hfollow : u + follow ≤ x → ∀ pr, X.parent = some pr →
-      let st := ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      let st := ((Simulation.nativeTrace S cfg.epochOf
         Q.run.2 Q.hn).state p k).fg
       ∃ H ∈ st.toStore.tree, H.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B H)
     (hrows : ∀ pr, X.parent = some pr →
-      let st := ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      let st := ((Simulation.nativeTrace S cfg.epochOf
         Q.run.2 Q.hn).state p k).fg
       (st.σ B.root).h = (st.σ pr).h →
       ∀ v, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k) →
         ∃ a, a.val = v ∧ a.h = (st.σ pr).h ∧ a.T = (st.σ pr).Th ∧
           ∃ j < k, Q.trace.ProcessAttAt p j a) :
-    let st := ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+    let st := ((Simulation.nativeTrace S cfg.epochOf
       Q.run.2 Q.hn).state p k).fg
     let E := FGExecution.dynasty { Q.params.toParams.fg with
-      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
-    let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      registry := canonicalRegistry (Fintype.card V) cfg.epochOf }
+    let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget
     ∃ pr s', X.parent = some pr ∧
       E.step (st.chainState pr) (Store.blockView AsChainShape.encodeAC X) = some s' ∧
@@ -156,7 +156,7 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
           ∃ a ∈ (E.block (Store.blockView AsChainShape.encodeAC X)).atts,
             a.val = v ∧ a.h = (st.chainState pr).h ∧ a.T = (st.chainState pr).Th) ∧
         (st.chainState pr).ThSlot ≤ u ∧ X.slot = x) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have hb : B ∈
@@ -179,7 +179,7 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨_, _, _, _, _, _, _, _, _, hX, _⟩ :=
     ownProposalAt_placement S policy Q.run.2 Q.hn Q.valid Q.noCollision ho hp
   have budget (pr : Nat) (hpr : X.parent = some pr) :
-      (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
         Q.noCollision Q.observationBudget).LiveBudget
         ((((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p k).fg.chainState pr).cfg.previous,
           (((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p k).fg.chainState pr).cfg.current)
@@ -212,7 +212,7 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
         Q.valid Q.noCollision).mono
           (Set.union_subset (held (k + 1) le_rfl) (held k (by omega)))) hHpost hHpre
     rw [hHr] at hstate
-    change (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    change (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget
       ((((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (k + 1)).fg.chainState
           H.root).cfg.previous,
@@ -223,7 +223,7 @@ theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
     exact hbud
   exact own_proposal_round S policy Q.run.2 Q.hn ho hBs hXs hux
     {v | Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k)}
-    (fun pair => (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (fun pair => (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget pair (Q.trace.time k))
     hfollow shared hb hrows budget
 

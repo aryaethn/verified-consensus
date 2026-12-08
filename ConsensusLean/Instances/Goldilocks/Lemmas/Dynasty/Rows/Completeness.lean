@@ -160,7 +160,7 @@ private theorem cutPost_pool_mono {sp : AC.ACParams} {R : Registry sp.n}
     | attest B signed => exact ha
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (S : Setup) (epochOf : Nat → Nat)
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
@@ -253,12 +253,12 @@ theorem own_proposal_complete {y : Fin (Fintype.card V)} {q k : Nat}
     let st := ((nativeTrace S P rho hn).state y k).fg
     ∃ pr t, B.parent = some pr ∧
       replay { (S.params (pubOf E) hn).toParams.fg with
-        registry := policyRegistry (P (Fintype.card V)) }
+        registry := canonicalRegistry (Fintype.card V) epochOf }
         ((st.chains pr).map (Store.blockView AsChainShape.encodeAC)) =
           some (st.chainState pr) ∧
       stateTransition
         { (S.params (pubOf E) hn).toParams.fg with
-          registry := policyRegistry (P (Fintype.card V)) }
+          registry := canonicalRegistry (Fintype.card V) epochOf }
         (st.chainState pr) (Store.blockView AsChainShape.encodeAC B) = some t ∧
       ∀ a, (∃ i < k, (projectedTrace S P rho hn).ProcessAttAt y i a) →
         a.h = (st.chainState pr).h → a.T = (st.chainState pr).Th →

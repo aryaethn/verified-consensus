@@ -124,17 +124,17 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 theorem act_forwardStampsBounded
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : ForwardStampsBounded (st.1 hn).envelope) :
     ForwardStampsBounded
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1
           hn).envelope := by
   cases d with
   | act s k => exact h
@@ -161,10 +161,10 @@ theorem act_forwardStampsBounded
 /-- Pending stamps remain bounded across the actual native engine, including
 asleep clock writes and restarts. No stock FG replay is used. -/
 theorem stateAt_forwardStampsBounded (hv : rho.ExecutionValid) (v : V) (i : Nat) :
-    ForwardStampsBounded (stateAt S P rho hn v i).envelope := by
+    ForwardStampsBounded (stateAt S epochOf rho hn v i).envelope := by
   have hr : ∀ st o hs, ForwardStampsBounded (st.1 hn).envelope →
       ForwardStampsBounded
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn
           st o hs).1 hn).envelope := by
     intro st o hs h
     exact recordOwn_forwardStampsBounded (st.1 hn) o hs h
@@ -178,7 +178,7 @@ theorem stateAt_forwardStampsBounded (hv : rho.ExecutionValid) (v : V) (i : Nat)
       simpa only [stateAt, Model.Run.stateBefore, List.take_add_one, he,
         Option.toList_none, List.append_nil] using ih
     | some e =>
-      rw [show stateAt S P rho hn v (i + 1) = (rho.step (rho.stateBefore i) e v).st.1 hn
+      rw [show stateAt S epochOf rho hn v (i + 1) = (rho.step (rho.stateBefore i) e v).st.1 hn
         from congrArg (fun w => (w v).st.1 hn) (rho.stateBefore_succ he)]
       cases e with
       | tick u t =>
@@ -186,34 +186,34 @@ theorem stateAt_forwardStampsBounded (hv : rho.ExecutionValid) (v : V) (i : Nat)
         · subst u
           simp only [Model.Run.step, Function.update_self]
           apply rho.tick_invariant (fun st => ForwardStampsBounded (st.1 hn).envelope)
-            _ v t (fun st d _ h => act_forwardStampsBounded S P hn st d h)
+            _ v t (fun st d _ h => act_forwardStampsBounded S epochOf hn st d h)
             (fun st o hs _ h => hr st o hs h)
           rw [forwardStampsBounded_iff] at ih ⊢
-          exact fun q hq => (ih q hq).trans (now_le_event S P rho hn hv v he)
+          exact fun q hq => (ih q hq).trans (now_le_event S epochOf rho hn hv v he)
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
       | deliver u o t =>
         by_cases huv : u = v
         · subst u
           simp only [Model.Run.step, Function.update_self]
           exact rho.deliver_invariant (fun st => ForwardStampsBounded (st.1 hn).envelope)
-            _ v o t (fun st d _ h => act_forwardStampsBounded S P hn st d h)
+            _ v o t (fun st d _ h => act_forwardStampsBounded S epochOf hn st d h)
             (fun st o hs _ h => hr st o hs h)
-            (visit_forwardStampsBounded (stateAt S P rho hn v i).envelope.voteIO
-              (Model.digests rho.hash o) (stateAt S P rho hn v i) o ih)
+            (visit_forwardStampsBounded (stateAt S epochOf rho hn v i).envelope.voteIO
+              (Model.digests rho.hash o) (stateAt S epochOf rho hn v i) o ih)
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
       | restart u t =>
         by_cases huv : u = v
         · subst u
           simp only [Model.Run.step, Function.update_self]
           rw [forwardStampsBounded_iff] at ih ⊢
-          exact fun q hq => (ih q hq).trans (now_le_event S P rho hn hv v he)
+          exact fun q hq => (ih q hq).trans (now_le_event S epochOf rho hn hv v he)
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
 
 omit [DecidableEq V] in
 private theorem act_clock
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    ((((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
+    ((((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1
         hn).envelope.now) =
       (st.1 hn).envelope.now := by
   cases d with
@@ -239,7 +239,7 @@ private theorem act_clock
 
 omit [DecidableEq V] in
 private theorem reached_stamps {ds}
-    {initial st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State}
+    {initial st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State}
     (hr : Model.TickReach _ ds initial st)
     (h : ForwardStampsBounded (initial.1 hn).envelope) :
     ForwardStampsBounded (st.1 hn).envelope ∧
@@ -247,8 +247,8 @@ private theorem reached_stamps {ds}
   apply hr.invariant (fun st => ForwardStampsBounded (st.1 hn).envelope ∧
     (st.1 hn).envelope.now = (initial.1 hn).envelope.now) ⟨h, rfl⟩
   · intro st d _ hi
-    exact ⟨act_forwardStampsBounded S P hn st d hi.1,
-      (act_clock S P hn st d).trans hi.2⟩
+    exact ⟨act_forwardStampsBounded S epochOf hn st d hi.1,
+      (act_clock S epochOf hn st d).trans hi.2⟩
   · intro st o hs hi
     exact ⟨recordOwn_forwardStampsBounded (st.1 hn) o hs hi.1,
       (congrArg Prod.snd (recordOwn_identity (st.1 hn) o hs)).trans hi.2⟩
@@ -257,17 +257,17 @@ omit [DecidableEq V] in
 /-- A decodable block-forward candidate comes from the pending native queue.
 Ordinary outbox bodies have no carried child and votes have a different tag. -/
 private theorem poll_candidate_stamp (v : V)
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) (u : Nat)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) (u : Nat)
     {o : Wire (Fintype.card V) S.vote} {t : Time}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (ho : o ∈ rho.signedCandidate v (.poll u)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st (.poll u)).2)
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st (.poll u)).2)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
       some (rho.ownKey v, t, p, B))
     (h : ForwardStampsBounded (st.1 hn).envelope) : t ≤ (st.1 hn).envelope.now := by
   obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp ho
   have ha :
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st (.poll u)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st (.poll u)).2 =
       (AsChainShape.pollBatch (S.release (pubOf E)) (st.1 hn) (u : Time)).2.map
         (fun q => (Model.Msg.data q.1, q.2)) := by
     dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -312,17 +312,17 @@ private theorem poll_candidate_stamp (v : V)
 
 omit [DecidableEq V] in
 private theorem candidate_stamp (v : V)
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     {o : Wire (Fintype.card V) S.vote} {t : Time}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (ho : o ∈ rho.signedCandidate v d
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).2)
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).2)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
       some (rho.ownKey v, t, p, B))
     (h : ForwardStampsBounded (st.1 hn).envelope) : t ≤ (st.1 hn).envelope.now := by
   cases d with
-  | poll u => exact poll_candidate_stamp S P rho hn v st u ho hd h
+  | poll u => exact poll_candidate_stamp S epochOf rho hn v st u ho hd h
   | act s k =>
     obtain ⟨_, _, hm, _⟩ := rho.mem_signedCandidate.mp ho
     exact absurd hm List.not_mem_nil
@@ -336,7 +336,7 @@ private theorem candidate_stamp (v : V)
       exact (propose_candidateRole_of_not_vote S s hs fun _ _ h => by cases h).symm.trans h
     cases hh
   | pollPropose u =>
-    have hempty : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st
+    have hempty : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st
         (.pollPropose u)).2 = [] := by
       dsimp only [protoOf, compiled, compile, withMempool,
         Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
@@ -349,7 +349,7 @@ private theorem candidate_stamp (v : V)
 
 omit [DecidableEq V] in
 private theorem gossip_no_forward
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) (u : Time)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) (u : Time)
     {o : Wire (Fintype.card V) S.vote} {x : Fin (Fintype.card V)} {t : Time}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (ho : o ∈ Model.gossipCandidates _ st u)
@@ -368,38 +368,38 @@ theorem released_forward_stamp_le (hv : rho.ExecutionValid) {i : Nat} {v : V} {u
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
       some (rho.ownKey v, t, p, B)) : t ≤ u := by
   rcases he with he | ⟨receipt, he⟩
-  · have hb := stateAt_forwardStampsBounded S P rho hn hv v i
+  · have hb := stateAt_forwardStampsBounded S epochOf rho hn hv v i
     obtain ⟨cs, hc, hrel, _⟩ := rho.tick_flat (rho.stateBefore i v) v u
     simp only [Model.Run.releasesAt, he] at ho
     rw [hrel] at ho
     rcases hc o (Model.releaseAll_subset
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) _ _ _ _ o ho)
+      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o ho)
           with hc | hc
     · obtain ⟨d, _, st, hr, hc⟩ := rho.dutyCandidate_iff.mp hc
       have hclocked : ForwardStampsBounded
-          (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
             (rho.stateBefore i v).st u (Model.mempool rho.inbox v u)).1 hn).envelope := by
         rw [forwardStampsBounded_iff] at hb ⊢
-        exact fun q hq => (hb q hq).trans (now_le_event S P rho hn hv v he)
-      have hs := reached_stamps S P hn hr hclocked
-      exact (candidate_stamp S P rho hn v st d hc hd hs.1).trans hs.2.le
-    · exact (gossip_no_forward S P rho hn _ u hc hd).elim
-  · have hb := stateAt_forwardStampsBounded S P rho hn hv v i
+        exact fun q hq => (hb q hq).trans (now_le_event S epochOf rho hn hv v he)
+      have hs := reached_stamps S epochOf hn hr hclocked
+      exact (candidate_stamp S epochOf rho hn v st d hc hd hs.1).trans hs.2.le
+    · exact (gossip_no_forward S epochOf rho hn _ u hc hd).elim
+  · have hb := stateAt_forwardStampsBounded S epochOf rho hn hv v i
     obtain ⟨cs, hc, hrel, _⟩ := rho.deliver_flat (rho.stateBefore i v) v receipt u
     simp only [Model.Run.releasesAt, he] at ho
     rw [hrel] at ho
     rcases hc o (Model.releaseAll_subset
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) _ _ _ _ o ho)
+      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) _ _ _ _ o ho)
           with hc | hc
     · obtain ⟨d, _, st, hr, hc⟩ := rho.deliverCandidate_iff.mp hc
-      have hp := visit_forwardStampsBounded (stateAt S P rho hn v i).envelope.voteIO
-        (Model.digests rho.hash receipt) (stateAt S P rho hn v i) receipt hb
-      have hs := reached_stamps S P hn hr hp
-      have hclock := congrArg Prod.snd (process_identity (stateAt S P rho hn v i)
+      have hp := visit_forwardStampsBounded (stateAt S epochOf rho hn v i).envelope.voteIO
+        (Model.digests rho.hash receipt) (stateAt S epochOf rho hn v i) receipt hb
+      have hs := reached_stamps S epochOf hn hr hp
+      have hclock := congrArg Prod.snd (process_identity (stateAt S epochOf rho hn v i)
         receipt (Model.digests rho.hash receipt))
-      exact (candidate_stamp S P rho hn v st d hc hd hs.1).trans
-        (hs.2.le.trans (hclock.le.trans (now_le_event S P rho hn hv v he)))
-    · exact (gossip_no_forward S P rho hn _ u hc hd).elim
+      exact (candidate_stamp S epochOf rho hn v st d hc hd hs.1).trans
+        (hs.2.le.trans (hclock.le.trans (now_le_event S epochOf rho hn hv v he)))
+    · exact (gossip_no_forward S epochOf rho hn _ u hc hd).elim
 
 /-- A recursively carried block wrapper signed by a currently honest key
 cannot claim a time after the actual receipt. Decoding uses the receipt's
@@ -422,7 +422,7 @@ theorem received_forward_stamp_le_at (hv : rho.ExecutionValid)
     have h := (decodeForward_digests_iff rho.hash hc).mp hd
     rw [Model.Run.ownKey, Equiv.symm_apply_apply]
     exact h
-  have ht := released_forward_stamp_le S P rho hn hv hs ho hd'
+  have ht := released_forward_stamp_le S epochOf rho hn hv hs ho hd'
   apply ht.trans
   rcases hs with hs | ⟨receipt', hs⟩ <;>
     exact (Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hs he hj).elim
@@ -439,7 +439,7 @@ theorem received_forward_stamp_le_of_stamp_at (hv : rho.ExecutionValid)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash receipt) o =
       some (x, t, p, B)) : t ≤ u := by
   by_contra h
-  exact h (received_forward_stamp_le_at S P rho hn hv he hc
+  exact h (received_forward_stamp_le_at S epochOf rho hn hv he hc
     (fun hf => hx (rho.faultyAt_mono (lt_of_not_ge h).le hf)) hd)
 
 end Consensus.Goldilocks.Dynasty.Simulation

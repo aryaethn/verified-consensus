@@ -12,17 +12,17 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
 
 noncomputable abbrev HealthyQueryAt.grid {cap : Capability}
     (Q : HealthyQueryAt S A V cfg M cap) :=
-  (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)
+  (AsChainShape.goldilocks S cfg.epochOf
     (Model.pubOf Q.run.1)).skel.grid
 
 noncomputable abbrev HealthyQueryAt.start {cap : Capability}
     (Q : HealthyQueryAt S A V cfg M cap) :=
-  (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).ready
+  (WSys (AsChainShape.goldilocks S cfg.epochOf) V).ready
     (goldilocksContract A (contract_coefficients S A)) Q.gst Q.run
 
 noncomputable abbrev HealthyQueryAt.duration {cap : Capability}
     (Q : HealthyQueryAt S A V cfg M cap) :=
-  (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
+  (WSys (AsChainShape.goldilocks S cfg.epochOf) V).cDur
     (goldilocksContract A (contract_coefficients S A)) Q.run
 
 /-- The progress premise is the capability's own pattern recurrence through the window end. -/
@@ -161,7 +161,7 @@ theorem final_duty_returns (Q : HealthyQueryAt S A V cfg M cap)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
     (hr : Q.run.2.point.Ready Q.duration (Q.run.2.key y) (Q.grid.slotTime s)) :
     let tr := Simulation.nativeACTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+      cfg.epochOf Q.run.2 Q.hn
     ∃ k l d p, tr.CallAt y k l ∧ l.call = .proposal ∧
       tr.time k = Q.params.ts s ∧
       ((goldilocksNode Q.params).proposal (tr.state y k) l.frame
@@ -179,13 +179,13 @@ theorem final_duty_returns (Q : HealthyQueryAt S A V cfg M cap)
     linarith [Q.run.1.ΔAC_pos]
   have hw : ∀ u, max 0 (Q.params.ts s - Q.duration - 1) ≤ u →
       u ≤ Q.params.ts s →
-      (Simulation.nativeACTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      (Simulation.nativeACTrace S cfg.epochOf
         Q.run.2 Q.hn).awake (Q.run.2.ownKey (Q.run.2.key y)) u := by
     intro u hu hut
     rw [hk, Simulation.nativeACTrace_awake_iff, Simulation.nativeTrace_awake_iff]
     rw [htime] at hr ht
     exact ⟨hr.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans ht⟩
-  have hp := scheduled_proposal_returns S (fun n => (cfg.policies M n).toFGPolicy)
+  have hp := scheduled_proposal_returns S cfg.epochOf
     Q.run.2 Q.hn Q.valid hs he (by rw [hk]; exact hsel) hc hw
   simpa only [hk] using hp
 end Consensus.Goldilocks.Dynasty.FinalProgress

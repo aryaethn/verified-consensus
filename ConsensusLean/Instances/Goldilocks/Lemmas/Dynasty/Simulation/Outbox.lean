@@ -198,23 +198,23 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- An own attestation emitted by the native poll survives candidate-role filtering. -/
 theorem poll_att_candidate (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
         (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
     attObj a ∈ rho.signedCandidate v (.poll t)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.poll t)).2 := by
-  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).candidateRole
+  have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).candidateRole
       (.poll t) (.data (.att (encodeAtt a))) = .poll := by
     change (S.vote.candidateRole (Fintype.card V) (.poll t) (.data (.att _))).getD .poll = _
     rw [Goldilocks.Simulation.candidateRole_of_not_vote S.vote _ _ _
@@ -252,17 +252,17 @@ private theorem release_free {pub : Model.Public} {Out : Type} {Q : Model.Protoc
 omit [DecidableEq V] in
 /-- Native poll publication puts every emitted own attestation into the release list. -/
 theorem poll_att_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
         (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
     attObj a ∈ (rho.dutyStep v nd (.poll t)).2 := by
-  have hc := poll_att_candidate S P rho hn v nd t hsel a ha he
+  have hc := poll_att_candidate S epochOf rho hn v nd t hsel a ha he
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
         hsel)]
   apply release_free _ _ _ _ hc rfl
   intro held
@@ -271,18 +271,18 @@ theorem poll_att_released (v : V)
 omit [DecidableEq V] in
 /-- A released native poll attestation is available to the following duty. -/
 theorem poll_att_seen (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
         (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
     attObj a ∈ Model.closure (rho.dutyStep v nd (.poll t)).1.seen := by
-  have hm := poll_att_released S P rho hn v nd t hsel a ha he
+  have hm := poll_att_released S epochOf rho hn v nd t hsel a ha he
   apply Model.mem_closure_of_mem
   unfold Model.Run.dutyStep at hm ⊢
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
         hsel)] at hm ⊢
   rw [Model.releaseAll_seen]
   exact List.mem_append_right _ hm

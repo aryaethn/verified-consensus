@@ -14,17 +14,17 @@ namespace Consensus.Goldilocks.Dynasty.Simulation
 open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- A protocol action keeps the envelope's own key and clock. -/
 theorem act_envelope_identity
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     let post :=
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1 hn
     (post.envelope.self, post.envelope.now) =
       ((st.1 hn).envelope.self, (st.1 hn).envelope.now) := by
   cases d with
@@ -51,8 +51,8 @@ theorem act_envelope_identity
 omit [DecidableEq V] in
 /-- A duty step keeps the envelope's own key and clock. -/
 theorem dutyStep_envelope_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) :
     let post := (rho.dutyStep v nd d).1.st.1 hn
     (post.envelope.self, post.envelope.now) =
       ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
@@ -60,13 +60,13 @@ theorem dutyStep_envelope_identity (v : V)
   unfold Model.Run.dutyStep
   split
   · apply Model.releaseAll_invariant
-      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+      (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
       (fun st => ((st.1 hn).envelope.self, (st.1 hn).envelope.now) =
         ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now))
       rho.hash (rho.ownKey v)
     · intro st o hs _ h
       exact (recordOwn_identity (st.1 hn) o hs).trans h
-    · exact act_envelope_identity S P hn nd.st d
+    · exact act_envelope_identity S epochOf hn nd.st d
   · rfl
 
 end Consensus.Goldilocks.Dynasty.Simulation

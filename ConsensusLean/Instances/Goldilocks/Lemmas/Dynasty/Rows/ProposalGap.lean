@@ -31,14 +31,14 @@ theorem final_ready_proposes (Q : HealthyQueryAt S A V cfg M cap)
     linarith [Q.run.1.ΔAC_pos]
   have hw : ∀ u, max 0 (Q.params.ts s - Q.duration - 1) ≤ u →
       u ≤ Q.params.ts s →
-      (Simulation.nativeACTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      (Simulation.nativeACTrace S cfg.epochOf
         Q.run.2 Q.hn).awake (Q.run.2.ownKey (Q.run.2.key y)) u := by
     intro u hu hut
     rw [hk, Simulation.nativeACTrace_awake_iff, Simulation.nativeTrace_awake_iff]
     rw [htime] at hr ht
     exact ⟨hr.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans ht⟩
   obtain ⟨B, q, ho, hb, hp, htB, hpos⟩ := ready_scheduled_ownProposalAt S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision hs he
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision hs he
     (by rw [hk]; exact hsel) (by rw [← htime]; exact hr.1) hc hw
   rw [hk] at ho hp
   obtain ⟨l, _, _, _, _, hcall, _, _, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho

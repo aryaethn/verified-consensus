@@ -125,7 +125,7 @@ theorem final_anchor_high_origin (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst y r l O ∧
       Q.trace.time r < Q.params.ts x ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

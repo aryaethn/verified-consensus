@@ -184,21 +184,21 @@ open Shape Goldilocks.AsChainShape
 open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev HasOrigins
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   AsChainShape.Origins (st.1 hn)
 
 omit [DecidableEq V] in
 private theorem act_origins
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : HasOrigins S P hn st) :
-    HasOrigins S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : HasOrigins S epochOf hn st) :
+    HasOrigins S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [HasOrigins, protoOf, compiled, compile, withMempool,
@@ -223,13 +223,13 @@ private theorem act_origins
     exact AsChainShape.poll_origins _ _ (t : Time) h
 
 private theorem engine_origins (v : V) (i : Nat) :
-    AsChainShape.Origins (stateAt S P rho hn v i) := by
-  have step : ∀ w, (∀ v, HasOrigins S P hn (w v).st) →
-      ∀ e v, HasOrigins S P hn (rho.step w e v).st := by
+    AsChainShape.Origins (stateAt S epochOf rho hn v i) := by
+  have step : ∀ w, (∀ v, HasOrigins S epochOf hn (w v).st) →
+      ∀ e v, HasOrigins S epochOf hn (rho.step w e v).st := by
     intro w hw e v
-    have own : ∀ st o hs, HasOrigins S P hn st →
-        HasOrigins S P hn
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+    have own : ∀ st o hs, HasOrigins S epochOf hn st →
+        HasOrigins S epochOf hn
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
               hs) := by
       intro st o hs h
       exact AsChainShape.own_origins (st.1 hn) hs o h
@@ -238,16 +238,16 @@ private theorem engine_origins (v : V) (i : Nat) :
       by_cases he : u = v
       · subst v
         simp only [Model.Run.step, Function.update_self]
-        exact rho.tick_invariant (HasOrigins S P hn) _ _ _
-          (fun st d _ h => act_origins S P hn st d h)
+        exact rho.tick_invariant (HasOrigins S epochOf hn) _ _ _
+          (fun st d _ h => act_origins S epochOf hn st d h)
           (fun st o hs _ h => own st o hs h) (hw u)
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
     | deliver u o t =>
       by_cases he : u = v
       · subst v
         simp only [Model.Run.step, Function.update_self]
-        exact rho.deliver_invariant (HasOrigins S P hn) _ _ _ _
-          (fun st d _ h => act_origins S P hn st d h)
+        exact rho.deliver_invariant (HasOrigins S epochOf hn) _ _ _ _
+          (fun st d _ h => act_origins S epochOf hn st d h)
           (fun st o hs _ h => own st o hs h)
           (AsChainShape.process_origins _ _ _ (hw u))
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
@@ -257,16 +257,16 @@ private theorem engine_origins (v : V) (i : Nat) :
         simp only [Model.Run.step, Function.update_self]
         exact hw u
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
-  have init : ∀ v, HasOrigins S P hn (rho.initWorld v).st := by
+  have init : ∀ v, HasOrigins S epochOf hn (rho.initWorld v).st := by
     intro v
     refine ⟨.refl, ?_⟩
     intro r hr
     cases hr
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
-      (∀ v, HasOrigins S P hn (w v).st) →
-      ∀ v, HasOrigins S P hn ((es.foldl rho.step w) v).st := by
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (∀ v, HasOrigins S epochOf hn (w v).st) →
+      ∀ v, HasOrigins S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es
     induction es with
     | nil => exact fun _ h => h
@@ -276,31 +276,31 @@ private theorem engine_origins (v : V) (i : Nat) :
 /-- All consumed tests originate at a reachable pre-handler state, including failed tests. -/
 theorem consumed_origin (v : V) (i : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
-    (hr : r ∈ (stateAt S P rho hn v i).consumed) :
+      (canonicalRegistry (Fintype.card V) epochOf))
+    (hr : r ∈ (stateAt S epochOf rho hn v i).consumed) :
     AsChainShape.ReceiptOrigin (binding := S.vote) r := by
-  exact ((engine_origins S P rho hn v i).2 r hr).1
+  exact ((engine_origins S epochOf rho hn v i).2 r hr).1
 
 /-- Every consumed candidate, including a failed test, consists of actual held
 blocks in this reader's store at the given engine cut. -/
 theorem consumed_candidate_held (v : V) (i : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
-    (hr : r ∈ (stateAt S P rho hn v i).consumed) :
-    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S P rho hn v i).fg.toStore.tree,
+      (canonicalRegistry (Fintype.card V) epochOf))
+    (hr : r ∈ (stateAt S epochOf rho hn v i).consumed) :
+    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S epochOf rho hn v i).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC X = b := by
-  exact ((engine_origins S P rho hn v i).2 r hr).2
+  exact ((engine_origins S epochOf rho hn v i).2 r hr).2
 
 /-- A newly consumed receipt's whole candidate is held in the post-event reader
 store. This also covers failed tests and needs no honesty premise. -/
 theorem new_consumed_candidate_held (v : V) (i : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
-    (hr : r ∈ (stateAt S P rho hn v (i + 1)).consumed.drop
-      (stateAt S P rho hn v i).consumed.length) :
-    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S P rho hn v (i + 1)).fg.toStore.tree,
+      (canonicalRegistry (Fintype.card V) epochOf))
+    (hr : r ∈ (stateAt S epochOf rho hn v (i + 1)).consumed.drop
+      (stateAt S epochOf rho hn v i).consumed.length) :
+    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S epochOf rho hn v (i + 1)).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC X = b := by
-  exact consumed_candidate_held S P rho hn v (i + 1) r (List.mem_of_mem_drop hr)
+  exact consumed_candidate_held S epochOf rho hn v (i + 1) r (List.mem_of_mem_drop hr)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

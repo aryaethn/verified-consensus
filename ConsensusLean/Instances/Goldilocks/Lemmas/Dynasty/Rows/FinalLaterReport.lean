@@ -45,7 +45,7 @@ theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     (hhi : Q.trace.time i ≤ Q.deadline) :
     AC.joined Q.params (Q.trace.projAC.state y i) (Q.trace.time i) := by
   apply Simulation.projectedTrace_joined_of_awake S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision hy
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision hy
     (b := AC.gbar Q.gst)
   · exact hmargin.trans (previous_slot_after_renewal Q hlo)
   · intro t hgt hti
@@ -103,12 +103,12 @@ theorem final_report_of_later_renewals_source (Q : HealthyQueryAt S A V cfg M ca
     exact ⟨Q.healthy.2.1.2 _ t' hgt (htd.trans Q.deadline_bounded) hyt,
       (le_max_right Q.gst 0).trans hgt, htd.trans Q.deadline_bounded⟩
   obtain ⟨i, ell, hc, hcall, ht⟩ := Simulation.projectedTrace_toFG_of_signing_time S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hyt hpub haw hsign
+    cfg.epochOf Q.run.2 Q.hn Q.valid hyt hpub haw hsign
   have hyi : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) := ht ▸ hyt
   have hj := final_joined_after_renewal Q hyi hmargin
     (ht ▸ hstrict.le) (ht ▸ hdeadline.trans hbound)
   obtain ⟨R, hR, hBR⟩ := Simulation.projectedTrace_report_of_renewals_at S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hyi hc hcall hj (ht ▸ hstrict) (hrenew i ell hc hcall ht)
   refine ⟨i, R, ?_, ⟨ell, Compose.projAC_callAt.mp hc, hcall, ?_⟩, ht, hBR⟩
   · exact fun hf => hy (Q.run.2.faultyAt_mono
@@ -158,19 +158,19 @@ theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨i, R, hi, hR, ht, hBR⟩ := final_report_of_later_renewals_source Q
     hy hpub hsign hstrict hdeadline hbound hmargin hrenew
   have hm := Simulation.projectedTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy)
+    cfg.epochOf Q.run.2 Q.hn Q.valid
+  have hac := projectedTrace_acRun S cfg.epochOf
     Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨ell, hc, hcall, hreport⟩ := hR
   have hyi : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) :=
     fun hf => hi (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
   have hf := Simulation.projectedTrace_call_frame S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn hc
+    cfg.epochOf Q.run.2 Q.hn hc
   have hmem := AC.toFG_mem_frame hreport
   have hRheld : R ∈ (Q.trace.state y i).fg.tree := by
     rw [hf, Node.frame_eq, Goldilocks.Store.toFrame_tree] at hmem
     exact hmem.1
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+  have G := heldStoreGeometry S cfg.epochOf
     Q.run.2 Q.hn (max (Q.trace.time (k + 1)) (Q.trace.time i)) Q.valid Q.noCollision
   have hanc := G.lift_anc y i _ (hac.localRun.time_nonneg i) (le_max_right _ _)
     (fun _ hq => hm hq.le) hyi B R hBR hRheld
@@ -185,7 +185,7 @@ theorem final_report_of_later_renewals (Q : HealthyQueryAt S A V cfg M cap)
   rw [heq]
   rw [projectedTrace_state, Simulation.project_eq] at hanc ⊢
   exact store_ancestry_height (Simulation.nativeTrace_store_reachable S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn y i) hanc
+    cfg.epochOf Q.run.2 Q.hn y i) hanc
 
 /-- Acquire a report for each fixed signer by the inclusive signing deadline.
 The boundary signing uses an actual selected update; later signing uses
@@ -293,7 +293,7 @@ theorem final_honest_proposal_report_height (Q : HealthyQueryAt S A V cfg M cap)
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) :
     ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤
       ((Q.trace.state y i).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have ht : Q.trace.time k = Q.params.ts u := by
     change Q.trace.time k = Q.params.toParams.slotTime u
@@ -512,7 +512,7 @@ theorem final_report_entry_ancestry (Q : HealthyQueryAt S A V cfg M cap)
       ((Q.trace.state y k).fg.σ T.root).Th = T.root ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T R := by
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+  have G := heldStoreGeometry S cfg.epochOf
     Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   obtain ⟨⟨T, hT, hroot, hTB, hh, hTh⟩, _⟩ := G.entry y k t ht hb hle hy B hB
   have sub : (Q.trace.state y k).fg.tree ⊆ Q.trace.HonestBlocksAt

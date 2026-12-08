@@ -18,8 +18,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Actual prior-slot votes are transported to the receiver's own honest
@@ -30,45 +30,45 @@ theorem projectedTrace_honest_prefix_of_prior_votes
     (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
       t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
     (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ b →
-      (projectedTrace S P rho hn).awake y t)
+      (projectedTrace S epochOf rho hn).awake y t)
     (hf : ∀ t, 0 ≤ t → t ≤ b →
       3 * ({x | rho.key x ∉ rho.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
         Fintype.card V - 1)
     (hcs : ∀ t, 0 ≤ t → t ≤ b → ∀ s : Nat,
       AC.gbar g ≤ (S.params (pubOf E) hn).ts s → (S.params (pubOf E) hn).ts s ≤ t →
-      2 * ((voteK S P rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard <
+      2 * ((voteK S epochOf rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ b →
-      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ b →
+      (projectedTrace S epochOf rho hn).time j ≤ AC.gbar g)
     {s : Nat} (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤
       (S.params (pubOf E) hn).ts s)
     (hmb : (S.params (pubOf E) hn).ts (s + 1 : Nat) + (S.params (pubOf E) hn).Δ ≤ b)
     {B : Blk (S.params (pubOf E) hn)}
-    (hheads : ∀ x j ev, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      AC.VoteAt (projectedTrace S P rho hn).projAC x j ev → ev.msg.slot = s →
-      AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt
+    (hheads : ∀ x j ev, rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j ev → ev.msg.slot = s →
+      AC.VoteExtends ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {x | rho.key x ∉ rho.faultyAt t})) ev.msg B)
     {y : Fin (Fintype.card V)} {i : Nat}
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i))
     {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    (hc : AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e)
     (hes : e.msg.slot = s + 1)
     (hB : B ∈ ell.frame.viableTree
       (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
     (haB : ell.frame.Anc (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
-      ((projectedTrace S P rho hn).time i)) B) :
+      ((projectedTrace S epochOf rho hn).time i)) B) :
     ell.frame.Anc B (AC.getHead (S.params (pubOf E) hn) e.readPoint ell.frame
-      ((projectedTrace S P rho hn).time i)
+      ((projectedTrace S epochOf rho hn).time i)
       (ell.frame.viableTree
         (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
       (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s) := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   let H := fun t => {x | rho.key x ∉ rho.faultyAt t}
-  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hr := hac.localRun
   have hd := hr.time_nonneg i
   change 0 ≤ tr.time i at hd
@@ -83,7 +83,7 @@ theorem projectedTrace_honest_prefix_of_prior_votes
   have hstart : sp.ts (s + 1 : Nat) ≤ tr.time i :=
     (AC.ts_le_iff_le_slot sp hd _).2 (by rw [hslot])
   have hstep : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := AC.ts_succ s
-  have hS := projectedTrace_healthyBaseUpTo S P rho hn hv hcol hnet hd
+  have hS := projectedTrace_healthyBaseUpTo S epochOf rho hn hv hcol hnet hd
     ((ht.trans hmb).trans hb) hboot
     (fun x hx t hgt htd => hawake x t (hr.antitone htd hx) hgt (htd.trans (ht.trans hmb)))
     (hf _ hd (ht.trans hmb)) (hcs _ hd (ht.trans hmb))
@@ -100,7 +100,7 @@ theorem projectedTrace_honest_prefix_of_prior_votes
       hheads x j ev (hr.antitone hjd hx) ⟨ellx, hcx', hex⟩ hs
     have he : R' = R := hr.coherent.1 hR' (hsub hR) (hR'r.trans hRr.symm)
     exact ⟨R, hR, hRr,
-      projectedTrace_anc_upTo_of_right S P rho hn hv hcol hd hR (he ▸ hBR)⟩
+      projectedTrace_anc_upTo_of_right S epochOf rho hn hv hcol hd hR (he ▸ hBR)⟩
   have hrestarts : ∀ x ∈ H (tr.time i), ∀ q,
       ACTrace.RestartAt (tr.projAC.upTo (tr.time i)) x q → tr.time q ≤ AC.gbar g := by
     intro x hx q hq
@@ -133,7 +133,7 @@ theorem projectedTrace_honest_prefix_of_prior_votes
       change tr.time r ≤ _
       linarith [sp.toParams.hΔ])
   rw [← AC.viableTree_voteDomain_eq_of_viable ⟨B, hB⟩]
-  exact AC.honest_prefix_of_carry sp hS.run (voteK S P rho) hS.hT hS.hsize
+  exact AC.honest_prefix_of_carry sp hS.run (voteK S epochOf rho) hS.hT hS.hsize
     (hS.cs2 s (by linarith [sp.toParams.hΔ])
       (by change sp.ts s ≤ tr.time i; linarith [sp.toParams.hΔ])) hy hcast hes
     hheads' (fun x hx hxK => by

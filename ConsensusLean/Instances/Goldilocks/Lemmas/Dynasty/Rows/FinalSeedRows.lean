@@ -55,12 +55,12 @@ theorem final_high_row_member (Q : HealthyQueryAt S A V cfg M cap) {a T d : Time
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) D C ∧
         Anc (Q.trace.HonestBlocksAt
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨-, hz0, -, c, hsnap⟩ := final_cutZ_snapshot Q
-  exact native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+  exact native_high_row_member S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
     Q.observationBudget.1 Q.gst _ _ _ _ _ _ hrun.toLocalRun
     (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
     _ hac.localRun hrun.vstart a T d c hd (hdb.trans Q.deadline_bounded) hzd hz0 hsnap
@@ -86,7 +86,7 @@ theorem final_seed_causal_rows (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
         ∃ E ∈ (Q.trace.state y q).fg.tree, E.root = att.T ∧
           Anc (Q.trace.HonestBlocksAt
             (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -118,7 +118,7 @@ theorem final_seed_rows (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {rL rO
         ∃ E ∈ (Q.trace.state y k).fg.tree, E.root = att.T ∧
           Anc (Q.trace.HonestBlocksAt
             (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   intro y k att hy hs hkT hh
@@ -147,7 +147,7 @@ theorem final_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
         Q.trace.time j ≤ T → Anc (Q.trace.HonestBlocksAt
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) ell.frame.F O →
         O ∈ ell.frame.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

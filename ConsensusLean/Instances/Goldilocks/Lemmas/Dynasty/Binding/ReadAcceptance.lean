@@ -101,16 +101,16 @@ theorem selected_receipt_first {sp : AC.ACParams} {R : Registry sp.n}
 /-- Acceptance cannot be shadowed by a later receipt with the same event. Only
 the segment before this receipt needs to be excluded. -/
 theorem accepted_of_first_match {sp : AC.ACParams} {binding : VoteBinding}
-    {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n) (key : Fin sp.n ≃ V)
-    (pre st : AsChainShape.State sp (policyRegistry P) binding)
-    (r : AsChainShape.Receipt sp (policyRegistry P)) (before after : List _)
+    {V : Type} [DecidableEq V] (epochOf : Nat → Nat) (key : Fin sp.n ≃ V)
+    (pre st : AsChainShape.State sp (canonicalRegistry _ epochOf) binding)
+    (r : AsChainShape.Receipt sp (canonicalRegistry _ epochOf)) (before after : List _)
     (hseg : st.consumed.drop pre.consumed.length = before ++ r :: after)
     (hpass : r.test.passed = true) {root : Nat} (hroot : r.checkpoint = some root)
     (hfirst : ∀ q ∈ before,
-      AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r) ≠
-        AsChainShape.reindexEvent key (AsChainShape.testEvent sp P q)) :
+      AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r) ≠
+        AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf q)) :
     AsChainShape.accepted P key pre st
-      (AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r)) =
+      (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
       some ((AsChainShape.prefixThrough sp.genesisRoot root r.candidate).map (·.root)) := by
   classical
   unfold AsChainShape.accepted
@@ -125,10 +125,10 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The first selected-finality receipt is accepted exactly, with no assumption
 that later tests have different events. This is the block-local acceptance bridge. -/
 theorem selected_block_acceptance {sp : AC.ACParams} {binding : VoteBinding}
-    {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n) (key : Fin sp.n ≃ V)
-    (st : AsChainShape.State sp (policyRegistry P) binding) (B : Blk sp)
+    {V : Type} [DecidableEq V] (epochOf : Nat → Nat) (key : Fin sp.n ≃ V)
+    (st : AsChainShape.State sp (canonicalRegistry _ epochOf) binding) (B : Blk sp)
     (hs : Store.Reachable AsChainShape.encodeAC (goldilocksNode sp).genesisPayload st.fg)
-    {next : Store sp.toParams (AC.Payload sp.n) (policyRegistry P)}
+    {next : Store sp.toParams (AC.Payload sp.n) (canonicalRegistry _ epochOf)}
     (htime : ¬ sp.toParams.slotOf st.envelope.now < B.slot)
     (hadmit : Store.onBlock AsChainShape.encodeAC st.fg B = some next)
     {p : Nat × Nat}
@@ -142,7 +142,7 @@ theorem selected_block_acceptance {sp : AC.ACParams} {binding : VoteBinding}
       r.checkpoint = some p.2 ∧
       AsChainShape.accepted P key st
         { st with consumed := st.consumed ++ AsChainShape.receipts st B }
-        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r)) =
+        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot p.2 r.candidate).map (·.root)) := by
   obtain ⟨r, rs, he, hpre, _, hh, _, hp, hc, hpass, hroot⟩ :=
     selected_receipt_first st B hs htime hadmit hselect
@@ -158,17 +158,17 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A selected-finality batch accepts its checkpoint in the full transition
 segment. Earlier batches cannot shadow it when their candidate tips differ. -/
 theorem selected_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
-    {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n) (key : Fin sp.n ≃ V)
-    (pre post st : AsChainShape.State sp (policyRegistry P) binding) (B : Blk sp)
+    {V : Type} [DecidableEq V] (epochOf : Nat → Nat) (key : Fin sp.n ≃ V)
+    (pre post st : AsChainShape.State sp (canonicalRegistry _ epochOf) binding) (B : Blk sp)
     (hs : Store.Reachable AsChainShape.encodeAC (goldilocksNode sp).genesisPayload st.fg)
-    {next : Store sp.toParams (AC.Payload sp.n) (policyRegistry P)}
+    {next : Store sp.toParams (AC.Payload sp.n) (canonicalRegistry _ epochOf)}
     (htime : ¬ sp.toParams.slotOf st.envelope.now < B.slot)
     (hadmit : Store.onBlock AsChainShape.encodeAC st.fg B = some next)
     {p : Nat × Nat}
     (hselect : bestFinal (st.fg.chainState (B.parent.getD sp.genesisRoot)).cfg
       (countingState (st.fg.chainState (B.parent.getD sp.genesisRoot))
         (Store.blockView AsChainShape.encodeAC B)) = some p)
-    (before after : List (AsChainShape.Receipt sp (policyRegistry P)))
+    (before after : List (AsChainShape.Receipt sp (canonicalRegistry _ epochOf)))
     (hseg : post.consumed.drop pre.consumed.length =
       before ++ AsChainShape.receipts st B ++ after)
     (htips : ∀ q ∈ before, (q.candidate.map (·.root)).getLast? ≠ some B.root) :
@@ -181,7 +181,7 @@ theorem selected_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
       r.test.previous = r.preState.cfg.previous ∧ r.test.current = r.preState.cfg.current ∧
       r.test.passed = true ∧ r.checkpoint = some p.2 ∧
       AsChainShape.accepted P key pre post
-        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r)) =
+        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot p.2 r.candidate).map (·.root)) := by
   obtain ⟨r, rs, he, hpre, hcan, hh, hv, hp, hc, hpass, hroot⟩ :=
     selected_receipt_first st B hs htime hadmit hselect
@@ -366,19 +366,19 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A finality event on the reader's history is accepted by the original handler
 batch, retaining its exact candidate, pre-state, signer set and installed pair. -/
 theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
-    {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n) (key : Fin sp.n ≃ V)
-    (pre post st : AsChainShape.State sp (policyRegistry P) binding) (B : Blk sp)
+    {V : Type} [DecidableEq V] (epochOf : Nat → Nat) (key : Fin sp.n ≃ V)
+    (pre post st : AsChainShape.State sp (canonicalRegistry _ epochOf) binding) (B : Blk sp)
     (hs : Store.Reachable AsChainShape.encodeAC (goldilocksNode sp).genesisPayload st.fg)
-    {next : Store sp.toParams (AC.Payload sp.n) (policyRegistry P)}
+    {next : Store sp.toParams (AC.Payload sp.n) (canonicalRegistry _ epochOf)}
     (htime : ¬ sp.toParams.slotOf st.envelope.now < B.slot)
     (hadmit : Store.onBlock AsChainShape.encodeAC st.fg B = some next)
     {chain candidate : List (FGBlock sp.n)} {j root : Nat}
     {s : ChainState sp.n (PolicyApp P)} {votes : Finset (Fin sp.n)}
-    (hf : FinalityEvent { sp.toParams.fg with registry := policyRegistry P }
+    (hf : FinalityEvent { sp.toParams.fg with registry := canonicalRegistry _ epochOf }
       chain j root s votes candidate)
     (hcan : candidate = (st.fg.chains (B.parent.getD sp.genesisRoot)).map
       (Store.blockView AsChainShape.encodeAC) ++ [Store.blockView AsChainShape.encodeAC B])
-    (before after : List (AsChainShape.Receipt sp (policyRegistry P)))
+    (before after : List (AsChainShape.Receipt sp (canonicalRegistry _ epochOf)))
     (hseg : post.consumed.drop pre.consumed.length =
       before ++ AsChainShape.receipts st B ++ after)
     (htips : ∀ q ∈ before, (q.candidate.map (·.root)).getLast? ≠ some B.root) :
@@ -388,7 +388,7 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
       r.test.current = s.cfg.current ∧ r.test.passed = true ∧
       r.checkpoint = some root ∧
       AsChainShape.accepted P key pre post
-        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r)) =
+        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot root candidate).map (·.root)) := by
   obtain ⟨prior, b, suffix, t, _, hc, hr, _, hbest, hvotes⟩ :=
     (finalityEvent_iff _ _ _ _ _ _ _).mp hf
@@ -420,18 +420,18 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
 /-- Concrete acceptance is preserved by the fixed engine reader at the receipt's
 actual consumed transition, rather than at an arbitrary later cut. -/
 theorem receipt_engine_acceptance {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (run : (WSys (AsChainShape.goldilocks S P) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (k : Nat)
-    (r : AsChainShape.Receipt (S.params (Model.pubOf run.1) hn) (policyRegistry (P _)))
-    (hr : r ∈ (Simulation.stateAt S P run.2 hn v (k + 1)).consumed.drop
-      (Simulation.stateAt S P run.2 hn v k).consumed.length) :
-    (AsChainShape.engineReadouts S P V).acceptance run v (k + 1)
+    (r : AsChainShape.Receipt (S.params (Model.pubOf run.1) hn) (canonicalRegistry _ epochOf))
+    (hr : r ∈ (Simulation.stateAt S epochOf run.2 hn v (k + 1)).consumed.drop
+      (Simulation.stateAt S epochOf run.2 hn v k).consumed.length) :
+    (AsChainShape.engineReadouts S epochOf V).acceptance run v (k + 1)
       (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) =
-      AsChainShape.accepted (P _) run.2.key (Simulation.stateAt S P run.2 hn v k)
-        (Simulation.stateAt S P run.2 hn v (k + 1))
+      AsChainShape.accepted (P _) run.2.key (Simulation.stateAt S epochOf run.2 hn v k)
+        (Simulation.stateAt S epochOf run.2 hn v (k + 1))
         (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) := by
-  obtain ⟨e, he, hv⟩ := Simulation.consumed_transition_event S P run.2 hn v k r hr
+  obtain ⟨e, he, hv⟩ := Simulation.consumed_transition_event S epochOf run.2 hn v k r hr
   simp only [Valset.EngineReadouts.acceptance, he, ite_eq_left hv]
   dsimp only [AsChainShape.engineReadouts]
   rw [dite_eq_left hn]

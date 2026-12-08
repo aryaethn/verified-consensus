@@ -30,39 +30,39 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The updater's cached finalized block is compatible with the actual
 proposal, using historical cache provenance rather than later signer honesty. -/
 theorem native_updater_F_compatible_proposal {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
     (hnet : run.2.log.PSync run.2.point 0)
-    (hinv : SleepyInvariantUpTo (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hinv : SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) run.2.horizon)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {B : Blk (S.params (Model.pubOf run.1) hn)} {s : Nat} (hs0 : 0 < s) (hBs : B.slot = s)
     {p : Fin (Fintype.card V)} {q a : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot)
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) p q a B)
-    (hta : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time a =
+      (projectedTrace S epochOf run.2 hn) p q a B)
+    (hta : (projectedTrace S epochOf run.2 hn).time a =
       (S.params (Model.pubOf run.1) hn).ts s)
     (hp : run.2.key p ∉ run.2.faultyAt
       ((S.params (Model.pubOf run.1) hn).ts s + (S.params (Model.pubOf run.1) hn).Δ))
     (hpp : p = NodeAsChainShape.CanonicalTrace.runProposer run.2 hn s)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : run.2.key y ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i))
-    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+      ((projectedTrace S epochOf run.2 hn).time i))
+    (hti : (projectedTrace S epochOf run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts s + 6 * (S.params (Model.pubOf run.1) hn).Δ)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon) :
-    Compatible ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon) :
+    Compatible ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}))
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.F B := by
+      ((projectedTrace S epochOf run.2 hn).state y i).fg.F B := by
   let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {x | run.2.key x ∉ run.2.faultyAt t}
   let sp := S.params (Model.pubOf run.1) hn
   have hΔ := sp.toParams.hΔ
@@ -75,7 +75,7 @@ theorem native_updater_F_compatible_proposal {V : Type} [Fintype V] [DecidableEq
   have hgB : Anc (tr.HonestBlocksAt H)
       (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, k, _, hacc, htk⟩ :=
-      ownProposalAt_honestProposal S (fun n => (P n).toFGPolicy) run.2 hn ho
+      ownProposalAt_honestProposal S epochOf run.2 hn ho
         (by rw [hBs]; exact hta)
     rw [hBs] at htk
     change tr.time k = sp.ts s at htk
@@ -116,7 +116,7 @@ theorem native_updater_F_compatible_proposal {V : Type} [Fintype V] [DecidableEq
     · exact Or.inl (hFC.trans (native_origins_anc_proposal S P run hn hv hcol ahead hahead hb
         hnet hinv hKB hBK hs0 hBs ho hta hp hpp hsb hCb (by omega)))
     have hrs : r = s + 1 := le_antisymm hrs hge
-    have sync := (native_sleepyServiceBefore S (fun n => (P n).toFGPolicy)
+    have sync := (native_sleepyServiceBefore S epochOf
       run.2 hn hv hcol hnet).toFrom_with facts.run
     obtain ⟨x, j, e, he, hjb, hes, D, hD, hDr, hCD⟩ :=
       SleepyKernel.honest_supporter_at facts.run facts.calendar facts.acRun hKB sync hBK
@@ -130,7 +130,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Native strict finalization and the updater's frame slot bound turn
 compatibility into ancestry, without a stock-store reachability premise. -/
 theorem native_updater_F_anc_of_compatible {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (S : Setup) (epochOf : Nat → Nat)
     (run : (WSys (AsChainShape.goldilocks S P) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision)

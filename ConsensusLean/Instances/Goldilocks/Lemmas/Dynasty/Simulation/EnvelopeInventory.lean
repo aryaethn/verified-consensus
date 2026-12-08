@@ -283,17 +283,17 @@ theorem pollBatch_att_of_held (release : Fin sp.n → Time → Bool)
   exact List.mem_map.mpr ⟨a, ha, rfl⟩
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 theorem ownAttQueue_act
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : OwnAttQueue (st.1 hn).envelope) :
     OwnAttQueue
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1.1
           hn).envelope := by
   cases d with
   | act s k => exact h
@@ -319,37 +319,37 @@ theorem ownAttQueue_act
 omit [DecidableEq V] in
 /-- The envelope invariant follows the actual engine duty fold, including released own blocks. -/
 theorem ownAttQueue_runDuties (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (h : OwnAttQueue (nd.st.1 hn).envelope) :
     OwnAttQueue (((rho.runDuties v nd ds).1.st).1 hn).envelope := by
   apply rho.runDuties_invariant (fun st => OwnAttQueue (st.1 hn).envelope) v ds nd
   · intro st d _ hi
-    exact ownAttQueue_act S P hn st d hi
+    exact ownAttQueue_act S epochOf hn st d hi
   · intro st o hs _ hi
     exact ownAttQueue_recordOwn (st.1 hn) o hs hi
   · exact h
 
 omit [DecidableEq V] in
 theorem ownAttQueue_tick (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (h : OwnAttQueue (nd.st.1 hn).envelope) :
     OwnAttQueue ((rho.tick nd v t).1.st.1 hn).envelope := by
   apply rho.tick_invariant (fun st => OwnAttQueue (st.1 hn).envelope) nd v t
   · intro st d _ hi
-    exact ownAttQueue_act S P hn st d hi
+    exact ownAttQueue_act S epochOf hn st d hi
   · intro st o hs _ hi
     exact ownAttQueue_recordOwn (st.1 hn) o hs hi
   · exact h
 
 omit [DecidableEq V] in
 theorem ownAttQueue_deliver (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) o t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o t
     (h : OwnAttQueue (nd.st.1 hn).envelope) :
     OwnAttQueue ((rho.deliver nd v o t).1.st.1 hn).envelope := by
   apply rho.deliver_invariant (fun st => OwnAttQueue (st.1 hn).envelope) nd v o t
   · intro st d _ hi
-    exact ownAttQueue_act S P hn st d hi
+    exact ownAttQueue_act S epochOf hn st d hi
   · intro st o hs _ hi
     exact ownAttQueue_recordOwn (st.1 hn) o hs hi
   · exact ownAttQueue_process (nd.st.1 hn) o _ h
@@ -357,7 +357,7 @@ theorem ownAttQueue_deliver (v : V)
 /-- Envelope-only history: every pending attestation at an actual engine boundary
 belongs to that node. Native state reconstruction remains in the timed history. -/
 theorem engine_ownAttQueue (v : V) (i : Nat) :
-    OwnAttQueue (stateAt S P rho hn v i).envelope := by
+    OwnAttQueue (stateAt S epochOf rho hn v i).envelope := by
   induction i with
   | zero => exact ⟨fun _ h => False.elim (List.not_mem_nil h),
       fun _ h => False.elim (List.not_mem_nil h)⟩
@@ -367,32 +367,32 @@ theorem engine_ownAttQueue (v : V) (i : Nat) :
       simpa only [stateAt, Model.Run.stateBefore, List.take_add_one, he,
         Option.toList_none, List.append_nil] using ih
     | some ev =>
-      rw [show stateAt S P rho hn v (i + 1) = (rho.step (rho.stateBefore i) ev v).st.1 hn
+      rw [show stateAt S epochOf rho hn v (i + 1) = (rho.step (rho.stateBefore i) ev v).st.1 hn
         from congrArg (fun w => (w v).st.1 hn) (rho.stateBefore_succ he)]
       cases ev with
       | tick u t =>
         by_cases huv : u = v
         · subst u
           simpa only [Model.Run.step, Function.update_self] using
-            ownAttQueue_tick S P rho hn v _ t ih
+            ownAttQueue_tick S epochOf rho hn v _ t ih
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
       | deliver u o t =>
         by_cases huv : u = v
         · subst u
           simpa only [Model.Run.step, Function.update_self] using
-            ownAttQueue_deliver S P rho hn v _ o t ih
+            ownAttQueue_deliver S epochOf rho hn v _ o t ih
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
       | restart u t =>
         by_cases huv : u = v
         · subst u
           simp only [Model.Run.step, Function.update_self]
-          exact ownAttQueue_restore _ _ _ _ t (self_eq_ownKey S P rho hn v i).symm ih
+          exact ownAttQueue_restore _ _ _ _ t (self_eq_ownKey S epochOf rho hn v i).symm ih
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
 
 omit [DecidableEq V] in
 /-- The native queue invariant discharges a poll's emitted-attestation signer premise. -/
 theorem poll_att_seen_of_queue (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
         (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
@@ -400,7 +400,7 @@ theorem poll_att_seen_of_queue (v : V)
     (he : (.att (encodeAtt a), []) ∈
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
     attObj a ∈ Model.closure (rho.dutyStep v nd (.poll t)).1.seen := by
-  exact poll_att_seen S P rho hn v nd t hsel a
+  exact poll_att_seen S epochOf rho hn v nd t hsel a
     ((pollBatch_att_val _ _ _ hq a [] he).1.trans hk) he
 
 end Consensus.Goldilocks.Dynasty.Simulation

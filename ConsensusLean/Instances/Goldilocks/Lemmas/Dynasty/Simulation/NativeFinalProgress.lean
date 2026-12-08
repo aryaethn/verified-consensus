@@ -145,7 +145,7 @@ theorem final_seed_anchor_inputs (Q : FinalQueryAt S A V cfg M)
               (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
             ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
               ((Q.trace.state z r).fg.σ R.root).h) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -458,9 +458,9 @@ theorem final_anchor_captured_of_seed (Q : FinalQueryAt S A V cfg M)
       (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
       (hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ)
       (hus : u + S.δt ≤ start) :
-    B 0 ∈ (Simulation.stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+    B 0 ∈ (Simulation.stateAt S cfg.epochOf
       Q.run.2 Q.hn Q.reader Q.cut).fg.chains
-      (Simulation.stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+      (Simulation.stateAt S cfg.epochOf
         Q.run.2 Q.hn Q.reader Q.cut).fg.F.root := by
   obtain ⟨h0, hsteps⟩ :=
     final_seed_anchor_inputs Q gapA ha hd hBs hos htqs hdes hzs hRu hux hgu hzu hus

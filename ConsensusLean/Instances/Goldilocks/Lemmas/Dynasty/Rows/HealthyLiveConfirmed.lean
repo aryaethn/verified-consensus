@@ -28,16 +28,16 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy liveness of the confirmed output**: the available and stable rows of
 `HealthyLive`, with their own premises and no others. -/
 theorem healthy_live_confirmed :
-    let F := AsChainShape.dynamicAdapter S cfg C
+    let F := AsChainShape.dynamicAdapter S cfg
     let base := K.toCapabilityContract.base
-    DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
-      let sys := WSys (F.shape M) V
+    DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
+      let sys := WSys F.shape V
       ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g →
         ∀ idx gst, sys.Holds
-          (fun r => sys.Healthy (shapeProgress (Shape.unweighted (F.shape M)) V).toExternal
+          (fun r => sys.Healthy (shapeProgress (Shape.unweighted F.shape) V).toExternal
               base gst r ∧
-            Valset.FGObservationBudget _ (F.interface M) r ∧
-            sys.prog (shapeProgress (Shape.unweighted (F.shape M)) V) base cap idx
+            Valset.FGObservationBudget _ F.interface r ∧
+            sys.prog (shapeProgress (Shape.unweighted F.shape) V) base cap idx
                 (sys.ready base gst r)
               (sys.pt r).horizon r)
           (fun r => ProposalLiveReady r.2 (sys.cDur base r) g (sys.heal base cap idx gst r)
@@ -54,8 +54,8 @@ theorem healthy_live_confirmed :
   intro t ht htT hex
   obtain ⟨v₀, hr₀⟩ := hex
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
-  let P := cfg.policies M
-  let policy := fun n => (P n).toFGPolicy
+  let P := cfg.epochOf
+  let policy := fun n => epochOf
   let sp := S.params (Model.pubOf E) hn
   have hΔ : (1 : Time) ≤ E.ΔAC := E.ΔAC_pos
   have hlat : ((base.params.latency cap idx : Nat) : Time) =

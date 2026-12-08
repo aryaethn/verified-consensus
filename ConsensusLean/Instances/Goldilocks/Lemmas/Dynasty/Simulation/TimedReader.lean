@@ -11,8 +11,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Unit-time ticks bound the ready reader's clock lag, including a cut just
@@ -20,8 +20,8 @@ before its tick and a cut just after its restart. -/
 theorem stored_now_ge_cutTime_sub_one (hv : rho.ExecutionValid) {v : V} {i : Nat}
     (hi : i ≤ rho.events.length) {c : Time} (hc : 0 ≤ c)
     (hr : rho.point.Ready (c + 1) v (rho.cutTime i)) :
-    rho.cutTime i - 1 ≤ (stateAt S P rho hn v i).envelope.now := by
-  obtain ⟨hn0, _⟩ := now_bounds_cut S P rho hn hv v hi
+    rho.cutTime i - 1 ≤ (stateAt S epochOf rho hn v i).envelope.now := by
+  obtain ⟨hn0, _⟩ := now_bounds_cut S epochOf rho hn hv v hi
   by_cases ht : 0 ≤ rho.cutTime i - 1
   · have hth : rho.cutTime i - 1 ≤ rho.horizon := by
       cases i with
@@ -51,8 +51,8 @@ theorem stored_now_ge_cutTime_sub_one (hv : rho.ExecutionValid) {v : V} {i : Nat
           (rho.events[k]).time = rho.cutTime (k + 1) - 1 ∧ _ at horder
         rw [htime] at horder
         rcases horder with horder | ⟨horder, _⟩ <;> linarith
-    have hclock := now_after_local_event S P rho hn hv (v := v) hj rfl
-    have hm := now_mono S P rho hn hv v (show j + 1 ≤ i by omega)
+    have hclock := now_after_local_event S epochOf rho hn hv (v := v) hj rfl
+    have hm := now_mono S epochOf rho hn hv v (show j + 1 ≤ i by omega)
     dsimp only at hm
     rw [hclock] at hm
     exact hm
@@ -62,9 +62,9 @@ theorem stored_now_ge_cutTime_sub_one (hv : rho.ExecutionValid) {v : V} {i : Nat
 theorem ready_at_stored_now (hv : rho.ExecutionValid) {v : V} {i : Nat}
     (hi : i ≤ rho.events.length) {c : Time} (hc : 0 ≤ c)
     (hr : rho.point.Ready (c + 1) v (rho.cutTime i)) :
-    rho.point.Ready c v (stateAt S P rho hn v i).envelope.now := by
-  obtain ⟨_, hnT⟩ := now_bounds_cut S P rho hn hv v hi
-  have hlag := stored_now_ge_cutTime_sub_one S P rho hn hv hi hc hr
+    rho.point.Ready c v (stateAt S epochOf rho hn v i).envelope.now := by
+  obtain ⟨_, hnT⟩ := now_bounds_cut S epochOf rho hn hv v hi
+  have hlag := stored_now_ge_cutTime_sub_one S epochOf rho hn hv hi hc hr
   refine ⟨fun h => hr.1 (rho.faultyAt_mono hnT h),
     fun τ hlo hhi => hr.2 τ ?_ (hhi.trans hnT)⟩
   apply max_le

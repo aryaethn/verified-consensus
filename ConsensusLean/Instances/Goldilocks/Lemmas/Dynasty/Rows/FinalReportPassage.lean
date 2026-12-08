@@ -47,13 +47,13 @@ theorem final_report_later_proposal_head (Q : HealthyQueryAt S A V cfg M cap)
       (Q.trace.time c)).2 = some (d, pay)) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
       R d.head := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision

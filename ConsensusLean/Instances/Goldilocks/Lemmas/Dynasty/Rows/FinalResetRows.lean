@@ -60,7 +60,7 @@ theorem final_signed_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
     ∃ B ∈ (Q.trace.state y k).fg.tree, ∃ c ∈ B.fgPayload,
       Q.run.2.key c.val ∉ Q.run.2.faultyAt
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time k)) ∧ c.h = h := by
-  exact native_signed_boundary_row S (cfg.policies M) Q.run Q.hn Q.valid
+  exact native_signed_boundary_row S cfg.epochOf Q.run Q.hn Q.valid
     Q.observationBudget.1 _ ((final_cutZ_le_deadline Q).trans Q.deadline_bounded) hh hy ha hlt
 
 theorem final_frontier_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
@@ -71,7 +71,7 @@ theorem final_frontier_boundary (Q : HealthyQueryAt S A V cfg M cap) {h : Nat}
     ∃ B ∈ (Q.trace.state y k).fg.tree, ∃ c ∈ B.fgPayload,
       Q.run.2.key c.val ∉ Q.run.2.faultyAt
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time k)) ∧ c.h = h := by
-  exact native_frontier_boundary_row S (cfg.policies M) Q.run Q.hn Q.valid
+  exact native_frontier_boundary_row S cfg.epochOf Q.run Q.hn Q.valid
     Q.observationBudget.1 _ ((final_cutZ_le_deadline Q).trans Q.deadline_bounded) hh hy
     (hk.le.trans Q.deadline_bounded) hlt
 
@@ -81,22 +81,22 @@ theorem final_counted_budget (Q : HealthyQueryAt S A V cfg M cap)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     {pair : InstalledPair (Fintype.card V)}
     {q : Finset (Fin (Fintype.card V))} {root j : Nat}
-    (hc : (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (hc : (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).Counted y i pair q root j) :
-    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget pair Q.deadline := by
   rw [selectedQuorumFacts_liveBudget_iff]
   rw [selectedQuorumFacts_counted_iff] at hc
   apply selectedBudget_mono Q.run.2 (t := Q.run.2.horizon)
   · rw [selectedBudget_iff]
     rw [projectedTrace_time] at hy
-    exact native_heldCounted_budget S (cfg.policies M) Q.run Q.hn Q.valid
+    exact native_heldCounted_budget S cfg.epochOf Q.run Q.hn Q.valid
       Q.observationBudget.1 y i
-      ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).time i)
+      ((Simulation.nativeTrace S cfg.epochOf Q.run.2 Q.hn).time i)
       (Simulation.nativeTrace_time_nonneg S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid i)
+        cfg.epochOf Q.run.2 Q.hn Q.valid i)
       (fun k hk => Simulation.nativeTrace_time_mono S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hk.le) hy hc
+        cfg.epochOf Q.run.2 Q.hn Q.valid hk.le) hy hc
   · exact Q.deadline_bounded
 
 theorem final_cache_entry (Q : HealthyQueryAt S A V cfg M cap)
@@ -108,7 +108,7 @@ theorem final_cache_entry (Q : HealthyQueryAt S A V cfg M cap)
   rw [projectedTrace_state, Simulation.project_eq]
   obtain ⟨_, hj, _, hc, _⟩ := Store.cache_invariants
     (Simulation.nativeTrace_store_reachable S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn y i)
+      cfg.epochOf Q.run.2 Q.hn y i)
   exact ⟨hj, hc⟩
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

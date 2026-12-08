@@ -30,16 +30,16 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy liveness of the finalized output**: the final row of `HealthyLive`, with its
 own premises and no others. -/
 theorem healthy_live_final :
-    let F := AsChainShape.dynamicAdapter S cfg C
+    let F := AsChainShape.dynamicAdapter S cfg
     let base := K.toCapabilityContract.base
-    DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
-      let sys := WSys (F.shape M) V
+    DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
+      let sys := WSys F.shape V
       ∀ g, schema.output .final = some g →
         ∀ idx gst, sys.Holds
-          (fun r => sys.Healthy (shapeProgress (Shape.unweighted (F.shape M)) V).toExternal
+          (fun r => sys.Healthy (shapeProgress (Shape.unweighted F.shape) V).toExternal
               base gst r ∧
-            Valset.FGObservationBudget _ (F.interface M) r ∧
-            sys.prog (shapeProgress (Shape.unweighted (F.shape M)) V) base .final idx
+            Valset.FGObservationBudget _ F.interface r ∧
+            sys.prog (shapeProgress (Shape.unweighted F.shape) V) base .final idx
                 (sys.ready base gst r)
               (sys.pt r).horizon r)
           (fun r => ProposalLiveReady r.2 (sys.cDur base r) g (sys.heal base .final idx gst r)
@@ -55,8 +55,8 @@ theorem healthy_live_final :
   intro t ht htT hex
   obtain ⟨v₀, hr₀⟩ := hex
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
-  let P := cfg.policies M
-  let policy := fun n => (P n).toFGPolicy
+  let P := cfg.epochOf
+  let policy := fun n => epochOf
   let sp := S.params (Model.pubOf E) hn
   have hΔ : (1 : Time) ≤ E.ΔAC := E.ΔAC_pos
   set T := t + ((base.params.latency .final idx : Nat) : Time) * E.ΔAC with hTdef

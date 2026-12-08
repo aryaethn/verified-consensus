@@ -30,8 +30,8 @@ theorem final_no_veto_of_live_lock_compatibility (Q : HealthyQueryAt S A V cfg M
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B L) :
     ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y i).locks ell.frame
       (Q.trace.time i) B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  have facts := native_sleepy_facts S (cfg.policies M) Q.run Q.hn Q.valid
+  let policy := fun n => cfg.epochOf
+  have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg i)

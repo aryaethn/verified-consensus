@@ -178,17 +178,17 @@ end
 end Signing
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 theorem releaseCuts_not_signing (key : Model.Key (Model.pubOf E))
-    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (cs : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (cs : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V)) :
-    Cut.fg (.attest C (some a)) ∉ Simulation.releaseCuts S P rho hn key nd cs := by
+    Cut.fg (.attest C (some a)) ∉ Simulation.releaseCuts S epochOf rho hn key nd cs := by
   induction cs generalizing nd with
   | nil => rw [Simulation.releaseCuts_nil]; simp
   | cons c cs ih =>
@@ -201,11 +201,11 @@ theorem releaseCuts_not_signing (key : Model.Key (Model.pubOf E))
 omit [DecidableEq V] in
 /-- A selected action can sign only in a due poll, at the actual admitted state. -/
 theorem dutyCuts_signing (v : V)
-    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V))
-    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S P rho hn v nd d) :
+    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S epochOf rho hn v nd d) :
     ∃ k : Nat, d = .poll k ∧ rho.ownKey v ∈ rho.sel .poll ∧
       let st := Simulation.afterFlush (S.release (Model.pubOf E)) (nd.st.1 hn)
       st.envelope.fgDue = true ∧
@@ -229,26 +229,26 @@ theorem dutyCuts_signing (v : V)
       | poll k =>
         rw [Simulation.actCuts_poll] at hc
         exact ⟨k, rfl, hsel, pollCuts_signing _ _ C a hc⟩
-    · exact False.elim (releaseCuts_not_signing S P rho hn _ _ _ C a hc)
+    · exact False.elim (releaseCuts_not_signing S epochOf rho hn _ _ _ C a hc)
   · cases hc
 
 omit [DecidableEq V] in
 /-- Duty-list provenance retains the exact prefix state used by that duty. -/
 theorem dutiesCuts_signing (v : V)
-    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V))
-    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutiesCuts S P rho hn v nd ds) :
+    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutiesCuts S epochOf rho hn v nd ds) :
     ∃ p k, ds[p]? = some (.poll k) ∧
-      Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S P rho hn v
+      Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S epochOf rho hn v
         (rho.runDuties v nd (ds.take p)).1 (.poll k) := by
   induction ds generalizing nd with
   | nil => rw [Simulation.dutiesCuts_nil] at hc; cases hc
   | cons d ds ih =>
     rw [Simulation.dutiesCuts_cons] at hc
     rcases List.mem_append.mp hc with hc | hc
-    · obtain ⟨k, rfl, _⟩ := dutyCuts_signing S P rho hn v nd d C a hc
+    · obtain ⟨k, rfl, _⟩ := dutyCuts_signing S epochOf rho hn v nd d C a hc
       exact ⟨0, k, rfl, hc⟩
     · obtain ⟨p, k, hp, hs⟩ := ih _ hc
       refine ⟨p + 1, k, hp, ?_⟩
@@ -256,49 +256,49 @@ theorem dutiesCuts_signing (v : V)
 
 omit [DecidableEq V] in
 theorem dutiesGossipCuts_signing (v : V) (t : Time)
-    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (ds : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (ds : List (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V))
-    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutiesGossipCuts S P rho hn v t nd ds) :
+    (hc : Cut.fg (.attest C (some a)) ∈ Simulation.dutiesGossipCuts S epochOf rho hn v t nd ds) :
     ∃ p k, ds[p]? = some (.poll k) ∧
-      Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S P rho hn v
+      Cut.fg (.attest C (some a)) ∈ Simulation.dutyCuts S epochOf rho hn v
         (rho.runDuties v nd (ds.take p)).1 (.poll k) := by
   rw [Simulation.dutiesGossipCuts_eq] at hc
   dsimp only at hc
   rcases List.mem_append.mp hc with hc | hc
-  · exact dutiesCuts_signing S P rho hn v nd ds C a hc
-  · exact False.elim (releaseCuts_not_signing S P rho hn _ _ _ C a hc)
+  · exact dutiesCuts_signing S epochOf rho hn v nd ds C a hc
+  · exact False.elim (releaseCuts_not_signing S epochOf rho hn _ _ _ C a hc)
 
 /-- A signing micro-cut comes from the actual selected poll of this engine
 event, with its exact duty-prefix state and successful client invocation. -/
 theorem timedCutsAt_signing {i j : Nat}
     {e : Model.Event V
-        (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) (t : Time)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V))
-    (hc : (Simulation.timedCutsAt S P rho hn e.node i)[j]? =
+    (hc : (Simulation.timedCutsAt S epochOf rho hn e.node i)[j]? =
       some (t, .fg (.attest C (some a)))) :
-    ∃ p, Guard.EngineSignsAt S P rho hn e.node i p a := by
+    ∃ p, Guard.EngineSignsAt S epochOf rho hn e.node i p a := by
   have hm := List.mem_of_getElem? hc
   cases e with
   | restart v et =>
     simp only [Model.Event.node] at hm ⊢
-    rw [Simulation.timedCutsAt_restart S P rho hn v i et he] at hm
+    rw [Simulation.timedCutsAt_restart S epochOf rho hn v i et he] at hm
     obtain ⟨c, hc, hpair⟩ := List.mem_map.mp hm
     cases hpair
     exact False.elim (restartCuts_not_signing _ _ _ C a hc)
   | tick v et =>
     simp only [Model.Event.node] at hm ⊢
-    rw [Simulation.timedCutsAt_tick S P rho hn v i et he] at hm
+    rw [Simulation.timedCutsAt_tick S epochOf rho hn v i et he] at hm
     obtain ⟨c, hc, hpair⟩ := List.mem_map.mp hm
     cases hpair
     rw [Simulation.engineTickCuts_eq] at hc
     split at hc
     · rename_i hw
-      obtain ⟨p, k, hp, hs⟩ := dutiesGossipCuts_signing S P rho hn v t _ _ C a hc
-      obtain ⟨_, heq, hsel, hsign⟩ := dutyCuts_signing S P rho hn v _ (.poll k) C a hs
+      obtain ⟨p, k, hp, hs⟩ := dutiesGossipCuts_signing S epochOf rho hn v t _ _ C a hc
+      obtain ⟨_, heq, hsel, hsign⟩ := dutyCuts_signing S epochOf rho hn v _ (.poll k) C a hs
       cases heq
       refine ⟨p, ?_⟩
       rw [Guard.engineSignsAt_iff]
@@ -312,13 +312,13 @@ theorem timedCutsAt_signing {i j : Nat}
     · cases hc
   | deliver v o et =>
     simp only [Model.Event.node] at hm ⊢
-    rw [Simulation.timedCutsAt_deliver S P rho hn v i et o he] at hm
+    rw [Simulation.timedCutsAt_deliver S epochOf rho hn v i et o he] at hm
     obtain ⟨c, hc, hpair⟩ := List.mem_map.mp hm
     cases hpair
     rcases List.mem_append.mp hc with hc | hc
     · exact False.elim (visitCuts_not_signing _ _ _ o C a hc)
-    · obtain ⟨p, k, hp, hs⟩ := dutiesGossipCuts_signing S P rho hn v et _ _ C a hc
-      obtain ⟨_, heq, hsel, hsign⟩ := dutyCuts_signing S P rho hn v _ (.poll k) C a hs
+    · obtain ⟨p, k, hp, hs⟩ := dutiesGossipCuts_signing S epochOf rho hn v et _ _ C a hc
+      obtain ⟨_, heq, hsel, hsign⟩ := dutyCuts_signing S epochOf rho hn v _ (.poll k) C a hs
       cases heq
       refine ⟨p, ?_⟩
       rw [Guard.engineSignsAt_iff]
@@ -333,44 +333,44 @@ theorem timedCutsAt_signing {i j : Nat}
 /-- Forget registry bookkeeping only. Labels, event addresses, times and awake
 intervals remain those of the native execution, not a replay of stock handlers. -/
 noncomputable def projectedTrace : RunTrace (goldilocksNode (S.params (Model.pubOf E) hn)) where
-  init y := Simulation.project ((Simulation.nativeTrace S P rho hn).init y)
-  node := (Simulation.nativeTrace S P rho hn).node
-  time := (Simulation.nativeTrace S P rho hn).time
-  event := (Simulation.nativeTrace S P rho hn).event
-  pos := (Simulation.nativeTrace S P rho hn).pos
-  label := (Simulation.nativeTrace S P rho hn).label
-  post k := Simulation.project ((Simulation.nativeTrace S P rho hn).post k)
-  awake := (Simulation.nativeTrace S P rho hn).awake
-  observationHorizon := (Simulation.nativeTrace S P rho hn).observationHorizon
+  init y := Simulation.project ((Simulation.nativeTrace S epochOf rho hn).init y)
+  node := (Simulation.nativeTrace S epochOf rho hn).node
+  time := (Simulation.nativeTrace S epochOf rho hn).time
+  event := (Simulation.nativeTrace S epochOf rho hn).event
+  pos := (Simulation.nativeTrace S epochOf rho hn).pos
+  label := (Simulation.nativeTrace S epochOf rho hn).label
+  post k := Simulation.project ((Simulation.nativeTrace S epochOf rho hn).post k)
+  awake := (Simulation.nativeTrace S epochOf rho hn).awake
+  observationHorizon := (Simulation.nativeTrace S epochOf rho hn).observationHorizon
 
 /-- Projecting FG preserves the native micro-cut trace, including ignored AC cuts. -/
 theorem projectedTrace_projFG :
-    (projectedTrace S P rho hn).projFG = Simulation.nativeFGTrace S P rho hn := by
+    (projectedTrace S epochOf rho hn).projFG = Simulation.nativeFGTrace S epochOf rho hn := by
   rw [Simulation.nativeFGTrace_eq]
   simp only [RunTrace.projFG, projectedTrace, Simulation.project_eq,
     Simulation.nativeTrace_observationHorizon_eq]
   congr 1
   funext k
-  cases (Simulation.nativeTrace S P rho hn).label k with
+  cases (Simulation.nativeTrace S epochOf rho hn).label k with
   | none => rfl
   | some c => cases c <;> rfl
 
 theorem projectedTrace_node (k : Nat) :
-    (projectedTrace S P rho hn).node k = (Simulation.nativeTrace S P rho hn).node k := by rfl
+    (projectedTrace S epochOf rho hn).node k = (Simulation.nativeTrace S epochOf rho hn).node k := by rfl
 
 theorem projectedTrace_pos (k : Nat) :
-    (projectedTrace S P rho hn).pos k = (Simulation.nativeTrace S P rho hn).pos k := by rfl
+    (projectedTrace S epochOf rho hn).pos k = (Simulation.nativeTrace S epochOf rho hn).pos k := by rfl
 
 theorem projectedTrace_label (k : Nat) :
-    (projectedTrace S P rho hn).label k = (Simulation.nativeTrace S P rho hn).label k := by rfl
+    (projectedTrace S epochOf rho hn).label k = (Simulation.nativeTrace S epochOf rho hn).label k := by rfl
 
 theorem projectedTrace_post (k : Nat) :
-    (projectedTrace S P rho hn).post k =
-      Simulation.project ((Simulation.nativeTrace S P rho hn).post k) := by rfl
+    (projectedTrace S epochOf rho hn).post k =
+      Simulation.project ((Simulation.nativeTrace S epochOf rho hn).post k) := by rfl
 
 theorem projectedTrace_state (y : Fin (Fintype.card V)) (k : Nat) :
-    (projectedTrace S P rho hn).state y k =
-      Simulation.project ((Simulation.nativeTrace S P rho hn).state y k) := by
+    (projectedTrace S epochOf rho hn).state y k =
+      Simulation.project ((Simulation.nativeTrace S epochOf rho hn).state y k) := by
   classical
   induction k with
   | zero => rfl
@@ -381,52 +381,52 @@ theorem projectedTrace_state (y : Fin (Fintype.card V)) (k : Nat) :
 
 theorem projectedTrace_callAt (y : Fin (Fintype.card V)) (k : Nat)
     (c : Cut (goldilocksNode (S.params (Model.pubOf E) hn))) :
-    (projectedTrace S P rho hn).CallAt y k c ↔
-      (Simulation.nativeTrace S P rho hn).CallAt y k c := by rfl
+    (projectedTrace S epochOf rho hn).CallAt y k c ↔
+      (Simulation.nativeTrace S epochOf rho hn).CallAt y k c := by rfl
 
 theorem projectedTrace_time (k : Nat) :
-    (projectedTrace S P rho hn).time k = (Simulation.nativeTrace S P rho hn).time k := by rfl
+    (projectedTrace S epochOf rho hn).time k = (Simulation.nativeTrace S epochOf rho hn).time k := by rfl
 
 theorem projectedTrace_awake (y : Fin (Fintype.card V)) (t : Time) :
-    (projectedTrace S P rho hn).awake y t ↔ (Simulation.nativeTrace S P rho hn).awake y t := by
+    (projectedTrace S epochOf rho hn).awake y t ↔ (Simulation.nativeTrace S epochOf rho hn).awake y t := by
   rfl
 
 theorem projectedTrace_ac_state (y : Fin (Fintype.card V)) (k : Nat) :
-    ((projectedTrace S P rho hn).state y k).ac =
-      (Simulation.nativeACTrace S P rho hn).state y k := by
+    ((projectedTrace S epochOf rho hn).state y k).ac =
+      (Simulation.nativeACTrace S epochOf rho hn).state y k := by
   rw [projectedTrace_state, Simulation.project_eq, Simulation.nativeACTrace_state]
 
 theorem projectedTrace_state_boundary (i : Nat) (y : Fin (Fintype.card V)) :
-    (projectedTrace S P rho hn).state y (Simulation.nativeCutMap S P rho hn i) =
-      Simulation.project (Simulation.stateAt S P rho hn (rho.key y) i).node := by
+    (projectedTrace S epochOf rho hn).state y (Simulation.nativeCutMap S epochOf rho hn i) =
+      Simulation.project (Simulation.stateAt S epochOf rho hn (rho.key y) i).node := by
   rw [projectedTrace_state, Simulation.nativeTrace_state_boundary]
 
 theorem projectedTrace_projAC_callAt (y : Fin (Fintype.card V)) (k : Nat)
     (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn))) :
-    (projectedTrace S P rho hn).projAC.CallAt y k l ↔
-      (Simulation.nativeACTrace S P rho hn).CallAt y k l := by
+    (projectedTrace S epochOf rho hn).projAC.CallAt y k l ↔
+      (Simulation.nativeACTrace S epochOf rho hn).CallAt y k l := by
   rw [Simulation.nativeACTrace_callAt]
   simp only [Trace.CallAt, RunTrace.projAC, projectedTrace]
-  cases h : (Simulation.nativeTrace S P rho hn).label k with
+  cases h : (Simulation.nativeTrace S epochOf rho hn).label k with
   | none => simp
   | some c => cases c <;> simp [RunTrace.acLabel]
 
 /-- The stock AC projection is the actual native AC history, not a second run. -/
 theorem projectedTrace_projAC :
-    (projectedTrace S P rho hn).projAC = Simulation.nativeACTrace S P rho hn := by
+    (projectedTrace S epochOf rho hn).projAC = Simulation.nativeACTrace S epochOf rho hn := by
   suffices h :
-      (projectedTrace S P rho hn).projAC.init = (Simulation.nativeACTrace S P rho hn).init ∧
-      (projectedTrace S P rho hn).projAC.node = (Simulation.nativeACTrace S P rho hn).node ∧
-      (projectedTrace S P rho hn).projAC.time = (Simulation.nativeACTrace S P rho hn).time ∧
-      (projectedTrace S P rho hn).projAC.event = (Simulation.nativeACTrace S P rho hn).event ∧
-      (projectedTrace S P rho hn).projAC.pos = (Simulation.nativeACTrace S P rho hn).pos ∧
-      (projectedTrace S P rho hn).projAC.label = (Simulation.nativeACTrace S P rho hn).label ∧
-      (projectedTrace S P rho hn).projAC.post = (Simulation.nativeACTrace S P rho hn).post ∧
-      (projectedTrace S P rho hn).projAC.awake = (Simulation.nativeACTrace S P rho hn).awake ∧
-      (projectedTrace S P rho hn).projAC.observationHorizon =
-        (Simulation.nativeACTrace S P rho hn).observationHorizon by
-    generalize (projectedTrace S P rho hn).projAC = a at h ⊢
-    generalize Simulation.nativeACTrace S P rho hn = b at h ⊢
+      (projectedTrace S epochOf rho hn).projAC.init = (Simulation.nativeACTrace S epochOf rho hn).init ∧
+      (projectedTrace S epochOf rho hn).projAC.node = (Simulation.nativeACTrace S epochOf rho hn).node ∧
+      (projectedTrace S epochOf rho hn).projAC.time = (Simulation.nativeACTrace S epochOf rho hn).time ∧
+      (projectedTrace S epochOf rho hn).projAC.event = (Simulation.nativeACTrace S epochOf rho hn).event ∧
+      (projectedTrace S epochOf rho hn).projAC.pos = (Simulation.nativeACTrace S epochOf rho hn).pos ∧
+      (projectedTrace S epochOf rho hn).projAC.label = (Simulation.nativeACTrace S epochOf rho hn).label ∧
+      (projectedTrace S epochOf rho hn).projAC.post = (Simulation.nativeACTrace S epochOf rho hn).post ∧
+      (projectedTrace S epochOf rho hn).projAC.awake = (Simulation.nativeACTrace S epochOf rho hn).awake ∧
+      (projectedTrace S epochOf rho hn).projAC.observationHorizon =
+        (Simulation.nativeACTrace S epochOf rho hn).observationHorizon by
+    generalize (projectedTrace S epochOf rho hn).projAC = a at h ⊢
+    generalize Simulation.nativeACTrace S epochOf rho hn = b at h ⊢
     cases a
     cases b
     simp_all only
@@ -435,32 +435,32 @@ theorem projectedTrace_projAC :
     simp only [RunTrace.projAC, projectedTrace, Simulation.project_eq,
       Simulation.nativeACTrace_init_eq]
   · funext k
-    exact (Simulation.nativeACTrace_node_eq S P rho hn k).symm
+    exact (Simulation.nativeACTrace_node_eq S epochOf rho hn k).symm
   · funext k
-    exact (Simulation.nativeACTrace_time_eq S P rho hn k).symm
+    exact (Simulation.nativeACTrace_time_eq S epochOf rho hn k).symm
   · funext k
-    exact (Simulation.nativeACTrace_event_eq S P rho hn k).symm
+    exact (Simulation.nativeACTrace_event_eq S epochOf rho hn k).symm
   · funext k
-    exact (Simulation.nativeACTrace_pos_eq S P rho hn k).symm
+    exact (Simulation.nativeACTrace_pos_eq S epochOf rho hn k).symm
   · funext k
     rw [Simulation.nativeACTrace_label_eq]
     simp only [RunTrace.projAC, projectedTrace]
-    cases (Simulation.nativeTrace S P rho hn).label k with
+    cases (Simulation.nativeTrace S epochOf rho hn).label k with
     | none => rfl
     | some c => cases c <;> rfl
   · funext k
     simp only [RunTrace.projAC, projectedTrace, Simulation.project_eq,
       Simulation.nativeACTrace_post_eq]
   · funext y t
-    exact propext (Simulation.nativeACTrace_awake_iff S P rho hn y t).symm
-  · exact (Simulation.nativeTrace_observationHorizon_eq S P rho hn).trans
-      (Simulation.nativeACTrace_observationHorizon_eq S P rho hn).symm
+    exact propext (Simulation.nativeACTrace_awake_iff S epochOf rho hn y t).symm
+  · exact (Simulation.nativeTrace_observationHorizon_eq S epochOf rho hn).trans
+      (Simulation.nativeACTrace_observationHorizon_eq S epochOf rho hn).symm
 
 /-- A projected FG signing retains its exact native label and reader. -/
 theorem projectedTrace_signAt_native {y : Fin (Fintype.card V)} {k : Nat}
     {a : FG.Att (Fintype.card V)}
-    (hs : (projectedTrace S P rho hn).projFG.SignAt y k a) :
-    ∃ src, (Simulation.nativeTrace S P rho hn).CallAt y k (.fg (.attest src (some a))) := by
+    (hs : (projectedTrace S epochOf rho hn).projFG.SignAt y k a) :
+    ∃ src, (Simulation.nativeTrace S epochOf rho hn).CallAt y k (.fg (.attest src (some a))) := by
   obtain ⟨src, hy, hl⟩ := hs
   refine ⟨src, hy, ?_⟩
   obtain ⟨c, hc, hc'⟩ := Option.bind_eq_some_iff.mp hl
@@ -473,31 +473,31 @@ theorem projectedTrace_signAt_native {y : Fin (Fintype.card V)} {k : Nat}
 its whole event lies inside any later event-boundary prefix. -/
 theorem projectedTrace_signAt_origin {y : Fin (Fintype.card V)} {k : Nat}
     {a : FG.Att (Fintype.card V)}
-    (hs : (projectedTrace S P rho hn).projFG.SignAt y k a) :
+    (hs : (projectedTrace S epochOf rho hn).projFG.SignAt y k a) :
     ∃ i j e t src,
       rho.events[i]? = some e ∧ y = rho.ownKey e.node ∧
-      k = Simulation.nativeCutMap S P rho hn i + j ∧
-      (Simulation.timedCutsAt S P rho hn e.node i)[j]? =
+      k = Simulation.nativeCutMap S epochOf rho hn i + j ∧
+      (Simulation.timedCutsAt S epochOf rho hn e.node i)[j]? =
         some (t, .fg (.attest src (some a))) ∧
-      ∀ n, k < Simulation.nativeCutMap S P rho hn n → i < n := by
-  obtain ⟨src, hy, hl⟩ := projectedTrace_signAt_native S P rho hn hs
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S P rho hn hl
+      ∀ n, k < Simulation.nativeCutMap S epochOf rho hn n → i < n := by
+  obtain ⟨src, hy, hl⟩ := projectedTrace_signAt_native S epochOf rho hn hs
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S epochOf rho hn hl
   refine ⟨i, j, e, _, src, he, hy.symm.trans hnode, hk, hg, ?_⟩
   intro n hkn
   by_contra hi
-  have h := Simulation.nativeCutMap_mono S P rho hn (Nat.le_of_not_gt hi)
+  have h := Simulation.nativeCutMap_mono S epochOf rho hn (Nat.le_of_not_gt hi)
   omega
 
 /-- Projected signatures are signings of the actual durable client, bounded
 by the engine event prefix rather than an unrelated replay. -/
 theorem projectedTrace_signAt_engine {y : Fin (Fintype.card V)} {k : Nat}
     {a : FG.Att (Fintype.card V)}
-    (hs : (projectedTrace S P rho hn).projFG.SignAt y k a) :
-    ∃ i p, Guard.EngineSignsAt S P rho hn (rho.key y) i p a ∧
-      ∀ n, k < Simulation.nativeCutMap S P rho hn n → i < n := by
+    (hs : (projectedTrace S epochOf rho hn).projFG.SignAt y k a) :
+    ∃ i p, Guard.EngineSignsAt S epochOf rho hn (rho.key y) i p a ∧
+      ∀ n, k < Simulation.nativeCutMap S epochOf rho hn n → i < n := by
   obtain ⟨i, j, e, t, src, he, hy, _, hc, hbound⟩ :=
-    projectedTrace_signAt_origin S P rho hn hs
-  obtain ⟨p, hp⟩ := timedCutsAt_signing S P rho hn he t src a hc
+    projectedTrace_signAt_origin S epochOf rho hn hs
+  obtain ⟨p, hp⟩ := timedCutsAt_signing S epochOf rho hn he t src a hc
   have hv : rho.key y = e.node := by rw [hy]; exact rho.key.apply_symm_apply e.node
   exact ⟨i, p, hv.symm ▸ hp, hbound⟩
 
@@ -505,15 +505,15 @@ theorem projectedTrace_signAt_engine {y : Fin (Fintype.card V)} {k : Nat}
 unchanged-client history. No FGLocalRun execution surrogate is assumed. -/
 theorem projectedTrace_signing_history (y : Fin (Fintype.card V)) (cut : Nat) :
     ∃ inputs, FG.EntryInputs (S.params (Model.pubOf E) hn).toParams.fg inputs ∧
-      ∀ k < cut, ∀ a, (projectedTrace S P rho hn).projFG.SignAt y k a →
+      ∀ k < cut, ∀ a, (projectedTrace S epochOf rho hn).projFG.SignAt y k a →
         a ∈ (FG.Record.run y FG.Record.empty inputs).2 := by
   obtain ⟨inputs, hi, _, hh⟩ :=
-    Guard.engine_event_signing_history S P rho hn (rho.key y) rho.events.length
+    Guard.engine_event_signing_history S epochOf rho hn (rho.key y) rho.events.length
   refine ⟨inputs, hi, ?_⟩
   intro k _ a hs
   obtain ⟨i, j, e, t, src, he, hy, _, hc, _⟩ :=
-    projectedTrace_signAt_origin S P rho hn hs
-  obtain ⟨p, hp⟩ := timedCutsAt_signing S P rho hn he t src a hc
+    projectedTrace_signAt_origin S epochOf rho hn hs
+  obtain ⟨p, hp⟩ := timedCutsAt_signing S epochOf rho hn he t src a hc
   have hv : rho.key y = e.node := by rw [hy]; exact rho.key.apply_symm_apply e.node
   simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using
     hh i p a (List.getElem?_eq_some_iff.mp he).1 (hv.symm ▸ hp)
@@ -522,11 +522,11 @@ theorem projectedTrace_signing_history (y : Fin (Fintype.card V)) (cut : Nat) :
 including signings from different dynasty views. -/
 theorem projectedTrace_signings_nonFraming {y : Fin (Fintype.card V)} {i j : Nat}
     {a b : FG.Att (Fintype.card V)}
-    (ha : (projectedTrace S P rho hn).projFG.SignAt y i a)
-    (hb : (projectedTrace S P rho hn).projFG.SignAt y j b) : ¬ FG.slashable a b := by
-  obtain ⟨k, p, hk, _⟩ := projectedTrace_signAt_engine S P rho hn ha
-  obtain ⟨l, q, hl, _⟩ := projectedTrace_signAt_engine S P rho hn hb
-  exact Guard.engine_signings_nonFraming S P rho hn hk hl
+    (ha : (projectedTrace S epochOf rho hn).projFG.SignAt y i a)
+    (hb : (projectedTrace S epochOf rho hn).projFG.SignAt y j b) : ¬ FG.slashable a b := by
+  obtain ⟨k, p, hk, _⟩ := projectedTrace_signAt_engine S epochOf rho hn ha
+  obtain ⟨l, q, hl, _⟩ := projectedTrace_signAt_engine S epochOf rho hn hb
+  exact Guard.engine_signings_nonFraming S epochOf rho hn hk hl
 
 end Consensus.Goldilocks.Dynasty
 end

@@ -15,57 +15,57 @@ open Shape Goldilocks.AsChainShape
 open Model (pubOf)
 
 private theorem native_prefix_time {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (run : (WSys (AsChainShape.goldilocks S P) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     {n i : Nat} (hnlen : n ≤ run.2.events.length)
-    (hi : i ≤ nativeCutMap S P run.2 hn n) :
-    ∀ q < i, (nativeTrace S P run.2 hn).time q ≤ run.2.cutTime n := by
+    (hi : i ≤ nativeCutMap S epochOf run.2 hn n) :
+    ∀ q < i, (nativeTrace S epochOf run.2 hn).time q ≤ run.2.cutTime n := by
   intro q hq
-  have hlen : q < (nativeAddresses S P run.2 hn n).length := by
+  have hlen : q < (nativeAddresses S epochOf run.2 hn n).length := by
     rw [← nativeCutMap_eq]
     exact hq.trans_le hi
-  obtain ⟨⟨a, p⟩, ha⟩ : ∃ addr, (nativeAddresses S P run.2 hn n)[q]? = some addr :=
+  obtain ⟨⟨a, p⟩, ha⟩ : ∃ addr, (nativeAddresses S epochOf run.2 hn n)[q]? = some addr :=
     ⟨_, List.getElem?_eq_getElem hlen⟩
-  obtain ⟨e, he, han, hqp, hp⟩ := nativeAddress_origin S P run.2 hn ha
-  have hg : (timedCutsAt S P run.2 hn e.node a)[p]? =
-      some (timedCutsAt S P run.2 hn e.node a)[p] :=
+  obtain ⟨e, he, han, hqp, hp⟩ := nativeAddress_origin S epochOf run.2 hn ha
+  have hg : (timedCutsAt S epochOf run.2 hn e.node a)[p]? =
+      some (timedCutsAt S epochOf run.2 hn e.node a)[p] :=
     List.getElem?_eq_some_iff.mpr ⟨hp, rfl⟩
-  have hat := nativeTrace_at S P run.2 hn he hg
-  have ht : (nativeTrace S P run.2 hn).time q = e.time := by
+  have hat := nativeTrace_at S epochOf run.2 hn he hg
+  have ht : (nativeTrace S epochOf run.2 hn).time q = e.time := by
     rw [hqp, hat.2.1]
-    exact timedCutsAt_clock S P run.2 hn hv he rfl (List.mem_of_getElem? hg)
+    exact timedCutsAt_clock S epochOf run.2 hn hv he rfl (List.mem_of_getElem? hg)
   rw [ht]
   have hc : run.2.cutTime (a + 1) = e.time := by
     simp only [Model.Run.cutTime, he]
   rw [← hc]
   exact ((Model.sysOf_laws AsChainShape.schema
-    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace run hv).cutTime_mono
+    (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) V).trace run hv).cutTime_mono
       (a + 1) n (by omega) hnlen
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Every non-genesis native cache retains an actual earlier signature made
 while its signer was honest, independently of later signer compromise. -/
 theorem native_cache_signed {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     (y : Fin (Fintype.card V)) (i : Nat) (t : Time) (ht : 0 ≤ t)
-    (hit : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hit : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {X : AsChainShape.Blk (S.params (pubOf run.1) hn)}
-    (hX : X ∈ ({((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.J,
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.F} : Set _)) :
+    (hX : X ∈ ({((projectedTrace S epochOf run.2 hn).state y i).fg.J,
+      ((projectedTrace S epochOf run.2 hn).state y i).fg.F} : Set _)) :
     X.root = S.genesisRoot ∨
-      ∃ Z ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.tree,
+      ∃ Z ∈ ((projectedTrace S epochOf run.2 hn).state y i).fg.tree,
       ∃ a ∈ Z.fgPayload, a.T = X.root ∧ ∃ j < i,
-        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt a.val j a ∧
+        (projectedTrace S epochOf run.2 hn).SignAt a.val j a ∧
         run.2.key a.val ∉ run.2.faultyAt
-          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j) := by
+          ((projectedTrace S epochOf run.2 hn).time j) := by
   classical
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let tr := projectedTrace S policy run.2 hn
   let H := fun d => {v | run.2.key v ∉ run.2.faultyAt d}
   have hrun := projectedTrace_goldilocksRun S policy run.2 hn hv hcol
@@ -84,7 +84,7 @@ theorem native_cache_signed {V : Type} [Fintype V] [DecidableEq V]
       (stateAt S policy run.2 hn (run.2.key y) m).fg.tree := by
     rw [projectedTrace_state, project_eq] at hsub
     exact hsub
-  rcases cache_naming_at_consumption S P run hn (run.2.key y) m ahead hm hv hym hb
+  rcases cache_naming_at_consumption S epochOf run hn (run.2.key y) m ahead hm hv hym hb
       hreach hsub' hcache with hg | ⟨k, hk, Z, hZ, a, ha, hah, haT, W, hW, haW⟩
   · exact Or.inl (congrArg Block.root hg)
   have hklen : k + 1 ≤ run.2.events.length := by omega
@@ -131,32 +131,32 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every actual held replay crossing has a row naming its pre-state entry,
 signed while honest strictly before the native reader's micro-index. -/
 theorem native_crossing_signed {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     (y : Fin (Fintype.card V)) (i : Nat) (t : Time) (ht : 0 ≤ t)
-    (hit : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hit : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {pre : List (FGBlock (Fintype.card V))} {B : FGBlock (Fintype.card V)}
-    {s post : ChainState (Fintype.card V) (policyRegistry (P _).toFGPolicy).App}
+    {s post : ChainState (Fintype.card V) (canonicalRegistry _ epochOf).App}
     (hr : replay { (S.params (pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } pre = some s)
+      registry := canonicalRegistry _ epochOf } pre = some s)
     (hs : stateTransition { (S.params (pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P _).toFGPolicy } s B = some post)
+      registry := canonicalRegistry _ epochOf } s B = some post)
     (hcross : s.h < post.h)
     (hl : ParentLinked S.genesisRoot (pre ++ [B]))
     (held : ∀ b ∈ pre ++ [B], ∃ W ∈
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.tree,
+      ((projectedTrace S epochOf run.2 hn).state y i).fg.tree,
       Store.blockView AsChainShape.encodeAC W = b) :
     ∃ b ∈ pre ++ [B], ∃ a ∈ b.atts,
-      (∃ j < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt a.val j a ∧
+      (∃ j < i, (projectedTrace S epochOf run.2 hn).SignAt a.val j a ∧
         run.2.key a.val ∉ run.2.faultyAt
-          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j)) ∧
+          ((projectedTrace S epochOf run.2 hn).time j)) ∧
       a.h = s.h ∧ a.T = s.Th := by
   classical
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let tr := projectedTrace S policy run.2 hn
   let H := fun d => {v | run.2.key v ∉ run.2.faultyAt d}
   have hrun := projectedTrace_goldilocksRun S policy run.2 hn hv hcol
@@ -171,7 +171,7 @@ theorem native_crossing_signed {V : Type} [Fintype V] [DecidableEq V]
     obtain ⟨W, hW, hview⟩ := held b hbmem
     exact ⟨W, hsub hW, hview⟩
   obtain ⟨k, hk, r, _, _, _, _, _, b, hbmem, a, ha, hah, haT, hhon, Z, hZ, hview⟩ :=
-    crossing_naming_at_consumption S P run hn (run.2.key y) m ahead hm hv hym hb
+    crossing_naming_at_consumption S epochOf run hn (run.2.key y) m ahead hm hv hym hb
       hr hs hcross hl heldm
   have haZ : a ∈ Z.fgPayload := by rw [← hview] at ha; exact ha
   obtain ⟨W, hW, hWview⟩ := held b hbmem

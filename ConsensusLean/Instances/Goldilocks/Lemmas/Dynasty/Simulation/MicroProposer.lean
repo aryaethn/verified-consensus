@@ -13,19 +13,19 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 include hn
 
 omit [DecidableEq V] in
 private theorem candidate_item {v : V}
-    {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
-    {d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty}
+    {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)}
+    {d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty}
     {o : Wire (Fintype.card V) S.vote} {hd : Blocks.Header Info}
     (ho : o ∈ rho.signedCandidate v d
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2)
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st d).2)
     (hm : o.msg = .item hd) :
     ∃ hs : 0 < hd.pos, d = .propose hd.pos hs := by
   obtain ⟨m, cs, hm', _, _, he⟩ := rho.mem_signedCandidate.mp ho
@@ -56,29 +56,29 @@ private theorem candidate_item {v : V}
 
 omit [DecidableEq V] in
 private theorem duty_item {v : V}
-    {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
-    {d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty}
+    {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)}
+    {d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty}
     {o : Wire (Fintype.card V) S.vote} {hd : Blocks.Header Info}
     (ho : o ∈ (rho.dutyStep v nd d).2) (hm : o.msg = .item hd) :
     ∃ hs : 0 < hd.pos, d = .propose hd.pos hs := by
   rw [rho.dutyStep_eq] at ho
   split at ho
-  · exact candidate_item S P rho hn (Model.releaseAll_subset _ _ _ _ _ ho) hm
+  · exact candidate_item S epochOf rho hn (Model.releaseAll_subset _ _ _ _ _ ho) hm
   · cases ho
 
 omit [DecidableEq V] in
 private theorem duty_item_unique (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     {o o' : Wire (Fintype.card V) S.vote} {hd hd' : Blocks.Header Info}
     (ho : o ∈ (rho.dutyStep v nd d).2) (ho' : o' ∈ (rho.dutyStep v nd d).2)
     (hm : o.msg = .item hd) (_hm' : o'.msg = .item hd') : o = o' := by
-  obtain ⟨hs, rfl⟩ := duty_item S P rho hn ho hm
+  obtain ⟨hs, rfl⟩ := duty_item S epochOf rho hn ho hm
   rw (config := { transparency := .default }) [rho.dutyStep_eq] at ho ho'
   split at ho
   · rename_i hsel
     rw [ite_eq_left hsel] at ho'
-    have hc := proposal_candidates S P rho hn v nd hd.pos hs hsel
+    have hc := proposal_candidates S epochOf rho hn v nd hd.pos hs hsel
     have h := Model.releaseAll_subset _ _ _ _ _ ho
     have h' := Model.releaseAll_subset _ _ _ _ _ ho'
     rw [hc] at h h'
@@ -94,8 +94,8 @@ private theorem duty_item_unique (v : V)
 
 omit [DecidableEq V] in
 private theorem duties_item (v : V)
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     {o : Wire (Fintype.card V) S.vote} {hd : Blocks.Header Info}
     (ho : o ∈ (rho.runDuties v nd ds).2) (hm : o.msg = .item hd) :
     ∃ hs : 0 < hd.pos, ShapeDuty.propose hd.pos hs ∈ ds := by
@@ -104,15 +104,15 @@ private theorem duties_item (v : V)
   | cons d ds ih =>
     rw [rho.runDuties_cons] at ho
     rcases List.mem_append.mp ho with ho | ho
-    · obtain ⟨hs, rfl⟩ := duty_item S P rho hn ho hm
+    · obtain ⟨hs, rfl⟩ := duty_item S epochOf rho hn ho hm
       exact ⟨hs, List.mem_cons_self⟩
     · obtain ⟨hs, h⟩ := ih _ ho
       exact ⟨hs, List.mem_cons_of_mem _ h⟩
 
 omit [DecidableEq V] in
 private theorem duties_item_unique (v : V)
-    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (hnd : (ds.filter (fun d : ShapeDuty S.vote.Kind =>
       match d with | .propose _ _ => true | _ => false)).Nodup)
     {o o' : Wire (Fintype.card V) S.vote} {hd hd' : Blocks.Header Info}
@@ -128,20 +128,20 @@ private theorem duties_item_unique (v : V)
     rw [rho.runDuties_cons] at ho ho'
     rcases List.mem_append.mp ho with ho | ho <;>
       rcases List.mem_append.mp ho' with ho' | ho'
-    · exact duty_item_unique S P rho hn v nd d ho ho' hm hm'
-    · obtain ⟨hp, rfl⟩ := duty_item S P rho hn ho hm
-      obtain ⟨hp', hmem⟩ := duties_item S P rho hn v ds _ ho' hm'
+    · exact duty_item_unique S epochOf rho hn v nd d ho ho' hm hm'
+    · obtain ⟨hp, rfl⟩ := duty_item S epochOf rho hn ho hm
+      obtain ⟨hp', hmem⟩ := duties_item S epochOf rho hn v ds _ ho' hm'
       have he : ShapeDuty.propose hd'.pos hp' =
           (ShapeDuty.propose hd.pos hp :
-            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) := by
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) := by
         simp only [hs]
       have hnot := (List.nodup_cons.mp hnd).1
       exact (hnot (List.mem_filter.mpr ⟨he ▸ hmem, rfl⟩)).elim
-    · obtain ⟨hp, rfl⟩ := duty_item S P rho hn ho' hm'
-      obtain ⟨hp', hmem⟩ := duties_item S P rho hn v ds _ ho hm
+    · obtain ⟨hp, rfl⟩ := duty_item S epochOf rho hn ho' hm'
+      obtain ⟨hp', hmem⟩ := duties_item S epochOf rho hn v ds _ ho hm
       have he : ShapeDuty.propose hd.pos hp' =
           (ShapeDuty.propose hd'.pos hp :
-            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) := by
+            (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty) := by
         simp only [hs]
       have hnot := (List.nodup_cons.mp hnd).1
       exact (hnot (List.mem_filter.mpr ⟨he ▸ hmem, rfl⟩)).elim
@@ -149,7 +149,7 @@ private theorem duties_item_unique (v : V)
 
 omit [DecidableEq V] hn in
 private theorem gossip_not_signed
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
     (t : Time) {o : Wire (Fintype.card V) S.vote}
     (ho : o ∈ Model.gossipCandidates _ st t) {k s} (ha : o.auth = .signed k (.proposer s)) :
     False := by
@@ -161,7 +161,7 @@ private theorem gossip_not_signed
 omit [DecidableEq V] in
 private theorem duties_proposal_time (t : Time) (s : Nat) (hs : 0 < s)
     (hm : ShapeDuty.propose s hs ∈
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t) :
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t) :
     t = (S.params (pubOf E) hn).ts s := by
   change ShapeDuty.propose s hs ∈ (skeleton (pubOf E) S.vote).duties t at hm
   simp only [Skeleton.duties, skeleton, List.flatMap_cons, List.flatMap_nil,
@@ -190,18 +190,18 @@ private theorem tick_item (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
     (ho : o ∈ rho.releasesAt i) (hm : o.msg = .item hd)
     {k s} (ha : o.auth = .signed k (.proposer s)) :
     o ∈ (rho.runDuties v
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
         (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
         (rho.stateBefore i v).seen⟩
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)).2 ∧
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)).2 ∧
       0 < hd.pos ∧ t = (S.params (pubOf E) hn).ts hd.pos := by
   have hw := hv.tick_awake v t (List.mem_of_getElem? he)
   simp only [Model.Run.releasesAt, he] at ho
   rw [rho.tick_of_awake _ v t hw] at ho
   rcases List.mem_append.mp ho with ho | ho
-  · obtain ⟨hs, hp⟩ := duties_item S P rho hn v _ _ ho hm
-    exact ⟨ho, hs, duties_proposal_time S P hn t hd.pos hs hp⟩
-  · exact (gossip_not_signed S P _ t (Model.releaseAll_subset _ _ _ _ _ ho) ha).elim
+  · obtain ⟨hs, hp⟩ := duties_item S epochOf rho hn v _ _ ho hm
+    exact ⟨ho, hs, duties_proposal_time S epochOf hn t hd.pos hs hp⟩
+  · exact (gossip_not_signed S epochOf _ t (Model.releaseAll_subset _ _ _ _ _ ho) ha).elim
 
 private theorem released_item_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
     (hs : rho.SendsAt v i t)
@@ -211,17 +211,17 @@ private theorem released_item_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {
     rho.events[i]? = some (.tick v t) ∧
       0 < hd.pos ∧ t = (S.params (pubOf E) hn).ts hd.pos := by
   rcases hs with he | ⟨p, he⟩
-  · exact ⟨he, (tick_item S P rho hn hv he ho hm ha).2⟩
+  · exact ⟨he, (tick_item S epochOf rho hn hv he ho hm ha).2⟩
   · simp only [Model.Run.releasesAt, he, Model.Run.deliver] at ho
     rcases List.mem_append.mp ho with ho | ho
-    · obtain ⟨hs, hduty⟩ := duties_item S P rho hn v _ _ ho hm
+    · obtain ⟨hs, hduty⟩ := duties_item S epochOf rho hn v _ _ ho hm
       change ShapeDuty.propose hd.pos hs ∈ (skeleton (pubOf E) S.vote).deliverDuties t at hduty
       simp [Skeleton.deliverDuties, skeleton, Skeleton.stepAt] at hduty
       split at hduty
       · have heq := List.mem_singleton.mp hduty
         cases heq
       · cases hduty
-    · exact (gossip_not_signed S P _ t (Model.releaseAll_subset _ _ _ _ _ ho) ha).elim
+    · exact (gossip_not_signed S epochOf _ t (Model.releaseAll_subset _ _ _ _ _ ho) ha).elim
 
 /-- A signed proposal release comes from its scheduled tick and actual duty fold. -/
 theorem released_proposal_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
@@ -232,12 +232,12 @@ theorem released_proposal_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : 
     rho.events[i]? = some (.tick v t) ∧
       0 < hd.pos ∧ t = (S.params (pubOf E) hn).ts hd.pos ∧
       o ∈ (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)).2 := by
-  obtain ⟨he, hp, ht⟩ := released_item_tick S P rho hn hv hs ho hm ha
-  exact ⟨he, hp, ht, (tick_item S P rho hn hv he ho hm ha).1⟩
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t)).2 := by
+  obtain ⟨he, hp, ht⟩ := released_item_tick S epochOf rho hn hv hs ho hm ha
+  exact ⟨he, hp, ht, (tick_item S epochOf rho hn hv he ho hm ha).1⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A node releases at most one signed proposal item of a given slot. The
@@ -249,17 +249,17 @@ theorem released_proposal_item_unique (hv : rho.ExecutionValid) {v : V}
     (hm : o.msg = .item hd) (hm' : o'.msg = .item hd')
     {k k' s s'} (ha : o.auth = .signed k (.proposer s))
     (ha' : o'.auth = .signed k' (.proposer s')) (hs : hd.pos = hd'.pos) : o = o' := by
-  obtain ⟨he, _, ht⟩ := released_item_tick S P rho hn hv hi ho hm ha
-  obtain ⟨he', _, hu⟩ := released_item_tick S P rho hn hv hj ho' hm' ha'
+  obtain ⟨he, _, ht⟩ := released_item_tick S epochOf rho hn hv hi ho hm ha
+  obtain ⟨he', _, hu⟩ := released_item_tick S epochOf rho hn hv hj ho' hm' ha'
   have htu : t = u := ht.trans ((congrArg (fun s : Nat =>
     (S.params (pubOf E) hn).ts s) hs).trans hu.symm)
   rw [← htu] at he'
   have hij := (hv.nodup.getElem?_inj (List.getElem?_eq_some_iff.mp he).1).mp
     (he.trans he'.symm)
   subst j
-  have h := (tick_item S P rho hn hv he ho hm ha).1
-  have h' := (tick_item S P rho hn hv he ho' hm' ha').1
-  apply duties_item_unique S P rho hn v _ _ ?_ h h' hm hm' hs
+  have h := (tick_item S epochOf rho hn hv he ho hm ha).1
+  have h' := (tick_item S epochOf rho hn hv he ho' hm' ha').1
+  apply duties_item_unique S epochOf rho hn v _ _ ?_ h h' hm hm' hs
   dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
     Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
   simp only [Skeleton.duties, skeleton, List.flatMap_cons, List.flatMap_nil,
@@ -277,9 +277,9 @@ theorem released_proposal_item_unique (hv : rho.ExecutionValid) {v : V}
 /-- A non-genesis held block originates at an earlier actual native acceptance. -/
 theorem nativeTrace_held_origin (y : Fin (Fintype.card V)) (k : Nat)
     {B : Blk (S.params (pubOf E) hn)}
-    (hb : B ∈ ((nativeTrace S P rho hn).state y k).fg.tree)
+    (hb : B ∈ ((nativeTrace S epochOf rho hn).state y k).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
-    ∃ j < k, (nativeTrace S P rho hn).CallAt y j (.fg (.block B true)) := by
+    ∃ j < k, (nativeTrace S epochOf rho hn).CallAt y j (.fg (.block B true)) := by
   induction k with
   | zero =>
     rw [Trace.state, nativeTrace_init_eq] at hb
@@ -292,7 +292,7 @@ theorem nativeTrace_held_origin (y : Fin (Fintype.card V)) (k : Nat)
     · rename_i h
       obtain ⟨hy, hl⟩ := h
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hl
-      rw [nativeTrace_post_cut S P rho hn hc, hy] at hb
+      rw [nativeTrace_post_cut S epochOf rho hn hc, hy] at hb
       rcases cutPost_mem_origin _ _ _ c B hb with hb | he
       · obtain ⟨j, hj, hc⟩ := ih hb
         exact ⟨j, Nat.lt_succ_of_lt hj, hc⟩
@@ -305,16 +305,16 @@ theorem nativeTrace_held_origin (y : Fin (Fintype.card V)) (k : Nat)
 membership in the unbounded observed-object universe. -/
 theorem nativeTrace_block_in_view (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true))) :
+    (hc : (nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B true))) :
     ∃ v i, i ≤ rho.events.length ∧
-      rho.cutTime i = (nativeTrace S P rho hn).time k ∧
+      rho.cutTime i = (nativeTrace S epochOf rho hn).time k ∧
       blockObj (S.params (pubOf E) hn) B ∈ rho.ViewIdx v i := by
-  obtain ⟨i, j, e, he, hg, hk, _⟩ := nativeTrace_origin S P rho hn hc.2
-  have ht := nativeTrace_at S P rho hn he hg
-  have htime : (nativeTrace S P rho hn).time k = e.time := by
+  obtain ⟨i, j, e, he, hg, hk, _⟩ := nativeTrace_origin S epochOf rho hn hc.2
+  have ht := nativeTrace_at S epochOf rho hn he hg
+  have htime : (nativeTrace S epochOf rho hn).time k = e.time := by
     rw [hk, ht.2.1]
-    exact timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
-  obtain ⟨_, _, hs⟩ := timedCutsAt_block_source S P rho hn he B hg
+    exact timedCutsAt_clock S epochOf rho hn hv he rfl (List.mem_of_getElem? hg)
+  obtain ⟨_, _, hs⟩ := timedCutsAt_block_source S epochOf rho hn he B hg
   refine ⟨e.node, i + 1, Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1, ?_, ?_⟩
   · simpa only [Model.Run.cutTime, he] using htime.symm
   · apply rho.mem_viewIdx_iff.mpr
@@ -326,28 +326,28 @@ theorem nativeTrace_block_in_view (hv : rho.ExecutionValid)
 No honesty premise or containment in an engine-end FG store is needed. -/
 theorem nativeTrace_held_in_view (hv : rho.ExecutionValid)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time)
-    (ht : ∀ j < k, (nativeTrace S P rho hn).time j ≤ t)
+    (ht : ∀ j < k, (nativeTrace S epochOf rho hn).time j ≤ t)
     {B : Blk (S.params (pubOf E) hn)}
-    (hb : B ∈ ((nativeTrace S P rho hn).state y k).fg.tree)
+    (hb : B ∈ ((nativeTrace S epochOf rho hn).state y k).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
     ∃ v i, i ≤ rho.events.length ∧ rho.cutTime i ≤ t ∧
       blockObj (S.params (pubOf E) hn) B ∈ rho.ViewIdx v i := by
-  obtain ⟨j, hj, hc⟩ := nativeTrace_held_origin S P rho hn y k hb hg
-  obtain ⟨v, i, hi, he, ho⟩ := nativeTrace_block_in_view S P rho hn hv hc
+  obtain ⟨j, hj, hc⟩ := nativeTrace_held_origin S epochOf rho hn y k hb hg
+  obtain ⟨v, i, hi, he, ho⟩ := nativeTrace_block_in_view S epochOf rho hn hv hc
   exact ⟨v, i, hi, he ▸ ht j hj, ho⟩
 
 /-- A proposer still honest at the reading time really released every held
 non-genesis proposal attributed to it. -/
 theorem nativeTrace_held_proposer_released (hv : rho.ExecutionValid)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time)
-    (ht : ∀ j < k, (nativeTrace S P rho hn).time j ≤ t)
+    (ht : ∀ j < k, (nativeTrace S epochOf rho hn).time j ≤ t)
     {B : Blk (S.params (pubOf E) hn)}
-    (hb : B ∈ ((nativeTrace S P rho hn).state y k).fg.tree)
+    (hb : B ∈ ((nativeTrace S epochOf rho hn).state y k).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot)
     (hh : rho.key B.proposer ∉ rho.faultyAt t) :
     ∃ i u, rho.SendsAt (rho.key B.proposer) i u ∧
       blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i := by
-  obtain ⟨v, i, hi, ht', ho⟩ := nativeTrace_held_in_view S P rho hn hv y k t ht hb hg
+  obtain ⟨v, i, hi, ht', ho⟩ := nativeTrace_held_in_view S epochOf rho hn hv y k t ht hb hg
   have hs : rho.signerOf (blockObj (S.params (pubOf E) hn) B) =
       some (rho.key B.proposer) := by
     simp only [Model.Run.signerOf, blockObj_eq, Model.Obj.signer?, Model.Obj.auth,
@@ -363,60 +363,60 @@ theorem nativeACTrace_frame_one_block (hv : rho.ExecutionValid)
     {y y' : Fin (Fintype.card V)} {i i' : Nat}
     {l l' : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {B B' : Blk (S.params (pubOf E) hn)}
-    (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time i))
-    (hc : (nativeACTrace S P rho hn).CallAt y i l) (hb : B ∈ l.frame.tree)
-    (hy' : rho.key y' ∉ rho.faultyAt ((nativeACTrace S P rho hn).time i'))
-    (hc' : (nativeACTrace S P rho hn).CallAt y' i' l') (hb' : B' ∈ l'.frame.tree)
+    (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S epochOf rho hn).time i))
+    (hc : (nativeACTrace S epochOf rho hn).CallAt y i l) (hb : B ∈ l.frame.tree)
+    (hy' : rho.key y' ∉ rho.faultyAt ((nativeACTrace S epochOf rho hn).time i'))
+    (hc' : (nativeACTrace S epochOf rho hn).CallAt y' i' l') (hb' : B' ∈ l'.frame.tree)
     (hh : rho.key B.proposer ∉ rho.faultyAt
-      (max ((nativeACTrace S P rho hn).time i) ((nativeACTrace S P rho hn).time i')))
+      (max ((nativeACTrace S epochOf rho hn).time i) ((nativeACTrace S epochOf rho hn).time i')))
     (hp : B.proposer = B'.proposer) (hs : B.slot = B'.slot) : B = B' := by
-  rw [nativeACTrace_frame_eq S P rho hn hc] at hb
-  rw [nativeACTrace_frame_eq S P rho hn hc'] at hb'
-  have hB : B ∈ (projectedTrace S P rho hn).HonestBlocksAt
+  rw [nativeACTrace_frame_eq S epochOf rho hn hc] at hb
+  rw [nativeACTrace_frame_eq S epochOf rho hn hc'] at hb'
+  have hB : B ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) := by
-    refine ⟨y, i, (nativeTrace S P rho hn).time i,
-      nativeTrace_time_nonneg S P rho hn hv i, ?_, ?_, ?_⟩
+    refine ⟨y, i, (nativeTrace S epochOf rho hn).time i,
+      nativeTrace_time_nonneg S epochOf rho hn hv i, ?_, ?_, ?_⟩
     · intro j hj
-      simpa only [projectedTrace_time] using nativeTrace_time_mono S P rho hn hv hj.le
+      simpa only [projectedTrace_time] using nativeTrace_time_mono S epochOf rho hn hv hj.le
     · simpa only [Set.mem_ofPred_eq, nativeACTrace_time_eq] using hy
     · rw [projectedTrace_state, project_eq]; exact hb.1
-  have hB' : B' ∈ (projectedTrace S P rho hn).HonestBlocksAt
+  have hB' : B' ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) := by
-    refine ⟨y', i', (nativeTrace S P rho hn).time i',
-      nativeTrace_time_nonneg S P rho hn hv i', ?_, ?_, ?_⟩
+    refine ⟨y', i', (nativeTrace S epochOf rho hn).time i',
+      nativeTrace_time_nonneg S epochOf rho hn hv i', ?_, ?_, ?_⟩
     · intro j hj
-      simpa only [projectedTrace_time] using nativeTrace_time_mono S P rho hn hv hj.le
+      simpa only [projectedTrace_time] using nativeTrace_time_mono S epochOf rho hn hv hj.le
     · simpa only [Set.mem_ofPred_eq, nativeACTrace_time_eq] using hy'
     · rw [projectedTrace_state, project_eq]; exact hb'.1
   have released {C : Blk (S.params (pubOf E) hn)} {z : Fin (Fintype.card V)} {q : Nat}
-      (hm : C ∈ ((nativeTrace S P rho hn).state z q).fg.tree)
+      (hm : C ∈ ((nativeTrace S epochOf rho hn).state z q).fg.tree)
       (hg : C.root ≠ (S.params (pubOf E) hn).genesisRoot)
-      (hh : rho.key C.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time q)) :=
-    nativeTrace_held_proposer_released S P rho hn hv z q _
-      (fun j hj => nativeTrace_time_mono S P rho hn hv hj.le) hm hg hh
-  have honestB : rho.key B.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time i) := by
+      (hh : rho.key C.proposer ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time q)) :=
+    nativeTrace_held_proposer_released S epochOf rho hn hv z q _
+      (fun j hj => nativeTrace_time_mono S epochOf rho hn hv hj.le) hm hg hh
+  have honestB : rho.key B.proposer ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time i) := by
     simpa only [nativeACTrace_time_eq] using
       (fun h => hh (rho.faultyAt_mono (le_max_left _ _) h))
-  have honestB' : rho.key B'.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time i') := by
+  have honestB' : rho.key B'.proposer ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time i') := by
     rw [← hp]
     simpa only [nativeACTrace_time_eq] using
       (fun h => hh (rho.faultyAt_mono (le_max_right _ _) h))
   have gen {C : Blk (S.params (pubOf E) hn)} {z : Fin (Fintype.card V)} {q : Nat}
-      (hm : C ∈ ((nativeTrace S P rho hn).state z q).fg.tree)
+      (hm : C ∈ ((nativeTrace S epochOf rho hn).state z q).fg.tree)
       (hg : C.root = (S.params (pubOf E) hn).genesisRoot) :
       C = (S.params (pubOf E) hn).toParams.genesisBlock
         (goldilocksNode (S.params (pubOf E) hn)).genesisPayload := by
-    have h := genesis_held (nativeTrace_store_reachable S P rho hn z q)
-    change ((nativeTrace S P rho hn).state z q).fg.blocks _ = some _ at hm h
+    have h := genesis_held (nativeTrace_store_reachable S epochOf rho hn z q)
+    change ((nativeTrace S epochOf rho hn).state z q).fg.blocks _ = some _ at hm h
     rw [hg] at hm
     exact Option.some.inj (hm.symm.trans h)
   have positive {C : Blk (S.params (pubOf E) hn)} {z : Fin (Fintype.card V)} {q : Nat}
-      (hm : C ∈ ((nativeTrace S P rho hn).state z q).fg.tree)
+      (hm : C ∈ ((nativeTrace S epochOf rho hn).state z q).fg.tree)
       (hg : C.root ≠ (S.params (pubOf E) hn).genesisRoot)
-      (hh : rho.key C.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time q)) :
+      (hh : rho.key C.proposer ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time q)) :
       0 < C.slot := by
     obtain ⟨j, u, hj, ho⟩ := released hm hg hh
-    exact (released_item_tick S P rho hn hv hj ho (by rw [blockObj_eq]; rfl)
+    exact (released_item_tick S epochOf rho hn hv hj ho (by rw [blockObj_eq]; rfl)
       (by rw [blockObj_eq]; rfl)).2.1
   by_cases hg : B.root = (S.params (pubOf E) hn).genesisRoot
   · have he := gen hb.1 hg
@@ -433,19 +433,19 @@ theorem nativeACTrace_frame_one_block (hv : rho.ExecutionValid)
     · obtain ⟨j, u, hj, ho⟩ := released hb.1 hg honestB
       obtain ⟨j', u', hj', ho'⟩ := released hb'.1 hg' honestB'
       rw [← hp] at hj'
-      have he := released_proposal_item_unique S P rho hn hv hj hj' ho ho'
+      have he := released_proposal_item_unique S epochOf rho hn hv hj hj' ho ho'
         (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl)
         (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl) hs
       have hheader : headerOf (S.params (pubOf E) hn) B =
           headerOf (S.params (pubOf E) hn) B' :=
         Model.Msg.item.inj (congrArg Model.Obj.msg he)
-      obtain ⟨hr, _, _⟩ := nativeTrace_held_authenticated S P rho hn hv y i _
-        (fun j hj => nativeTrace_time_mono S P rho hn hv hj.le)
+      obtain ⟨hr, _, _⟩ := nativeTrace_held_authenticated S epochOf rho hn hv y i _
+        (fun j hj => nativeTrace_time_mono S epochOf rho hn hv hj.le)
         (by simpa only [nativeACTrace_time_eq] using hy) hb.1 hg
-      obtain ⟨hr', _, _⟩ := nativeTrace_held_authenticated S P rho hn hv y' i' _
-        (fun j hj => nativeTrace_time_mono S P rho hn hv hj.le)
+      obtain ⟨hr', _, _⟩ := nativeTrace_held_authenticated S epochOf rho hn hv y' i' _
+        (fun j hj => nativeTrace_time_mono S epochOf rho hn hv hj.le)
         (by simpa only [nativeACTrace_time_eq] using hy') hb'.1 hg'
-      exact projectedTrace_honest_blocks_root_injective S P rho hn hv hcol hB hB'
+      exact projectedTrace_honest_blocks_root_injective S epochOf rho hn hv hcol hB hB'
         (hr.trans ((congrArg (fun h => taggedRoot S.genesisRoot (rho.hash h))
           hheader).trans hr'.symm))
 

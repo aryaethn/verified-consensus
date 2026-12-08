@@ -57,7 +57,7 @@ theorem final_healed_reads_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : 
         (Node.frame (Q.trace.state y i)) w)
       ((goldilocksNode Q.params).confirmed (Q.trace.state y' i').ac
         (Node.frame (Q.trace.state y' i')) w') := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun
@@ -130,7 +130,7 @@ theorem final_healed_effective_mono (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
       ((AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
         (Node.frame (Q.trace.state y i)).F) := by
   have hji : j < i := by omega
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun

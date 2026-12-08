@@ -10,20 +10,20 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Source authentication and selection hold for refused native block
 calls as well as accepted ones. -/
 theorem nativeTrace_block_call_credentials (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : ∃ acc, (nativeTrace S P rho hn).CallAt y k (.fg (.block B acc)))
-    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    (hc : ∃ acc, (nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B acc)))
+    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time k)) :
     B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) ∧
       B.parent ≠ none ∧ B.proposer ∈ rho.sel (.proposer B.slot) := by
   obtain ⟨acc, hc⟩ := hc
-  obtain ⟨hb, hp, ho⟩ := nativeTrace_block_call_observed S P rho hn hv hc hh
+  obtain ⟨hb, hp, ho⟩ := nativeTrace_block_call_observed S epochOf rho hn hv hc hh
   refine ⟨?_, hp, ?_⟩
   · obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.mp hp
     change B.root = Goldilocks.Simulation.dgOf rho.hash S.genesisRoot
@@ -38,24 +38,24 @@ theorem nativeTrace_block_call_credentials (hv : rho.ExecutionValid)
 descendant of the delivered object, rather than only the event's outer block. -/
 theorem nativeTrace_block_credentials (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)))
-    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    (hc : (nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B true)))
+    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time k)) :
     B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) ∧
       B.parent ≠ none ∧ B.proposer ∈ rho.sel (.proposer B.slot) := by
-  exact nativeTrace_block_call_credentials S P rho hn hv ⟨true, hc⟩ hh
+  exact nativeTrace_block_call_credentials S epochOf rho hn hv ⟨true, hc⟩ hh
 
 /-- Every native block call at an honest reader has the unique selected
 slot proposer, including calls rejected by the finality gadget. -/
 theorem projectedTrace_block_call_credentials (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hc : (projectedTrace S P rho hn).BlockCallAt y k B)
-    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k)) :
+    (hc : (projectedTrace S epochOf rho hn).BlockCallAt y k B)
+    (hh : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time k)) :
     B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) ∧
       B.parent ≠ none ∧
       B.proposer = NodeAsChainShape.CanonicalTrace.runProposer rho hn B.slot := by
   obtain ⟨acc, hc⟩ := hc
-  obtain ⟨hr, hp, hs⟩ := nativeTrace_block_call_credentials S P rho hn hv
-    ⟨acc, (projectedTrace_callAt S P rho hn _ _ _).mp hc⟩
+  obtain ⟨hr, hp, hs⟩ := nativeTrace_block_call_credentials S epochOf rho hn hv
+    ⟨acc, (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc⟩
     (by simpa only [projectedTrace_time] using hh)
   have hcard := hv.selValid (.proposer B.slot)
   change (rho.sel (.proposer B.slot)).card = min 1 (Fintype.card V) at hcard

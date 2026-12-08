@@ -111,7 +111,7 @@ theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
         (Q.trace.state p c).fg.F C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -131,9 +131,9 @@ theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   · obtain ⟨x, r, m, O, ho, hra, -⟩ := final_seed_held Q ha le_rfl hab
     exact Or.inr ⟨O, m, .of_high (hra.trans hab) ho,
       Generic.selected_low_finalized_below_origin_geometry G src hrun.toLocalRun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) hd0 hdb hi hp hlow ho (hra.trans hab)⟩
-  have facts := native_sleepy_facts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+  have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
     Q.observationBudget
   rcases facts.cacheHonest p c d d hd0 hi hp le_rfl (hdb.trans hbh) _ (Or.inl rfl) with
     hg | ⟨v, hv, Z, hZ, att, hatt, hav, haT⟩
@@ -193,7 +193,7 @@ theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : 
     (hCt : C ∈ (Node.frame (Q.trace.state p i)).tree) :
     C ∈ (Node.frame (Q.trace.state p i)).viableTree (Node.frame (Q.trace.state p i)).tree ∨
       (Node.frame (Q.trace.state p i)).Anc C (Node.frame (Q.trace.state p i)).F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -312,7 +312,7 @@ theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
       (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline)
     (hCt : C ∈ ell.frame.tree) :
     C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hfr := (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
@@ -390,7 +390,7 @@ private theorem final_healed_record_extend (Q : HealthyQueryAt S A V cfg M cap) 
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C l Q.deadline) n := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -461,7 +461,7 @@ theorem final_healed_record_base (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C l Q.deadline) (j + 1) := by
   classical
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -561,7 +561,7 @@ private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a 
           (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) L C := by
   intro l hl hlive L hL hLr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -634,7 +634,7 @@ theorem final_healed_record_held (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono
@@ -711,7 +711,7 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) z q e → Q.trace.time q ≤ t →
           e.msg.slot = L → AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg R)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hrun := hrun0.toLocalRun
@@ -790,7 +790,7 @@ theorem final_healed_record_interval (Q : HealthyQueryAt S A V cfg M cap) {a : T
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B
       ((AC.lookup (Node.frame (Q.trace.state y n))
         (Q.trace.state y n).ac.latestConfirmed).getD (Q.trace.state y n).fg.F) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hmono := hrun.time_mono

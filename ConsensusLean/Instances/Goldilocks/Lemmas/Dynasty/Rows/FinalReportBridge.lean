@@ -52,7 +52,7 @@ theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace p q (q + 1) X)
     (htq : Q.trace.time (q + 1) = Q.params.ts x) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
   refine final_warm_parent_ancestry Q hpX ho htq fun ellp d pay hcp hcall hd => ?_
@@ -79,7 +79,7 @@ private theorem own_acceptance_time (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace p q (q + 1) X) :
     Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) ∧
       Q.trace.time (q + 1) = Q.params.ts x := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hpx : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) := by
     intro hfa
     apply hX.honest
@@ -151,7 +151,7 @@ theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
           r < q + 1 ∧ Q.trace.ProcessAttAt p r att) →
     ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ T := by
   intro H P T lo proposer ΔF hold svc hreport hsource hrows
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := P.hΔ
   have hTd : T ≤ Q.deadline := by
     have hTq : T ≤ Q.query := by
@@ -301,7 +301,7 @@ private theorem voter_frame_witness (Q : HealthyQueryAt S A V cfg M cap)
       (top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
         Anc (Q.trace.HonestBlocksAt
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by

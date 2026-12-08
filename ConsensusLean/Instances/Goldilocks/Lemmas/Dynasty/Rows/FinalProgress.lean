@@ -58,15 +58,15 @@ theorem read_of_capture {B : Blk Q.params}
     (hchain : B ∈ ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.chains
       ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F.root)
     (hfresh : Q.query ≤ Q.params.toParams.slotTime B.slot) :
-    ∃ root ∈ (AsChainShape.interface S (cfg.policies M)).readChain
+    ∃ root ∈ (AsChainShape.interface S cfg.epochOf).readChain
       Q.run .finalized Q.reader Q.cut,
-      Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
+      Q.query ≤ AsChainShape.blockTime S cfg.epochOf Q.run root := by
   have held := Store.chains_mem (Simulation.engine_reachable S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.reader Q.cut)
+    cfg.epochOf Q.run.2 Q.hn Q.reader Q.cut)
     _ B hchain
   refine ⟨B.root, ?_, ?_⟩
   · change B.root ∈ AsChainShape.readChain S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run .finalized Q.reader Q.cut
+      cfg.epochOf Q.run .finalized Q.reader Q.cut
     simp only [AsChainShape.readChain, dite_eq_left Q.hn]
     exact List.mem_map.mpr ⟨B, hchain, rfl⟩
   · rw [Q.blockTime_eq held]
@@ -79,11 +79,11 @@ theorem read_of_ancestry {B : Blk Q.params}
       ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F)
     (positive : 0 < B.slot)
     (fresh : Q.query ≤ Q.params.toParams.slotTime B.slot) :
-    ∃ root ∈ (AsChainShape.interface S (cfg.policies M)).readChain
+    ∃ root ∈ (AsChainShape.interface S cfg.epochOf).readChain
       Q.run .finalized Q.reader Q.cut,
-      Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
+      Q.query ≤ AsChainShape.blockTime S cfg.epochOf Q.run root := by
   have hr := Simulation.engine_reachable S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.reader Q.cut
+    cfg.epochOf Q.run.2 Q.hn Q.reader Q.cut
   apply Q.read_of_capture (mem_chains_of_anc hr (Store.cache_invariants hr).1 hanc ?_) fresh
   intro he
   have hz : B.slot = 0 := congrArg (·.slot) he
@@ -106,7 +106,7 @@ structure FinalWindowAt (Q : FinalQueryAt S A V cfg M) where
   accepted : ∀ a, Q.trace.AcceptAt (block a).proposer (cut a) (block a)
   ready : ∀ a, Regimes.Growing.ReadyAt Q.trace Q.keys
     ((WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
+      cfg.epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) Q.run)
     (block a).proposer (Q.trace.time (cut a))
   fresh : Q.query < Q.trace.time (cut 0)
@@ -131,16 +131,16 @@ theorem read_of_window (Q : FinalQueryAt S A V cfg M)
     (W : FinalWindowAt S A V cfg M Q)
     (cache : W.block 0 ∈ ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.chains
       ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F.root) :
-    ∃ root ∈ (AsChainShape.interface S (cfg.policies M)).readChain
+    ∃ root ∈ (AsChainShape.interface S cfg.epochOf).readChain
       Q.run .finalized Q.reader Q.cut,
-      Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
+      Q.query ≤ AsChainShape.blockTime S cfg.epochOf Q.run root := by
   apply Q.read_of_capture cache
   exact W.fresh.le.trans (W.proposal_time 0).le
 
 /-- Consume an actual-query cache supplier, retaining all policy and runtime
 premises. Missing native window laws remain arguments, not endpoint hypotheses. -/
 theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (capture : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+    (capture : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
       ∀ Q : FinalQueryAt S A V cfg M,
       ∃ B : Blk Q.params,
         B ∈ ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.chains
@@ -177,9 +177,9 @@ theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContr
 /-- Separate the four-anchor supplier from native cache adoption. Neither
 supplier may replace the policy-built run by a stock handler execution. -/
 theorem final_progress_of_window (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (window : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+    (window : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
       ∀ Q : FinalQueryAt S A V cfg M, Nonempty (FinalWindowAt S A V cfg M Q))
-    (cache : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+    (cache : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
       ∀ (Q : FinalQueryAt S A V cfg M) (W : FinalWindowAt S A V cfg M Q),
         ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.toStore.Anc (W.block 0)
           ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.F) :
@@ -188,7 +188,7 @@ theorem final_progress_of_window (C : Valset.Advertisement V) (K : DynamicContra
   intro H M hM Q
   obtain ⟨W⟩ := window H M hM Q
   have hr := Simulation.engine_reachable S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.reader Q.cut
+    cfg.epochOf Q.run.2 Q.hn Q.reader Q.cut
   refine ⟨W.block 0,
     mem_chains_of_anc hr (Store.cache_invariants hr).1 (cache H M hM Q W) ?_,
     W.fresh.le.trans (W.proposal_time 0).le⟩

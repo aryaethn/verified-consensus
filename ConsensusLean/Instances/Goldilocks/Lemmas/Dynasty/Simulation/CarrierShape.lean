@@ -128,21 +128,21 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev QueueShaped
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   ForwardQueueCanonical (st.1 hn).envelope
 
 omit [DecidableEq V] in
 private theorem act_queueShaped
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : QueueShaped S P hn st) :
-    QueueShaped S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : QueueShaped S epochOf hn st) :
+    QueueShaped S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [QueueShaped, protoOf, compiled, compile, withMempool,
@@ -168,13 +168,13 @@ private theorem act_queueShaped
 /-- Every actual event preserves canonical carrier shape, without assumptions
 about successful publication, execution validity or honest participants. -/
 theorem step_forwardQueueCanonical
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V)
     (h : ForwardQueueCanonical ((w v).st.1 hn).envelope) :
     ForwardQueueCanonical ((rho.step w e v).st.1 hn).envelope := by
-  have hr : ∀ st o hs, QueueShaped S P hn st → QueueShaped S P hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+  have hr : ∀ st o hs, QueueShaped S epochOf hn st → QueueShaped S epochOf hn
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o hs) :=
           by
     intro st o hs h
     exact recordOwn_forwardQueueCanonical (st.1 hn) o hs h
@@ -183,8 +183,8 @@ theorem step_forwardQueueCanonical
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (QueueShaped S P hn) _ _ _
-        (fun st d _ h => act_queueShaped S P hn st d h)
+      exact rho.tick_invariant (QueueShaped S epochOf hn) _ _ _
+        (fun st d _ h => act_queueShaped S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h)
         (by
           change ForwardQueueCanonical
@@ -195,8 +195,8 @@ theorem step_forwardQueueCanonical
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (QueueShaped S P hn) _ _ _ _
-        (fun st d _ h => act_queueShaped S P hn st d h)
+      exact rho.deliver_invariant (QueueShaped S epochOf hn) _ _ _ _
+        (fun st d _ h => act_queueShaped S epochOf hn st d h)
         (fun st o hs _ h => hr st o hs h)
         (process_forwardQueueCanonical ((w u).st.1 hn) _ _ h)
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using h
@@ -214,21 +214,21 @@ theorem step_forwardQueueCanonical
 
 /-- Native engine queues always contain canonical parent/child payloads. -/
 theorem stateAt_forwardQueueCanonical (v : V) (i : Nat) :
-    ForwardQueueCanonical (stateAt S P rho hn v i).envelope := by
+    ForwardQueueCanonical (stateAt S epochOf rho hn v i).envelope := by
   have init : ∀ v, ForwardQueueCanonical ((rho.initWorld v).st.1 hn).envelope := by
     intro v
     rw [forwardQueueCanonical_iff]
     exact fun q h => False.elim (List.not_mem_nil h)
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
       (∀ v, ForwardQueueCanonical ((w v).st.1 hn).envelope) →
       ∀ v, ForwardQueueCanonical (((es.foldl rho.step w) v).st.1 hn).envelope := by
     intro es
     induction es with
     | nil => exact fun _ h => h
     | cons e es ih =>
-      exact fun w h => ih _ (fun v => step_forwardQueueCanonical S P rho hn w e v (h v))
+      exact fun w h => ih _ (fun v => step_forwardQueueCanonical S epochOf rho hn w e v (h v))
   exact fold (rho.events.take i) rho.initWorld init v
 
 end Consensus.Goldilocks.Dynasty.Simulation

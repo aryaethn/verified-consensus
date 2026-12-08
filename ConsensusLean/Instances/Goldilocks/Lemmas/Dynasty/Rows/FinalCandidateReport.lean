@@ -33,7 +33,7 @@ theorem final_prefix_candidate_report_height (Q : HealthyQueryAt S A V cfg M cap
       ell.frame (Q.trace.time j)) :
     ∃ R, Generic.ReportAt Q.trace y j R ∧
       ((Q.trace.state z k).fg.σ B.root).h ≤ ((Q.trace.state y j).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨R, hR, hPR⟩ := Healing.Growing.native_candidate_report hac hy hc hcall hjoin hPc

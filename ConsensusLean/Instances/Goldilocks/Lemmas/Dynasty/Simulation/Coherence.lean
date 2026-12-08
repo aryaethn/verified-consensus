@@ -13,19 +13,19 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Held proposal objects inherit the actual run's membership credentials. -/
 theorem held_proposer_credential (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (hi : i ≤ rho.events.length) (hh : rho.point.HonestAt v (rho.cutTime i))
     {B : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
     B.proposer ∈ rho.sel (.proposer B.slot) := by
   have ho : blockObj (S.params (pubOf E) hn) B ∈ rho.Observed :=
-    ⟨v, i, hi, hh, held_in_view_at S P rho hn v i hB hg⟩
+    ⟨v, i, hi, hh, held_in_view_at S epochOf rho hn v i hB hg⟩
   apply rho.selected_of_observed hv ho (Model.Obj.Contains.refl _) rfl
   intro b hb
   cases hb
@@ -44,14 +44,14 @@ theorem held_proposer_eq (hv : rho.ExecutionValid)
     (hv' : rho.point.HonestAt v (rho.cutTime i))
     (hw : rho.point.HonestAt w (rho.cutTime j))
     {B C : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
-    (hC : C ∈ (stateAt S P rho hn w j).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
+    (hC : C ∈ (stateAt S epochOf rho hn w j).fg.tree)
     (hgB : B.root ≠ (S.params (pubOf E) hn).genesisRoot)
     (hgC : C.root ≠ (S.params (pubOf E) hn).genesisRoot) (hs : B.slot = C.slot) :
     B.proposer = C.proposer := by
-  obtain ⟨k, hk⟩ := Finset.card_eq_one.mp (proposer_selection_card S P rho hn hv B.slot)
-  have hb := held_proposer_credential S P rho hn hv v i hi hv' hB hgB
-  have hc := held_proposer_credential S P rho hn hv w j hj hw hC hgC
+  obtain ⟨k, hk⟩ := Finset.card_eq_one.mp (proposer_selection_card S epochOf rho hn hv B.slot)
+  have hb := held_proposer_credential S epochOf rho hn hv v i hi hv' hB hgB
+  have hc := held_proposer_credential S epochOf rho hn hv w j hj hw hC hgC
   rw [← hs, hk, Finset.mem_singleton] at hc
   rw [hk, Finset.mem_singleton] at hb
   exact hb.trans hc.symm
@@ -81,15 +81,15 @@ theorem held_block_eq (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     (hv' : rho.point.HonestAt v (rho.cutTime i))
     (hw : rho.point.HonestAt w (rho.cutTime j))
     {B C : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
-    (hC : C ∈ (stateAt S P rho hn w j).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
+    (hC : C ∈ (stateAt S epochOf rho hn w j).fg.tree)
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) (hr : B.root = C.root) : B = C := by
   have hgC : C.root ≠ (S.params (pubOf E) hn).genesisRoot := hr ▸ hg
-  have hh := held_header_eq S P rho hn hcol v w i j hi hj hv' hw hB hC hg hr
+  have hh := held_header_eq S epochOf rho hn hcol v w i j hi hj hv' hw hB hC hg hr
   have hs : B.slot = C.slot := congrArg Blocks.Header.pos hh
-  exact block_eq_of_fields (held_root_auth S P rho hn v i hB hg).2
-    (held_root_auth S P rho hn w j hC hgC).2 hr
-    (held_proposer_eq S P rho hn hv v w i j hi hj hv' hw hB hC hg hgC hs) hh
+  exact block_eq_of_fields (held_root_auth S epochOf rho hn v i hB hg).2
+    (held_root_auth S epochOf rho hn w j hC hgC).2 hr
+    (held_proposer_eq S epochOf rho hn hv v w i j hi hj hv' hw hB hC hg hgC hs) hh
 
 /-- Dynasty admission retains the distinguished genesis block in every reachable tree. -/
 theorem genesis_held {p : Params} {ACP : Type} {R : Registry p.n}
@@ -107,12 +107,12 @@ theorem genesis_held {p : Params} {ACP : Type} {R : Registry p.n}
 
 /-- At the distinguished root, every actual store holds precisely the genesis block. -/
 theorem held_genesis_eq (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
     (hg : B.root = (S.params (pubOf E) hn).genesisRoot) :
     B = (S.params (pubOf E) hn).toParams.genesisBlock
       (goldilocksNode (S.params (pubOf E) hn)).genesisPayload := by
-  have h := genesis_held (engine_reachable S P rho hn v i)
-  change (stateAt S P rho hn v i).fg.blocks _ = some _ at hB h
+  have h := genesis_held (engine_reachable S epochOf rho hn v i)
+  change (stateAt S epochOf rho hn v i).fg.blocks _ = some _ at hB h
   rw [hg] at hB
   exact Option.some.inj (hB.symm.trans h)
 
@@ -122,46 +122,46 @@ theorem held_root_injective (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollisi
     (hv' : rho.point.HonestAt v (rho.cutTime i))
     (hw : rho.point.HonestAt w (rho.cutTime j))
     {B C : Blk (S.params (pubOf E) hn)}
-    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
-    (hC : C ∈ (stateAt S P rho hn w j).fg.tree) (hr : B.root = C.root) : B = C := by
+    (hB : B ∈ (stateAt S epochOf rho hn v i).fg.tree)
+    (hC : C ∈ (stateAt S epochOf rho hn w j).fg.tree) (hr : B.root = C.root) : B = C := by
   by_cases hg : B.root = (S.params (pubOf E) hn).genesisRoot
-  · exact (held_genesis_eq S P rho hn v i hB hg).trans
-      (held_genesis_eq S P rho hn w j hC (hr ▸ hg)).symm
-  · exact held_block_eq S P rho hn hv hcol v w i j hi hj hv' hw hB hC hg hr
+  · exact (held_genesis_eq S epochOf rho hn v i hB hg).trans
+      (held_genesis_eq S epochOf rho hn w j hC (hr ▸ hg)).symm
+  · exact held_block_eq S epochOf rho hn hv hcol v w i j hi hj hv' hw hB hC hg hr
 
 /-- Blocks actually held at bounded honest engine cuts. -/
 def HonestBlocks : Set (Blk (S.params (pubOf E) hn)) :=
   {B | ∃ v i, i ≤ rho.events.length ∧ rho.point.HonestAt v (rho.cutTime i) ∧
-    B ∈ (stateAt S P rho hn v i).fg.tree}
+    B ∈ (stateAt S epochOf rho hn v i).fg.tree}
 
 theorem honestBlocks_iff {B : Blk (S.params (pubOf E) hn)} :
-    B ∈ HonestBlocks S P rho hn ↔
+    B ∈ HonestBlocks S epochOf rho hn ↔
       ∃ v i, i ≤ rho.events.length ∧ rho.point.HonestAt v (rho.cutTime i) ∧
-        B ∈ (stateAt S P rho hn v i).fg.tree := by rfl
+        B ∈ (stateAt S epochOf rho hn v i).fg.tree := by rfl
 
 /-- The cross-reader universe has injective roots independently of local frame invariants. -/
 theorem honest_blocks_root_injective (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
-    Set.InjOn Block.root (HonestBlocks S P rho hn) := by
+    Set.InjOn Block.root (HonestBlocks S epochOf rho hn) := by
   intro B hB C hC hr
-  obtain ⟨v, i, hi, hh, hb⟩ := (honestBlocks_iff S P rho hn).mp hB
-  obtain ⟨w, j, hj, hw, hc⟩ := (honestBlocks_iff S P rho hn).mp hC
-  exact held_root_injective S P rho hn hv hcol v w i j hi hj hh hw hb hc hr
+  obtain ⟨v, i, hi, hh, hb⟩ := (honestBlocks_iff S epochOf rho hn).mp hB
+  obtain ⟨w, j, hj, hw, hc⟩ := (honestBlocks_iff S epochOf rho hn).mp hC
+  exact held_root_injective S epochOf rho hn hv hcol v w i j hi hj hh hw hb hc hr
 
 /-- Native tree invariants lift slot order to the common honest held universe. -/
 theorem honest_blocks_coherent (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
-    Coherent (HonestBlocks S P rho hn) := by
-  have hinj := honest_blocks_root_injective S P rho hn hv hcol
+    Coherent (HonestBlocks S epochOf rho hn) := by
+  have hinj := honest_blocks_root_injective S epochOf rho hn hv hcol
   refine ⟨hinj, ?_⟩
   intro B hB C hC hp
-  obtain ⟨v, i, hi, hh, hc⟩ := (honestBlocks_iff S P rho hn).mp hC
-  have hr := engine_reachable S P rho hn v i
+  obtain ⟨v, i, hi, hh, hc⟩ := (honestBlocks_iff S epochOf rho hn).mp hC
+  have hr := engine_reachable S epochOf rho hn v i
   have hcoh := (Store.tree_coherent hr).2.1
   obtain he | ⟨Q, _, e⟩ :=
     (Relation.ReflTransGen.cases_tail_iff _ _ _).mp (Store.genesis_anc hr hc)
   · subst C
     cases hp
-  · have hQ : Q ∈ HonestBlocks S P rho hn :=
-      (honestBlocks_iff S P rho hn).mpr ⟨v, i, hi, hh, e.1⟩
+  · have hQ : Q ∈ HonestBlocks S epochOf rho hn :=
+      (honestBlocks_iff S epochOf rho hn).mpr ⟨v, i, hi, hh, e.1⟩
     have hQB : Q = B := hinj hQ hB (Option.some.inj (e.2.2.symm.trans hp))
     subst Q
     exact hcoh.2 B e.1 C hc hp

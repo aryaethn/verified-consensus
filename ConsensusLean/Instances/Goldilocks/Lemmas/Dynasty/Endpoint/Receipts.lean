@@ -260,24 +260,24 @@ open Shape Goldilocks.AsChainShape
 open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev Keeps (rs : List (AsChainShape.Receipt (S.params (pubOf E) hn)
-    (policyRegistry (P (Fintype.card V)))))
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (canonicalRegistry (Fintype.card V) epochOf)))
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   rs.IsPrefix (st.1 hn).consumed
 
 omit [DecidableEq V] in
 private theorem act_keeps_receipts
     (rs : List (AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V)))))
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : Keeps S P hn rs st) :
-    Keeps S P hn rs
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+      (canonicalRegistry (Fintype.card V) epochOf)))
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : Keeps S epochOf hn rs st) :
+    Keeps S epochOf hn rs
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Keeps, protoOf, compiled, compile, withMempool,
@@ -303,32 +303,32 @@ private theorem act_keeps_receipts
 
 /-- A reader never loses a consumed receipt when the actual engine advances. -/
 theorem step_keeps_receipts
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V) :
     ((w v).st.1 hn).consumed.IsPrefix ((rho.step w e v).st.1 hn).consumed := by
   let rs := ((w v).st.1 hn).consumed
-  have hr : ∀ st o hs, Keeps S P hn rs st →
-      Keeps S P hn rs
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+  have hr : ∀ st o hs, Keeps S epochOf hn rs st →
+      Keeps S epochOf hn rs
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
             hs) := by
     intro st o hs h
     exact h.trans (AsChainShape.recordOwn_consumed_prefix (st.1 hn) hs o)
-  have ha := act_keeps_receipts S P hn rs
-  have initial : Keeps S P hn rs (w v).st := List.prefix_refl _
+  have ha := act_keeps_receipts S epochOf hn rs
+  have initial : Keeps S epochOf hn rs (w v).st := List.prefix_refl _
   cases e with
   | tick u t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (Keeps S P hn rs) _ _ _
+      exact rho.tick_invariant (Keeps S epochOf hn rs) _ _ _
         (fun st d _ h => ha st d h) (fun st o hs _ h => hr st o hs h) initial
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using initial
   | deliver u o t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (Keeps S P hn rs) _ _ _ _
+      exact rho.deliver_invariant (Keeps S epochOf hn rs) _ _ _ _
         (fun st d _ h => ha st d h) (fun st o hs _ h => hr st o hs h)
         (AsChainShape.process_consumed_prefix _ _ _)
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using initial
@@ -353,13 +353,13 @@ theorem consumed_prefix (v : V) {i j : Nat} (hij : i ≤ j) :
       simpa only [hs] using ih
     | some e =>
       rw [rho.stateBefore_succ he]
-      exact ih.trans (step_keeps_receipts S P rho hn (rho.stateBefore j) e v)
+      exact ih.trans (step_keeps_receipts S epochOf rho hn (rho.stateBefore j) e v)
 
 /-- Every receipt held at a cut was appended at an earlier actual transition.
 This is the completeness direction for the adapter's drop-based event extraction. -/
 theorem consumed_at_transition (v : V) (i : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
+      (canonicalRegistry (Fintype.card V) epochOf))
     (hr : r ∈ ((rho.stateBefore i v).st.1 hn).consumed) :
     ∃ k, k < i ∧ r ∈ ((rho.stateBefore (k + 1) v).st.1 hn).consumed.drop
       ((rho.stateBefore k v).st.1 hn).consumed.length := by
@@ -372,7 +372,7 @@ theorem consumed_at_transition (v : V) (i : Nat)
     · obtain ⟨k, hk, hkr⟩ := ih old
       exact ⟨k, by omega, hkr⟩
     · refine ⟨i, Nat.lt_succ_self _, ?_⟩
-      have pref := consumed_prefix S P rho hn v (Nat.le_succ i)
+      have pref := consumed_prefix S epochOf rho hn v (Nat.le_succ i)
       obtain ⟨tail, he⟩ := pref
       rw [← he, List.drop_left]
       exact (List.mem_append.mp (he ▸ hr)).resolve_left old
@@ -380,7 +380,7 @@ theorem consumed_at_transition (v : V) (i : Nat)
 /-- Nonempty consumption identifies a real event addressed to this reader. -/
 theorem consumed_transition_event (v : V) (k : Nat)
     (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
+      (canonicalRegistry (Fintype.card V) epochOf))
     (hr : r ∈ ((rho.stateBefore (k + 1) v).st.1 hn).consumed.drop
       ((rho.stateBefore k v).st.1 hn).consumed.length) :
     ∃ e, rho.events[k]? = some e ∧ e.node = v := by

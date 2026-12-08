@@ -61,7 +61,7 @@ open Consensus.Model (pubOf protoOf)
 open Consensus.Goldilocks.Dynasty.Simulation
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (S : Setup) (epochOf : Nat → Nat)
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
@@ -107,10 +107,10 @@ theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) p q k X)
     {pr : Nat} {t : ChainState (Fintype.card V)
-      (policyRegistry (P (Fintype.card V))).App}
+      (canonicalRegistry (Fintype.card V) epochOf).App}
     (hp : X.parent = some pr)
     (ht : stateTransition { (S.params (pubOf E) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
       (((nativeTrace S P rho hn).state p k).fg.chainState pr)
       (Store.blockView AsChainShape.encodeAC X) = some t) :
     t.toChainState = ((projectedTrace S P rho hn).state p (k + 1)).fg.σ X.root := by
@@ -166,7 +166,7 @@ theorem own_proposal_round {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat
       budget ((st.chainState pr).cfg.previous, (st.chainState pr).cfg.current)) :
     let st := ((nativeTrace S P rho hn).state p k).fg
     let gp : FGParams := { (S.params (pubOf E) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)) }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
     ∃ pr t, X.parent = some pr ∧
       (FGExecution.dynasty gp).step (st.chainState pr)
         (Store.blockView AsChainShape.encodeAC X) = some t ∧

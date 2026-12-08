@@ -16,8 +16,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
@@ -42,20 +42,20 @@ theorem block_group_call
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {B : Blk (S.params (pubOf E) hn)}
-    (hg : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
+    (hg : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
       y j t (.block B)) :
-    ∃ k, (projectedTrace S P rho hn).BlockCallAt y k B ∧
-      (projectedTrace S P rho hn).time k = t := by
+    ∃ k, (projectedTrace S epochOf rho hn).BlockCallAt y k B ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
   classical
   have hmem : ∃ acc, .fg (.block B acc) ∈
-      nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg
+      nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg
         y j t (.block B) := by
-    rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _
+    rw [nativeEventLabels_nonTick S epochOf rho hn _ proposer dg y j t _
       (fun _ _ h => by cases h), nativeNonTickLabels_eq]
     split
     · rename_i h
-      have hq := (nativeEventQuery_iff S P rho hn y j t (.block B) _).mp h.choose_spec
+      have hq := (nativeEventQuery_iff S epochOf rho hn y j t (.block B) _).mp h.choose_spec
       cases he : rho.events[h.choose]? with
       | none => simp [he] at hq
       | some e =>
@@ -68,7 +68,7 @@ theorem block_group_call
           simp only [he] at hq
           exact block_tag_call S hn hq.2.2.2
     · have hne := hg.1
-      rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _
+      rw [nativeEventLabels_nonTick S epochOf rho hn _ proposer dg y j t _
         (fun _ _ h => by cases h), nativeNonTickLabels_eq, dite_eq_right ‹_›] at hne
       exact (hne rfl).elim
   obtain ⟨acc, off, hoff⟩ := hmem.imp (fun _ => List.mem_iff_getElem?.mp)
@@ -83,13 +83,13 @@ theorem projectedTrace_group_proposerCredential (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (hh : rho.key y ∉ rho.faultyAt t)
-    (hg : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn)
+    (hg : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn)
         (NodeAsChainShape.CanonicalTrace.runProposer rho hn) dg)
       y j t (.block B)) :
     B.proposer = NodeAsChainShape.CanonicalTrace.runProposer rho hn B.slot := by
-  obtain ⟨k, hc, ht⟩ := block_group_call S P rho hn _ dg hg
-  exact (projectedTrace_block_call_credentials S P rho hn hv hc (ht ▸ hh)).2.2
+  obtain ⟨k, hc, ht⟩ := block_group_call S epochOf rho hn _ dg hg
+  exact (projectedTrace_block_call_credentials S epochOf rho hn hv hc (ht ▸ hh)).2.2
 
 /-- The root checked at a native block event is the digest of that tagged
 block, rather than a different recursively processed block. -/
@@ -98,13 +98,13 @@ theorem projectedTrace_group_rootOk (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (hh : rho.key y ∉ rho.faultyAt t)
-    (hg : (projectedTrace S P rho hn).GroupAtWith
-      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer
+    (hg : (projectedTrace S epochOf rho hn).GroupAtWith
+      (nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer
         (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot))
       y j t (.block B)) :
     B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) := by
-  obtain ⟨k, hc, ht⟩ := block_group_call S P rho hn proposer _ hg
-  exact (projectedTrace_block_call_credentials S P rho hn hv hc (ht ▸ hh)).1
+  obtain ⟨k, hc, ht⟩ := block_group_call S epochOf rho hn proposer _ hg
+  exact (projectedTrace_block_call_credentials S epochOf rho hn hv hc (ht ▸ hh)).1
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

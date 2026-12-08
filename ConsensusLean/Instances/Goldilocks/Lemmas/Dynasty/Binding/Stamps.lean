@@ -46,26 +46,26 @@ set_option backward.isDefEq.respectTransparency false in
 a bounded cut is owned by a stored block of slot `s`: its entry time is the slot time of `s`,
 which is at most the cut time; its epoch is the policy epoch of `s`; and a handoff's finalized
 epoch is at most its epoch. -/
-theorem read_entry_stamp (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_entry_stamp (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
     (hm : Monotone (P (Fintype.card V)).epochOf)
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {pre post : Valset.CommittedLog} {e : Valset.Entry}
-    (he : (AsChainShape.interface S P).finalLog r g v i = pre ++ e :: post) :
+    (he : (AsChainShape.interface S epochOf).finalLog r g v i = pre ++ e :: post) :
     ∃ s : Nat,
-      (AsChainShape.interface S P).entryTime r
-          ((AsChainShape.interface S P).readChain r g v i) pre.length =
+      (AsChainShape.interface S epochOf).entryTime r
+          ((AsChainShape.interface S epochOf).readChain r g v i) pre.length =
         (S.params (Model.pubOf r.1) hn).toParams.slotTime s ∧
       (S.params (Model.pubOf r.1) hn).toParams.slotTime s ≤ r.2.cutTime i ∧
       e.epoch = (P (Fintype.card V)).epochOf s ∧
       (match e with | .handoff t f => f ≤ t | _ => True) := by
   classical
-  let D := AsChainShape.decoder S P r
+  let D := AsChainShape.decoder S epochOf r
   obtain ⟨c, hc, hrep, hl, hg, hmem⟩ := readChain_held S _ r hn g v i
-  have hlog : (AsChainShape.interface S P).finalLog r g v i =
+  have hlog : (AsChainShape.interface S epochOf).finalLog r g v i =
       (c.map (·.root)).flatMap D.entries := by
     change (AsChainShape.readChain S _ r g v i).flatMap D.entries = _
     rw [hc]
@@ -75,15 +75,15 @@ theorem read_entry_stamp (S : Setup) (P : ∀ n, PolicyConfig n)
   obtain ⟨X, c₂, rfl, rfl, rfl⟩ := List.map_eq_cons_iff.mp hrest
   obtain ⟨B, hB, rfl⟩ := hmem _ (List.mem_append_right _ List.mem_cons_self)
   have hgen : B.root ≠ S.genesisRoot := hg _ (List.mem_append_right _ List.mem_cons_self)
-  have hfields := decoder_fields S P r hn hv hcol v i hi hh hB
+  have hfields := decoder_fields S epochOf r hn hv hcol v i hi hh hB
   have hjl : j < (D.entries B.root).length := (List.getElem?_eq_some_iff.mp hx).1
   refine ⟨B.slot, ?_, Simulation.stored_slotTime_le_cutTime S _ r.2 hn hv v hi hB hgen, ?_⟩
-  · have hread : (AsChainShape.interface S P).readChain r g v i =
+  · have hread : (AsChainShape.interface S epochOf).readChain r g v i =
         c₁.map (·.root) ++ (Store.blockView AsChainShape.encodeAC B).root :: c₂.map (·.root) := by
-      change AsChainShape.readChain S (fun n => (P n).toFGPolicy) r g v i = _
+      change AsChainShape.readChain S epochOf r g v i = _
       rw [hc, List.map_append, List.map_cons]
     rw [hread, hj]
-    refine (entry_clocks S P r _ _ _ j hjl).1.trans ?_
+    refine (entry_clocks S epochOf r _ _ _ j hjl).1.trans ?_
     rw [AsChainShape.blockTime, dite_eq_left hn]
     exact congrArg _ hfields.2.1
   have hemem : e ∈ D.entries B.root := List.mem_of_getElem? hx
@@ -111,14 +111,14 @@ theorem read_entry_stamp (S : Setup) (P : ∀ n, PolicyConfig n)
         ∃ B' ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
           Store.blockView AsChainShape.encodeAC B' = y :=
       fun y hy => hmem y (by simp at hy ⊢; tauto)
-    have hdec := decoder_marker S P r hn hv hcol v i hi hh hu hut hl' hg' hm'
+    have hdec := decoder_marker S epochOf r hn hv hcol v i hi hh hu hut hl' hg' hm'
     rw [hmk] at hdec
     split_ifs at hdec with hdyn
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hdec)
-    have happ := replay_app_epoch _ (P _).toFGPolicy ht
+    have happ := replay_app_epoch _ epochOf ht
     have hfr := held_freshRoots S _ r hn hv hcol v i hi hh ht hl' hg' hm'
     have hle := replay_finalized_le _ ht hfr
-    have hslots := replay_app_slots _ (P _).toFGPolicy ht
+    have hslots := replay_app_slots _ epochOf ht
       (fun X hX Y hY => List.inj_on_of_nodup_map ((freshRoots_iff _ _).mp hfr).1 hX hY) hg'
     have hF : t.cfg.app.slots t.F = t.slots t.F := by
       rcases replay_finalized_block _ ht hfr with ⟨hF, h0⟩ | ⟨X, hX, hXF, hs⟩
@@ -137,19 +137,19 @@ a handoff's finalized epoch is at most its epoch, and earlier entries have no la
 theorem faithful_stamps (S : Setup) (A : Consensus.Goldilocks.ContractAssumptions S)
     {V : Type} [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) (H : DynamicPremises S A V cfg C K)
+    (K : DynamicContract S A) (H : DynamicPremises S A V cfg K)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) :
     Valset.FaithfulStamps (WSys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V)
-      (AsChainShape.interface S (cfg.policies M)) K.service r := by
+        cfg.epochOf) V)
+      (AsChainShape.interface S cfg.epochOf) K.service r := by
   intro g v i hi hh pre e post hsplit
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   have hm := epoch_mono S A cfg C K H M hM
   obtain ⟨s, hτ, hcut, hep, hf⟩ :=
-    read_entry_stamp S (cfg.policies M) hm r hn hv hcol g v i hi hh hsplit
-  have hord := read_epochs_ordered S (cfg.policies M) hm r hv hcol g v i hi
+    read_entry_stamp S cfg.epochOf hm r hn hv hcol g v i hi hh hsplit
+  have hord := read_epochs_ordered S cfg.epochOf hm r hv hcol g v i hi
   rw [hsplit, List.pairwise_append] at hord
   have hthrough : Valset.EpochsThrough pre e.epoch :=
     fun a ha => hord.2.2 a ha e List.mem_cons_self

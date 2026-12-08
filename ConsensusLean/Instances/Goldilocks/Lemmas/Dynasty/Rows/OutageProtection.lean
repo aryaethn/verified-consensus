@@ -21,8 +21,8 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing
 
 variable {V : Type} [Fintype V] [DecidableEq V]
-  (S : Setup) (A : ContractAssumptions S) (P : ∀ n, PolicyConfig n)
-  (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+  (S : Setup) (A : ContractAssumptions S) (epochOf : Nat → Nat)
+  (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
   (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
   (hcol : ¬ run.2.HashCollision)
 
@@ -32,12 +32,12 @@ include hv hcol
 honest ancestor of every ready reader's confirmed read at its end-of-time cut of `t`, for
 `b₁ + recovery·ΔAC ≤ t ≤ horizon`. -/
 theorem native_outage_protected
-    {X : External (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).toSystem}
+    {X : External (WSys (AsChainShape.goldilocks S epochOf) V).toSystem}
     {T b₀ b₁ : Time}
-    (hout : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Outage X
+    (hout : (WSys (AsChainShape.goldilocks S epochOf) V).Outage X
       (goldilocksContract A (contract_coefficients S A)) T b₀ b₁ run)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P)
-      ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).aheadDur
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf)
+      ((WSys (AsChainShape.goldilocks S epochOf) V).aheadDur
         (goldilocksContract A (contract_coefficients S A)) run) run)
     (hsl : ∀ δ : Time, 0 ≤ δ →
       δ ≤ ((goldilocksContract A (contract_coefficients S A)).params.η : Time) * run.1.ΔAC →
@@ -46,29 +46,29 @@ theorem native_outage_protected
           (max 0 (t - δ))))).map run.2.key.toEmbedding)
         (goldilocksContract A (contract_coefficients S A)).params.θ
         (((goldilocksContract A (contract_coefficients S A)).params.η : Time) * run.1.ΔAC)
-        (max ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
+        (max ((WSys (AsChainShape.goldilocks S epochOf) V).cDur
             (goldilocksContract A (contract_coefficients S A)) run)
           (((goldilocksContract A (contract_coefficients S A)).params.η : Time) * run.1.ΔAC - 1))
-        ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).committeeAheadDur
+        ((WSys (AsChainShape.goldilocks S epochOf) V).committeeAheadDur
           (goldilocksContract A (contract_coefficients S A)) run) 0 run.2.horizon)
     {v w : V} {t : Time}
-    (hvT : run.2.point.Ready ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
+    (hvT : run.2.point.Ready ((WSys (AsChainShape.goldilocks S epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) run) v T)
-    (hrec : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).recoveryAt
+    (hrec : (WSys (AsChainShape.goldilocks S epochOf) V).recoveryAt
       (goldilocksContract A (contract_coefficients S A)) b₁ run ≤ t)
     (hth : t ≤ run.2.horizon)
-    (hwt : run.2.point.Ready ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).cDur
+    (hwt : run.2.point.Ready ((WSys (AsChainShape.goldilocks S epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) run) w t) :
-    Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+    Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun u => {x | run.2.key x ∉ run.2.faultyAt u}))
-      (Regimes.readAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) (run.2.ownKey v)
-        (Simulation.nativeCutMap S (fun n => (P n).toFGPolicy) run.2 hn
+      (Regimes.readAfter (projectedTrace S epochOf run.2 hn) (run.2.ownKey v)
+        (Simulation.nativeCutMap S epochOf run.2 hn
           ((chainTrace run.2).endCut T)) T)
-      (Regimes.readAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) (run.2.ownKey w)
-        (Simulation.nativeCutMap S (fun n => (P n).toFGPolicy) run.2 hn
+      (Regimes.readAfter (projectedTrace S epochOf run.2 hn) (run.2.ownKey w)
+        (Simulation.nativeCutMap S epochOf run.2 hn
           ((chainTrace run.2).endCut t)) t) := by
   classical
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let sys := WSys (AsChainShape.goldilocks S policy) V
   let K := goldilocksContract A (contract_coefficients S A)
   let sp := S.params (Model.pubOf run.1) hn
@@ -120,9 +120,9 @@ theorem native_outage_protected
   have hL : 5 * sp.Δ ≤ sys.committeeAheadDur K run := by rw [hcahead]
   have hL' : 5 * sp.Δ ≤ sys.aheadDur K run := by rw [hahead]
   have hahead0 : 0 ≤ sys.aheadDur K run := by rw [hahead]; linarith
-  let D := native_outageLockPremises S P run hn hv hcol _ hahead0 hb hT0 hTh hsh hlag hnet
+  let D := native_outageLockPremises S epochOf run hn hv hcol _ hahead0 hb hT0 hTh hsh hlag hnet
     hθ12 hθ1 hc8 hL hc8 hL' hout.etaSleepy hη hsl hnum hr ha0 haj hzj hz0 hz haη hac hwin hR
-  obtain ⟨hDb₁, hDK, hDP⟩ := native_outageLockPremises_spec S P run hn hv hcol _ hahead0 hb hT0
+  obtain ⟨hDb₁, hDK, hDP⟩ := native_outageLockPremises_spec S epochOf run hn hv hcol _ hahead0 hb hT0
     hTh hsh hlag hnet hθ12 hθ1 hc8 hL hc8 hL' hout.etaSleepy hη hsl hnum hr ha0 haj hzj hz0
     hz haη hac hwin hR
   -- the reader's ready read point

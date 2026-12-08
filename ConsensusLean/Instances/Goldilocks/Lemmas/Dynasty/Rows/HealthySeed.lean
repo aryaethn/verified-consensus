@@ -50,7 +50,7 @@ theorem healthy_seed_proposal (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u + 6 * Q.params.Δ ∧
       Q.params.ts u + 8 * Q.params.Δ ≤ Q.query ∧
       Q.params.ts u + 4 * (S.δt : Time) * Q.params.Δ ≤ Q.query + 1 := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
   have hΔs : Q.params.Δ = Q.run.1.ΔAC := rfl
   have hk : (2 : Time) ≤ S.k := by exact_mod_cast S.two_le_k

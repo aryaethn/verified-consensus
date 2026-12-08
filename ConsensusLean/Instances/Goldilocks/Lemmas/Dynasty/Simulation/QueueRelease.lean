@@ -112,14 +112,14 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- A selected poll cannot lose a pending own row during candidate recording. -/
 theorem dutyStep_pending_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) d
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) d
     (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
     (ha : .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox)
     (hkey : a.val = rho.ownKey v) :
@@ -130,9 +130,9 @@ theorem dutyStep_pending_or_released (v : V)
     rcases pollBatch_pending_or_emitted (S.release (pubOf E)) (nd.st.1 hn)
         (n : Time) ha with hp | he
     · left
-      rw [dutyStep_poll_outbox S P rho hn _ _ _ hsel]
+      rw [dutyStep_poll_outbox S epochOf rho hn _ _ _ hsel]
       exact hp
-    · exact Or.inr (poll_att_released S P rho hn v nd n hsel a hkey he)
+    · exact Or.inr (poll_att_released S epochOf rho hn v nd n hsel a hkey he)
   | act s k =>
     left
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
@@ -145,7 +145,7 @@ theorem dutyStep_pending_or_released (v : V)
     · exact ha
   | pollPropose n =>
     left
-    rw [dutyStep_pollPropose_state S P rho hn _ _ _ hsel]
+    rw [dutyStep_pollPropose_state S epochOf rho hn _ _ _ hsel]
     unfold NodeAsChainShape.nodeTick
     split
     · exact apply_mem_outbox _ none _ ha
@@ -173,7 +173,7 @@ omit [DecidableEq V] in
 theorem runDuties_pending_or_released (v : V)
     (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
     (hkey : a.val = rho.ownKey v) :
-    ∀ ds (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
+    ∀ ds (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
       .att (encodeAtt a) ∈ (nd.st.1 hn).envelope.outbox →
       .att (encodeAtt a) ∈ ((rho.runDuties v nd ds).1.st.1 hn).envelope.outbox ∨
         attObj (binding := S.vote) a ∈ (rho.runDuties v nd ds).2 := by
@@ -183,7 +183,7 @@ theorem runDuties_pending_or_released (v : V)
   | cons d ds ih =>
     intro nd ha
     rw [rho.runDuties_cons]
-    rcases dutyStep_pending_or_released S P rho hn v nd d hsel ha hkey with hp | hr
+    rcases dutyStep_pending_or_released S epochOf rho hn v nd d hsel ha hkey with hp | hr
     · rcases ih _ hp with hp | hr
       · exact Or.inl hp
       · exact Or.inr (List.mem_append_right _ hr)
@@ -192,7 +192,7 @@ theorem runDuties_pending_or_released (v : V)
 omit [DecidableEq V] in
 /-- Enabled signing at a duty leaves the new row pending or actually released. -/
 theorem dutyStep_signed_pending_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) n
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
     (hkey : a.val = rho.ownKey v)
@@ -204,14 +204,14 @@ theorem dutyStep_signed_pending_or_released (v : V)
   rcases pollCuts_signed_pending_or_emitted (S.release (pubOf E)) (nd.st.1 hn)
       (n : Time) hc hr with hp | he
   · left
-    rw [dutyStep_poll_outbox S P rho hn _ _ _ hsel]
+    rw [dutyStep_poll_outbox S epochOf rho hn _ _ _ hsel]
     exact hp
-  · exact Or.inr (poll_att_released S P rho hn v nd n hsel a hkey he)
+  · exact Or.inr (poll_att_released S epochOf rho hn v nd n hsel a hkey he)
 
 omit [DecidableEq V] in
 /-- Enabled signing survives the remaining duty fold as pending or released. -/
 theorem runDuties_signed_pending_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) pre
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) pre
         post n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
@@ -223,9 +223,9 @@ theorem runDuties_signed_pending_or_released (v : V)
     .att (encodeAtt a) ∈ ((rho.runDuties v nd (pre ++ .poll n :: post)).1.st.1 hn
       ).envelope.outbox ∨
       attObj (binding := S.vote) a ∈ (rho.runDuties v nd (pre ++ .poll n :: post)).2 := by
-  rcases dutyStep_signed_pending_or_released S P rho hn v
+  rcases dutyStep_signed_pending_or_released S epochOf rho hn v
       (rho.runDuties v nd pre).1 n hsel hkey hc hr with hp | hr
-  · rcases runDuties_pending_or_released S P rho hn v hsel hkey post _ hp with hp | hr
+  · rcases runDuties_pending_or_released S epochOf rho hn v hsel hkey post _ hp with hp | hr
     · left
       rw (config := { transparency := .default })
         [rho.runDuties_append_fst, rho.runDuties_cons]
@@ -245,39 +245,39 @@ theorem runDuties_signed_pending_or_released (v : V)
 published by its signing tick. End-of-tick queue drainage rules out delay. -/
 theorem projectedTrace_sign_released (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
-    (hc : (projectedTrace S P rho hn).SignAt y k a)
-    (hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) = true) :
+    (hc : (projectedTrace S epochOf rho hn).SignAt y k a)
+    (hr : S.release (pubOf E) y ((projectedTrace S epochOf rho hn).time k) = true) :
     rho.releases (rho.key y) (attObj (binding := S.vote) a)
-      ((projectedTrace S P rho hn).time k) := by
+      ((projectedTrace S epochOf rho hn).time k) := by
   obtain ⟨i, t, pre, post, n, B, he, ht, hds, hsel, hpoll⟩ :=
-    projectedTrace_sign_poll_origin S P rho hn hv hc
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+    projectedTrace_sign_poll_origin S epochOf rho hn hv hc
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
       (rho.stateBefore i (rho.key y)).seen⟩
-  have hi := runDuties_identity S P rho hn (rho.key y) clk pre
+  have hi := runDuties_identity S epochOf rho hn (rho.key y) clk pre
   have hs : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.self = y := by
     have hs := congrArg Prod.fst hi
     dsimp only at hs
-    exact hs.trans ((self_eq_ownKey S P rho hn (rho.key y) i).trans
+    exact hs.trans ((self_eq_ownKey S epochOf rho hn (rho.key y) i).trans
       (rho.key.symm_apply_apply y))
   have htime : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.now = t :=
     congrArg Prod.snd hi
   have hkey : a.val = rho.ownKey (rho.key y) := by
     simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using
       (pollCuts_signed_val _ _ hpoll).trans hs
-  have hselected := engine_poll_selected S P rho hv (rho.key y)
-  have h := runDuties_signed_pending_or_released S P rho hn (rho.key y) clk pre post n
+  have hselected := engine_poll_selected S epochOf rho hv (rho.key y)
+  have h := runDuties_signed_pending_or_released S epochOf rho hn (rho.key y) clk pre post n
     hselected hkey hpoll (by rw [hs, htime, ← ht]; exact hr)
   rw [← hds] at h
   have hnonneg := (hv.in_horizon _ (List.mem_of_getElem? he)).1
   change 0 ≤ t at hnonneg
   rcases h with hp | hp
   · have hb : (clk.st.1 hn).envelope.outbox.length ≤ 1 := by
-      change (stateAt S P rho hn (rho.key y) i).envelope.outbox.length ≤ 1
-      rw [engine_outbox_empty S P rho hn hv]
+      change (stateAt S epochOf rho hn (rho.key y) i).envelope.outbox.length ≤ 1
+      rw [engine_outbox_empty S epochOf rho hn hv]
       simp
-    have hempty := tickDuties_outbox_empty S P rho hn (rho.key y) clk t hnonneg rfl
+    have hempty := tickDuties_outbox_empty S epochOf rho hn (rho.key y) clk t hnonneg rfl
       hselected hb
     rw [hempty] at hp
     cases hp

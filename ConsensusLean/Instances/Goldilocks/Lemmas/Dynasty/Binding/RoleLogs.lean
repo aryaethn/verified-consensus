@@ -7,9 +7,9 @@ namespace Consensus.Goldilocks.Dynasty.Binding
 open Consensus
 
 private theorem markerPrefixes_step (L : Valset.CommittedLog) (e : Valset.Entry) :
-    Valset.markerPrefixes (L ++ [e]) = Valset.markerPrefixes L ++
+    Dynasty.markerPrefixes (L ++ [e]) = Dynasty.markerPrefixes L ++
       (match e with | .handoff _ _ => [L ++ [e]] | _ => []) := by
-  unfold Valset.markerPrefixes
+  unfold Dynasty.markerPrefixes
   simp only [List.length_append, List.length_singleton, List.range_succ, List.filterMap_append]
   have he : (List.range L.length).filterMap (fun n =>
       match ((L ++ [e])[n]? : Option Valset.Entry) with
@@ -27,9 +27,9 @@ private theorem markerPrefixes_step (L : Valset.CommittedLog) (e : Valset.Entry)
   cases e <;> simp
 
 private theorem markerCapture_stable (L : Valset.CommittedLog) (e : Valset.Entry)
-    (j : Nat) (hj : j ≤ Valset.markers L) :
-    Valset.markerCapture (L ++ [e]) j = Valset.markerCapture L j := by
-  unfold Valset.markerCapture
+    (j : Nat) (hj : j ≤ Dynasty.markers L) :
+    Dynasty.markerCapture (L ++ [e]) j = Dynasty.markerCapture L j := by
+  unfold Dynasty.markerCapture
   split
   · rfl
   · rename_i hn
@@ -38,9 +38,9 @@ private theorem markerCapture_stable (L : Valset.CommittedLog) (e : Valset.Entry
       List.getD_eq_getElem?_getD]
 
 private theorem markerCapture_last (L : Valset.CommittedLog) (h f : Nat) :
-    Valset.markerCapture (L ++ [.handoff h f]) (Valset.markers L + 1) =
+    Dynasty.markerCapture (L ++ [.handoff h f]) (Dynasty.markers L + 1) =
       L ++ [.handoff h f] := by
-  simp only [Valset.markerCapture, Nat.add_eq_zero_iff, Nat.one_ne_zero,
+  simp only [Dynasty.markerCapture, Nat.add_eq_zero_iff, Nat.one_ne_zero,
     and_false, ↓reduceIte, Nat.add_sub_cancel, markerPrefixes_step,
     List.getD_eq_getElem?_getD]
   rw [List.getElem?_append_right (by rw [Valset.markerPrefixes_length])]
@@ -48,27 +48,27 @@ private theorem markerCapture_last (L : Valset.CommittedLog) (h f : Nat) :
 
 private theorem markerCapture_requests (L : Valset.CommittedLog) (xs : List Nat)
     (epoch j : Nat) :
-    Valset.markerCapture (L ++ xs.map (fun x => .request x epoch)) j =
-      Valset.markerCapture L j := by
-  have hp : Valset.markerPrefixes (L ++ xs.map (fun x => .request x epoch)) =
-      Valset.markerPrefixes L := by
+    Dynasty.markerCapture (L ++ xs.map (fun x => .request x epoch)) j =
+      Dynasty.markerCapture L j := by
+  have hp : Dynasty.markerPrefixes (L ++ xs.map (fun x => .request x epoch)) =
+      Dynasty.markerPrefixes L := by
     induction xs using List.reverseRecOn with
     | nil => simp
     | append_singleton xs x ih =>
       simpa only [List.map_append, List.map_singleton, ← List.append_assoc,
         markerPrefixes_step, List.append_nil] using ih
-  simp only [Valset.markerCapture, hp]
+  simp only [Dynasty.markerCapture, hp]
 
 private theorem markers_requests (L : Valset.CommittedLog) (xs : List Nat) (epoch : Nat) :
-    Valset.markers (L ++ xs.map (fun x => .request x epoch)) = Valset.markers L := by
+    Dynasty.markers (L ++ xs.map (fun x => .request x epoch)) = Dynasty.markers L := by
   induction xs using List.reverseRecOn with
   | nil => simp
   | append_singleton xs x _ =>
-    simp [List.map_append, ← List.append_assoc, Valset.markers, List.filter_append]
+    simp [List.map_append, ← List.append_assoc, Dynasty.markers, List.filter_append]
 
-private theorem source_append_log (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+private theorem source_append_log (gp : FG.FGParams) (epochOf : Nat → Nat)
     {chain : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
-    (hp : Captured ⟨gp, policyRegistry P⟩ chain p) (tail : List (FGBlock gp.n))
+    (hp : Captured ⟨gp, canonicalRegistry _ epochOf⟩ chain p) (tail : List (FGBlock gp.n))
     (hg : ∀ B ∈ chain ++ tail, B.root ≠ gp.genesis)
     (hu : ((chain ++ tail).map (·.root)).Nodup) :
     (AsChainShape.source gp P (chain ++ tail) p).log =
@@ -95,27 +95,27 @@ private theorem source_append_log (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
 
 /-- Installed roles are the two preceding captures; staged next is the latest
 capture. Requests between handoffs never alter any of these frozen logs. -/
-theorem replay_role_logs (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+theorem replay_role_logs (gp : FG.FGParams) (epochOf : Nat → Nat)
     {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
-    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s)
+    (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s)
     (hg : ∀ B ∈ chain, B.root ≠ gp.genesis) (hu : (chain.map (·.root)).Nodup) :
     (AsChainShape.source gp P chain s.cfg.previous).log =
-        Valset.markerCapture s.cfg.app.log (s.cfg.dynasty - 2) ∧
+        Dynasty.markerCapture s.cfg.app.log (s.cfg.dynasty - 2) ∧
     (AsChainShape.source gp P chain s.cfg.current).log =
-        Valset.markerCapture s.cfg.app.log (s.cfg.dynasty - 1) ∧
+        Dynasty.markerCapture s.cfg.app.log (s.cfg.dynasty - 1) ∧
     (AsChainShape.source gp P chain s.cfg.next).log =
-        Valset.markerCapture s.cfg.app.log s.cfg.dynasty := by
-  apply replay_induction ⟨gp, policyRegistry P⟩ (P := fun chain s =>
+        Dynasty.markerCapture s.cfg.app.log s.cfg.dynasty := by
+  apply replay_induction ⟨gp, canonicalRegistry _ epochOf⟩ (P := fun chain s =>
     (∀ B ∈ chain, B.root ≠ gp.genesis) → (chain.map (·.root)).Nodup →
     (AsChainShape.source gp P chain s.cfg.previous).log =
-        Valset.markerCapture s.cfg.app.log (s.cfg.dynasty - 2) ∧
+        Dynasty.markerCapture s.cfg.app.log (s.cfg.dynasty - 2) ∧
     (AsChainShape.source gp P chain s.cfg.current).log =
-        Valset.markerCapture s.cfg.app.log (s.cfg.dynasty - 1) ∧
+        Dynasty.markerCapture s.cfg.app.log (s.cfg.dynasty - 1) ∧
     (AsChainShape.source gp P chain s.cfg.next).log =
-        Valset.markerCapture s.cfg.app.log s.cfg.dynasty) ?_ ?_ hr hg hu
+        Dynasty.markerCapture s.cfg.app.log s.cfg.dynasty) ?_ ?_ hr hg hu
   · intro _ _
     simp [AsChainShape.source, AsChainShape.prefixThrough, initial,
-      Valset.markerCapture, AsChainShape.committedLog, replay, policyRegistry]
+      Dynasty.markerCapture, AsChainShape.committedLog, replay, policyRegistry]
   · intro chain s B t hc ih ht hg hu
     have hgpre : ∀ X ∈ chain, X.root ≠ gp.genesis := fun X hX => hg X (by simp [hX])
     have hupre : (chain.map (·.root)).Nodup :=
@@ -134,7 +134,7 @@ theorem replay_role_logs (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
       have hdis := (List.nodup_append.mp (by simpa only [List.map_append] using hu)).2.2
       intro X hX he
       exact hdis X.root (List.mem_map.mpr ⟨X, hX, rfl⟩) B.root (by simp) he
-    have htfull : replay ⟨gp, policyRegistry P⟩ (chain ++ [B]) = some t := by
+    have htfull : replay ⟨gp, canonicalRegistry _ epochOf⟩ (chain ++ [B]) = some t := by
       rw [replay_append, hc]; exact ht
     have hnew : s.cfg.dynasty < t.cfg.dynasty →
         (AsChainShape.source gp P (chain ++ [B]) t.cfg.next).log = t.cfg.app.log := by
@@ -167,7 +167,7 @@ theorem replay_role_logs (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
           markerCapture_requests]
         exact en
       · rw [hnew (by omega)]
-        have he : s.cfg.dynasty = Valset.markers
+        have he : s.cfg.dynasty = Dynasty.markers
             (s.cfg.app.log ++ (P.decode B.input).map
               (fun x => Valset.Entry.request x (P.epochOf B.slot))) := by
           rw [markers_requests]; exact hm
@@ -179,14 +179,14 @@ theorem replay_role_logs (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
 set_option backward.isDefEq.respectTransparency false in
 /-- Both roles of an actual receipt name exactly the policy-installed capture
 logs, including failed tests. No execution-binding theorem is used. -/
-theorem receipt_installed_logs {sp : AC.ACParams} (P : Valset.FGPolicy sp.n)
+theorem receipt_installed_logs {sp : AC.ACParams} (epochOf : Nat → Nat)
     (Q : P.policy.Serves) {Idx : Type} (D : Valset.Service Idx)
     (binding : Valset.ServiceBinding P.policy Q D) {vb : Goldilocks.AsChainShape.VoteBinding}
-    {receipt : AsChainShape.Receipt sp (policyRegistry P)}
+    {receipt : AsChainShape.Receipt sp (canonicalRegistry _ epochOf)}
     (ho : AsChainShape.ReceiptOrigin (binding := vb) receipt) :
-    (AsChainShape.source sp.toParams.fg P receipt.candidate receipt.test.previous).log =
+    (AsChainShape.source sp.toParams.fg epochOf receipt.candidate receipt.test.previous).log =
         (P.policy.installedPair receipt.preState.cfg.app.log).previous ∧
-    (AsChainShape.source sp.toParams.fg P receipt.candidate receipt.test.current).log =
+    (AsChainShape.source sp.toParams.fg epochOf receipt.candidate receipt.test.current).log =
         (P.policy.installedPair receipt.preState.cfg.app.log).current := by
   obtain ⟨_, hp, _, hprev, hcurr, _, _, hu, hg⟩ :=
     AsChainShape.receipt_origin_facts ho
@@ -195,19 +195,19 @@ theorem receipt_installed_logs {sp : AC.ACParams} (P : Valset.FGPolicy sp.n)
     fun B hB => hg B (hprefix.subset hB)
   have hupre : (receipt.candidate.dropLast.map (·.root)).Nodup :=
     hu.sublist (hprefix.sublist.map _)
-  obtain ⟨hpre, hcur, _⟩ := replay_role_logs sp.toParams.fg P hp hgpre hupre
-  have hm := replay_markers sp.toParams.fg P hp
+  obtain ⟨hpre, hcur, _⟩ := replay_role_logs sp.toParams.fg epochOf hp hgpre hupre
+  have hm := replay_markers sp.toParams.fg epochOf hp
   obtain ⟨suffix, hsuffix⟩ := hprefix
-  have ep := source_append_log sp.toParams.fg P (replay_captured _ hp).1
+  have ep := source_append_log sp.toParams.fg epochOf (replay_captured _ hp).1
     suffix (by rw [hsuffix]; exact hg) (by rw [hsuffix]; exact hu)
-  have eq := source_append_log sp.toParams.fg P (replay_captured _ hp).2.1
+  have eq := source_append_log sp.toParams.fg epochOf (replay_captured _ hp).2.1
     suffix (by rw [hsuffix]; exact hg) (by rw [hsuffix]; exact hu)
   rw [hsuffix] at ep eq
   rw [hpre] at ep
   rw [hcur] at eq
   rw [hprev, hcurr, binding.installedPairExact]
-  exact ⟨ep.trans (by rw [Valset.markerPair, ← hm]),
-    eq.trans (by rw [Valset.markerPair, ← hm])⟩
+  exact ⟨ep.trans (by rw [Dynasty.markerPair, ← hm]),
+    eq.trans (by rw [Dynasty.markerPair, ← hm])⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Every consumed event retains the installed role logs of its actual
@@ -217,14 +217,14 @@ theorem event_installed_logs {V : Type} [Fintype V] [DecidableEq V]
     (M : Valset.Policy (Valset.Slot V)) (Q : M.Serves)
     {Idx : Type} (D : Valset.Service Idx) (binding : Valset.ServiceBinding M Q D)
     (r : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
     (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
     e.previous.log = (M.installedPair e.preState).previous ∧
       e.current.log = (M.installedPair e.preState).current := by
   classical
   change e ∈ (AsChainShape.engineReadouts S
-    (fun n => (cfg.policies M n).toFGPolicy) V).consumed r v i at he
+    cfg.epochOf V).consumed r v i at he
   cases i with
   | zero => cases he
   | succ i =>
@@ -237,18 +237,18 @@ theorem event_installed_logs {V : Type} [Fintype V] [DecidableEq V]
         · rename_i hn
           obtain ⟨receipt, hr, rfl⟩ := he
           have ho := Simulation.consumed_origin S
-            (fun n => (cfg.policies M n).toFGPolicy) r.2 hn v (i + 1) receipt
+            cfg.epochOf r.2 hn v (i + 1) receipt
             (List.mem_of_mem_drop hr)
           have heq := cfg.policy_eq M
-          let Q' : (cfg.policies M (Fintype.card V)).policy.Serves := heq.symm ▸ Q
-          have bind : Valset.ServiceBinding (cfg.policies M (Fintype.card V)).policy Q' D := by
+          let Q' : (cfg.epochOf (Fintype.card V)).policy.Serves := heq.symm ▸ Q
+          have bind : Valset.ServiceBinding (cfg.epochOf (Fintype.card V)).policy Q' D := by
             have transport : ∀ (N : Valset.Policy (Valset.Slot V)) (h : N = M),
                 Valset.ServiceBinding N (h.symm ▸ Q) D := by
               intro N h
               subst N
               exact binding
             exact transport _ heq
-          have result := receipt_installed_logs (cfg.policies M _).toFGPolicy Q' D bind ho
+          have result := receipt_installed_logs cfg.epochOf Q' D bind ho
           simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
             AsChainShape.reindexSource, heq] using result
         · cases he

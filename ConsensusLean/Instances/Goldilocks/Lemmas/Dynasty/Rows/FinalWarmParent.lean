@@ -27,11 +27,11 @@ private theorem parent_ancestry_of_global (Q : HealthyQueryAt S A V cfg M cap)
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B d.head) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
   intro st pr hpr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   obtain ⟨ell, hc, hcall, hf, _, _, _, hfg, d, pay, hd, hX⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -85,7 +85,7 @@ theorem final_warm_parent_ancestry (Q : HealthyQueryAt S A V cfg M cap)
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B d.head) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
   apply parent_ancestry_of_global Q ho

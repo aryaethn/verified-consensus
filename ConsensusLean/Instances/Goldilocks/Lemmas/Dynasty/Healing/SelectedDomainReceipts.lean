@@ -21,10 +21,10 @@ set_option backward.isDefEq.respectTransparency false in
 slot's vote deadline, unless that head is genesis. No frozen-domain premise
 or stock FG replay is needed. -/
 theorem native_supported_vote_receipt {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let sp := S.params (Model.pubOf run.1) hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
@@ -41,7 +41,7 @@ theorem native_supported_vote_receipt {V : Type} [Fintype V] [DecidableEq V]
           tr.time q ≤ sp.ts s + sp.Δ) := by
   dsimp only
   intro law labels proposer dg ini ownOrigin hrun acIni hac x k s ell e B hx hc hs hext
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   have hr := hac.localRun.upTo (hrun.time_nonneg k)
   have hc' := AC.upTo_castAt.mpr (And.intro le_rfl hc)
   obtain ⟨⟨W, hW, hWr, _⟩, hkt⟩ := Compose.cast_head_fcRoot hr hac.vstart hx hc'
@@ -69,15 +69,15 @@ optimistic-lock writers: each covered member is an ancestor of an honest raw wri
 of a label below the vote slot, hence in the frozen voter tree through window
 service or catch-up. The target's frozen descendant stays an input. -/
 theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (g : Time) (hnet : run.2.log.PSync run.2.point g)
     (hawake : ∀ v u, max g 0 ≤ u → u ≤ run.2.horizon →
       u ≤ max g 0 + run.1.ΔAC - 1 → v ∉ run.2.faultyAt u → run.1.awake v u = true) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let sp := S.params (Model.pubOf run.1) hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ (K : AC.CommitteeDict sp.n) (_ : Compose.Growing.CommitteeFacts tr H K)
@@ -133,10 +133,10 @@ theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq 
   intro K hKB hpos hsync hcatchAC a T ΔF hold c hz0 hzb hsnap hpre hdrain reset hab hq hsvc
     y i j s ell e hy hc hs hib hBK hzi hji hjfreeze q b hpub hjoin hw hdelay hqj hcatch
     B hcomp hhigh htarget
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let tr := projectedTrace S epochOf run.2 hn
   let sp := S.params (Model.pubOf run.1) hn
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have facts := native_sleepy_facts S P run hn hv hcol hobs
+  have facts := native_sleepy_facts S epochOf run hn hv hcol hobs
   let Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop := fun C l =>
     ∃ m < i, ∃ X, tr.AcceptAt y m X ∧ ∃ att ∈ X.fgPayload, att.val ∈ H (tr.time i) ∧
       ∃ k < m, tr.SignAt att.val k att ∧ ∃ w < k, ∃ O OV,
@@ -157,7 +157,7 @@ theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq 
     obtain ⟨k, hkj, hk, hkt⟩ := hcatchAC x q D hx hD (by linarith) y j ell hyj hcj
       (by linarith) hFD
     exact ⟨k, hkj, hk, by linarith⟩
-  apply native_seeded_vote_frame_of_members S P run hn hv hcol hb hobs g hnet hawake _ _ _ _
+  apply native_seeded_vote_frame_of_members S epochOf run hn hv hcol hb hobs g hnet hawake _ _ _ _
     _ _ facts.run.toLocalRun facts.pairing _ facts.acRun a T ΔF hold c hz0 hzb hsnap hpre
     hdrain reset hab hq hsvc y i j s ell e hy hc hs hib hzi hji hjfreeze q b hpub hjoin hw
     hdelay hqj hcatch Q
@@ -169,7 +169,7 @@ theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq 
     hhigh ?_ htarget
   rintro C l ⟨m, hm, X, hX, att, ha, hav, k, hk, hsign, w, hw, O, OV, _, ⟨z, _, hzw, hwr⟩,
     hCO⟩ hFC
-  have hl := native_vote_origin_label_le S (fun n => (P n).toFGPolicy) run.2 hn hv _ _ _
+  have hl := native_vote_origin_label_le S epochOf run.2 hn hv _ _ _
     run.2.horizon H _ facts.historical K hKB hy hc hs hib hBK hX hm
     (facts.run.antitone (facts.run.time_mono (hk.trans hm).le) hav) hsign hk
     (Compose.Growing.originBefore_iff.2 ⟨z, w, OV, hw, hzw, hwr⟩)

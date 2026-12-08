@@ -73,7 +73,7 @@ theorem foldl_cutPost_reachable (encode : A.Payload → Nat) (acp₀ : A.Payload
   | cons tc cs ih => exact ih _ (cutPost_reachable encode acp₀ self tc.1 st tc.2 h)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Goldilocks.AsChainShape.Setup) (P : ∀ n, Valset.FGPolicy n)
+  (S : Goldilocks.AsChainShape.Setup) (epochOf : Nat → Nat)
   (rho : Model.Run (Shape.compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 

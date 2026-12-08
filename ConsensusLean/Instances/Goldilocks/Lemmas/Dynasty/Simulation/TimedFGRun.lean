@@ -66,66 +66,66 @@ theorem cutPost_stepWith (self : Fin sp.n) (t : Time)
         simp only [he, Option.map_some, Option.getD_some]
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Native FG execution uses the registry-sensitive block law, independently
 of the signing-calendar and own-proposal duties needed by a local run. -/
 theorem nativeFGTrace_toExec (H : Set (Fin (Fintype.card V))) :
     Goldilocks.Store.FGExecWith
-      (OnBlockLaw.dynasty (policyRegistry (P (Fintype.card V)))
+      (OnBlockLaw.dynasty (canonicalRegistry (Fintype.card V) epochOf)
         (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)))
       (goldilocksNode (S.params (pubOf E) hn)).genesisPayload H
-      (nativeFGTrace S P rho hn) := by
-  refine ⟨?_, fun _ _ hc _ => nativeFGTrace_exec S P rho hn hc⟩
+      (nativeFGTrace S epochOf rho hn) := by
+  refine ⟨?_, fun _ _ hc _ => nativeFGTrace_exec S epochOf rho hn hc⟩
   intro y _
-  change (nativeFGTrace S P rho hn).state y 0 = _
+  change (nativeFGTrace S epochOf rho hn).state y 0 = _
   rw [nativeFGTrace_state]
-  change (((nativeTrace S P rho hn).init y).fg.toStore,
-    ((nativeTrace S P rho hn).init y).record) = _
+  change (((nativeTrace S epochOf rho hn).init y).fg.toStore,
+    ((nativeTrace S epochOf rho hn).init y).record) = _
   rw [nativeTrace_init_fg, nativeTrace_init_eq]
   rfl
 
 theorem timedMicroState_cutStepWith (v : V) (i k : Nat) (t : Time)
     (c : Cut (goldilocksNode (S.params (pubOf E) hn)))
-    (hc : (timedCutsAt S P rho hn v i)[k]? = some (t, c)) :
+    (hc : (timedCutsAt S epochOf rho hn v i)[k]? = some (t, c)) :
     Goldilocks.Node.CutStepWith
-      (OnBlockLaw.dynasty (policyRegistry (P (Fintype.card V)))
+      (OnBlockLaw.dynasty (canonicalRegistry (Fintype.card V) epochOf)
         (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)))
-      (rho.ownKey v) t (project (timedMicroState S P rho hn v i k)) c
-      (project (timedMicroState S P rho hn v i (k + 1))) := by
-  rw [timedMicroState_succ S P rho hn v i k hc]
+      (rho.ownKey v) t (project (timedMicroState S epochOf rho hn v i k)) c
+      (project (timedMicroState S epochOf rho hn v i (k + 1))) := by
+  rw [timedMicroState_succ S epochOf rho hn v i k hc]
   apply cutPost_stepWith
   · cases c with
     | ac l =>
       exact (Node.acLabelLaw_ac _ _ _ _).mpr
-        (timedMicroState_ac_law S P rho hn v i k t l hc)
+        (timedMicroState_ac_law S epochOf rho hn v i k t l hc)
     | fg l => exact Node.acLabelLaw_fg _ _ _ l
   · cases c with
     | ac l => exact Node.fgLabelLaw_ac _ _ _ _ l
     | fg l =>
       rw [Node.fgLabelLaw_fg]
-      exact (timedMicroState_succ S P rho hn v i k hc) ▸
-        timedMicroState_fg_law S P rho hn v i k t l hc
+      exact (timedMicroState_succ S epochOf rho hn v i k hc) ▸
+        timedMicroState_fg_law S epochOf rho hn v i k t l hc
   · intro B he
     subst c
-    obtain ⟨_, _, ht, _⟩ := timedMicroState_accept_next S P rho hn v i k t B hc
+    obtain ⟨_, _, ht, _⟩ := timedMicroState_accept_next S epochOf rho hn v i k t B hc
     exact ht
 
 theorem nativeTrace_cutStepWith {k : Nat}
     {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : (nativeTrace S P rho hn).label k = some c) :
+    (hc : (nativeTrace S epochOf rho hn).label k = some c) :
     Goldilocks.Node.CutStepWith
-      (OnBlockLaw.dynasty (policyRegistry (P (Fintype.card V)))
+      (OnBlockLaw.dynasty (canonicalRegistry (Fintype.card V) epochOf)
         (AsChainShape.encodeAC (sp := S.params (pubOf E) hn)))
-      ((nativeTrace S P rho hn).node k) ((nativeTrace S P rho hn).time k)
-      (project ((nativeTrace S P rho hn).state ((nativeTrace S P rho hn).node k) k)) c
-      (project ((nativeTrace S P rho hn).post k)) := by
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc
-  have ht := nativeTrace_at S P rho hn he hg
-  have hlaw := timedMicroState_cutStepWith S P rho hn e.node i j _ c hg
-  rw [hnode, hk, nativeTrace_state_at S P rho hn he
+      ((nativeTrace S epochOf rho hn).node k) ((nativeTrace S epochOf rho hn).time k)
+      (project ((nativeTrace S epochOf rho hn).state ((nativeTrace S epochOf rho hn).node k) k)) c
+      (project ((nativeTrace S epochOf rho hn).post k)) := by
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc
+  have ht := nativeTrace_at S epochOf rho hn he hg
+  have hlaw := timedMicroState_cutStepWith S epochOf rho hn e.node i j _ c hg
+  rw [hnode, hk, nativeTrace_state_at S epochOf rho hn he
     (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1), ht.2.2.2.2.2]
   exact hk ▸ hlaw
 

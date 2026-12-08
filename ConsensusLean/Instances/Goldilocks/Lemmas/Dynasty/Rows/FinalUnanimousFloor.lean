@@ -39,7 +39,7 @@ theorem final_honest_slot_vote (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
       AC.VoteAt Q.trace.projAC w j e ∧ e.msg.slot = u ∧
       Q.trace.time j ≤ Q.params.ts u + Q.params.Δ := by
   classical
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hg0 := AC.gbar_nonneg Q.gst
   have hd0 : 0 ≤ Q.params.ts u + Q.params.Δ := by linarith
@@ -101,7 +101,7 @@ theorem final_slot_source_supporter (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time q ≤ Q.deadline ∧ AC.VoteAt Q.trace.projAC z q e ∧ e.msg.slot = s ∧
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -183,7 +183,7 @@ theorem final_lock_same_slot_source (Q : HealthyQueryAt S A V cfg M cap)
     (∃ C CV, AC.ResultAt Q.trace.projAC x r u C CV ∧ Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) D C) ∨
       ∃ CV, AC.OptimisticLockAt Q.trace.projAC x r u D CV := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -221,7 +221,7 @@ theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r m B)
     (hmu : m ≤ u) (hrb : Q.trace.time r ≤ Q.deadline) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -282,7 +282,7 @@ theorem final_healed_supporter (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       Q.trace.time q ≤ Q.deadline ∧ AC.VoteAt Q.trace.projAC z q e ∧ e.msg.slot = s ∧
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg C := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -398,7 +398,7 @@ private theorem final_unanimous_origin_bound (Q : HealthyQueryAt S A V cfg M cap
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst v r l O → r < k →
       l < e.msg.slot → Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
@@ -445,7 +445,7 @@ theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
         (Q.trace.state y k).fg.F P ∧
       (P ∈ (Q.trace.state y k).fg.tree → (Q.trace.state y k).fg.IsViable P) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hbh := Q.deadline_bounded
   obtain ⟨-, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
@@ -454,7 +454,7 @@ theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
   have hgue : AC.gbar Q.gst ≤ Q.params.ts e.msg.slot := by
     rw [hes, AC.ts_succ u]
     linarith
-  exact native_reset_voter_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+  exact native_reset_voter_floor S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
     Q.observationBudget.1 Q.observationBudget 0 le_rfl
     (Valset.pairBudget_of_horizonBudget Q.observationBudget.1 0) Q.gst a Q.deadline hz0
     (hzd.trans hbh) _ _ _ _ _ _

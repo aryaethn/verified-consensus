@@ -42,11 +42,11 @@ theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time j = Q.trace.time k ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy)
+  have hac := projectedTrace_acRun S cfg.epochOf
     Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨j, next, hkj, hc, hcall, ht, _⟩ :=
     Simulation.projectedTrace_report_after_update S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hu hsign
+      cfg.epochOf Q.run.2 Q.hn Q.valid hu hsign
   have hjhi : Q.trace.time j ≤ bf := ht ▸ hhi
   obtain ⟨e, he, hl⟩ := Healing.Growing.fresh_fast_lock_of_selection_atWith
     hac hy hu hvi.1 hconf hnv hfast hva
@@ -69,7 +69,7 @@ theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨hread, hreadva⟩ := final_viable_head_persists Q win hbf hj hkj.le hlo hjhi
     hu.1 hc hhead
   have kept := Simulation.projectedTrace_lock_keep_interval S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     (by omega : k + 1 ≤ j) hj hl (by
       intro q hkq hqj c hcq
       obtain ⟨hBc, hvc⟩ := hkeep q (by omega) hqj c hcq
@@ -82,7 +82,7 @@ theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg M cap)
         omega)
   have recent : Q.params.slot (Q.trace.time j) ≤ u + 2 := by rw [ht, hslot]; omega
   have hjoin := Simulation.projectedTrace_joined_of_awake S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision hj
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision hj
     (b := AC.gbar Q.gst) (by
       change AC.gbar Q.gst ≤ Q.params.ts ((Q.params.slot (Q.trace.time j) : Int) - 1)
       rw [ht, hslot]
@@ -95,7 +95,7 @@ theorem final_report_after_update_transport (Q : HealthyQueryAt S A V cfg M cap)
           (fun hf => hj (Q.run.2.faultyAt_mono hti hf)),
         (le_max_right Q.gst 0).trans hlo, htd.trans Q.deadline_bounded⟩)
   have candidate := Simulation.projectedTrace_candidate_of_recent_lock S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hj hread kept hread.1 rfl (congrArg (fun X => X.root) hreadva) rfl recent
   obtain ⟨R, hR, hBR⟩ := Healing.Growing.native_candidate_report
     hac hj hc hcall hjoin candidate

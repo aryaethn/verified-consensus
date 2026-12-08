@@ -16,7 +16,7 @@ variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [Decidab
 are supplied by the stock contract and output schema. -/
 theorem progress_fits :
     ∀ M ∈ C.supports, Shape.ProgressFits K.toCapabilityContract.base
-      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) := by
+      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M)) := by
   intro M _ cap i pub s
   rfl
 

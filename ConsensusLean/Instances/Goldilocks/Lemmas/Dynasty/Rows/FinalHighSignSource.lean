@@ -29,7 +29,7 @@ theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg M cap)
     ∃ D, Q.trace.CallAt z j (.fg (.attest D (some att))) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   obtain ⟨D, hc⟩ := hs
@@ -88,7 +88,7 @@ theorem final_report_high_sign_source (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.CallAt z j (.fg (.attest D (some att))) ∧
       Anc (Q.trace.HonestBlocksAt
         (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨j, att, hs, hjr, hah, haT⟩ := Healing.Growing.selected_sign_of_report
     (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)

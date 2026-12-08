@@ -91,7 +91,7 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B X ∧
       Obligations.Growing.AnchorStepAt Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) B X := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -167,11 +167,11 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
       Q.hn Q.valid Q.noCollision).1 (hsub1 hY') (hsub2 hZ') hYZ
   have hbudget : selectedBudget Q.run.2
       ((FGExecution.dynasty { Q.params.toParams.fg with
-        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
-        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+        registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
+        (((Simulation.nativeTrace S cfg.epochOf
           Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chainState P.root)) (Q.params.ts x) := by
     rw [← hchain]
-    exact (selectedQuorumFacts_liveBudget_iff S (cfg.policies M) Q.run Q.hn Q.valid
+    exact (selectedQuorumFacts_liveBudget_iff S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget _ _).mp hbud
   rw [store_execution_stateAt]
   exact final_anchor_rows_native_of_cover Q.toHealthyQueryAt hsrc ha
@@ -261,7 +261,7 @@ theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
       ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
         (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hts (x : Nat) : Q.params.toParams.slotTime x = Q.params.ts x := by
     rw [Q.params.slotTime_eq]; rfl
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -379,7 +379,7 @@ two heights above it has a high origin above that anchor and a report cover by
 some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
 acquisition stays explicit. -/
 theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (inputs : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+    (inputs : DynamicPremises S A V cfg K → ∀ M ∈ C.supports,
       ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
       (∀ {p : Fin (Fintype.card V)} {i u : Nat},

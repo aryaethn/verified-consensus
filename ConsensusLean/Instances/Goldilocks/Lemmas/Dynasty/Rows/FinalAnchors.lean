@@ -41,14 +41,14 @@ theorem final_duty_own_released {cap : Capability} (Q : HealthyQueryAt S A V cfg
     linarith [Q.run.1.ΔAC_pos]
   have hw : ∀ u, max 0 (Q.params.ts s - Q.duration - 1) ≤ u →
       u ≤ Q.params.ts s →
-      (nativeACTrace S (fun n => (cfg.policies M n).toFGPolicy)
+      (nativeACTrace S cfg.epochOf
         Q.run.2 Q.hn).awake (Q.run.2.ownKey (Q.run.2.key y)) u := by
     intro u hu hut
     rw [hk, nativeACTrace_awake_iff, nativeTrace_awake_iff]
     rw [htime] at hr ht
     exact ⟨hr.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans ht⟩
   obtain ⟨B, q, ho, hb, hp, hτ, hpos, hrel⟩ := ready_scheduled_ownProposalAt_released S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     hs he (by rw [hk]; exact hsel) hh hc hw
   rw [hk] at ho hp
   have ht' : Q.trace.time (q + 1) = Q.params.toParams.slotTime s := hτ
@@ -151,7 +151,7 @@ theorem final_four_own_ordered (Q : FinalQueryAt S A V cfg M) :
   by_contra hn
   rw [projectedTrace_time, projectedTrace_time] at ht
   exact (not_lt_of_ge (nativeTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
+    cfg.epochOf Q.run.2 Q.hn Q.valid
       (Nat.le_of_not_gt hn))) ht
 
 /-- Four actual accepted proposals at the final gap, strictly ordered in

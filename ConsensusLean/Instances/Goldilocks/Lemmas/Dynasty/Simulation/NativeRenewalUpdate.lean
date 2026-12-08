@@ -12,8 +12,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Continuous wakefulness through a renewal deadline supplies its actual
@@ -25,8 +25,8 @@ theorem projectedTrace_update_of_awake (hv : rho.ExecutionValid)
     (hb : b ≤ (S.params (pubOf E) hn).ts r)
     (hw : ∀ t, b ≤ t →
       t ≤ (S.params (pubOf E) hn).ts r + 6 * (S.params (pubOf E) hn).Δ →
-      (projectedTrace S P rho hn).awake y t) :
-    ∃ k l, AC.UpdateAt (projectedTrace S P rho hn).projAC y k r l := by
+      (projectedTrace S epochOf rho hn).awake y t) :
+    ∃ k l, AC.UpdateAt (projectedTrace S epochOf rho hn).projAC y k r l := by
   let sp := S.params (pubOf E) hn
   have hΔ := sp.toParams.hΔ
   have hp : sp.toParams.IsPublic (sp.ts r + 6 * sp.Δ) := by
@@ -36,17 +36,17 @@ theorem projectedTrace_update_of_awake (hv : rho.ExecutionValid)
   have ht : b ≤ sp.ts r + 6 * sp.Δ := by linarith
   have ha := hw _ ht le_rfl
   rw [projectedTrace_projAC] at ⊢
-  have ha' : (nativeACTrace S P rho hn).awake y (sp.ts r + 6 * sp.Δ) := by
+  have ha' : (nativeACTrace S epochOf rho hn).awake y (sp.ts r + 6 * sp.Δ) := by
     rw [nativeACTrace_awake_iff]
-    exact (projectedTrace_awake S P rho hn y _).mp ha
-  obtain ⟨k, l, hc, hl, htime⟩ := nativeACTrace_tick_of_awake S P rho hn hv hy hp ha'
+    exact (projectedTrace_awake S epochOf rho hn y _).mp ha
+  obtain ⟨k, l, hc, hl, htime⟩ := nativeACTrace_tick_of_awake S epochOf rho hn hv hy hp ha'
   refine ⟨k, l, hc, hl, htime, ?_⟩
-  have htime' : (projectedTrace S P rho hn).time k = sp.ts r + 6 * sp.Δ := by
+  have htime' : (projectedTrace S epochOf rho hn).time k = sp.ts r + 6 * sp.Δ := by
     simpa only [nativeACTrace_time_eq, projectedTrace_time] using htime
   have hs : sp.slot (sp.ts r + 6 * sp.Δ) = r + 1 := by
     apply AC.slot_of_mem sp (r + 1)
     all_goals simp only [AC.ACParams.ts]; push_cast; linarith
-  have hj := projectedTrace_joined_of_awake S P rho hn hv hcol
+  have hj := projectedTrace_joined_of_awake S epochOf rho hn hv hcol
     (htime' ▸ hy) (b := b) ?_ ?_
   · simpa only [projectedTrace_projAC, projectedTrace_time, nativeACTrace_time_eq] using hj
   · rw [htime', hs, show ((r + 1 : Nat) : Int) - 1 = r by omega]

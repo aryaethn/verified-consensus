@@ -176,21 +176,21 @@ open Shape Goldilocks.AsChainShape
 open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev HasReceipts
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   AsChainShape.HeldReceipts (st.1 hn)
 
 omit [DecidableEq V] in
 private theorem act_hasReceipts
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : HasReceipts S P hn st) :
-    HasReceipts S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : HasReceipts S epochOf hn st) :
+    HasReceipts S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [HasReceipts, protoOf, compiled, compile, withMempool,
@@ -217,12 +217,12 @@ private theorem act_hasReceipts
 /-- Every test archived in an actual engine store has its original consumed receipt. -/
 theorem engine_heldReceipts (v : V) (i : Nat) :
     AsChainShape.HeldReceipts ((rho.stateBefore i v).st.1 hn) := by
-  have step : ∀ w, (∀ v, HasReceipts S P hn (w v).st) →
-      ∀ e v, HasReceipts S P hn (rho.step w e v).st := by
+  have step : ∀ w, (∀ v, HasReceipts S epochOf hn (w v).st) →
+      ∀ e v, HasReceipts S epochOf hn (rho.step w e v).st := by
     intro w hw e v
-    have hr : ∀ st o hs, HasReceipts S P hn st →
-        HasReceipts S P hn
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+    have hr : ∀ st o hs, HasReceipts S epochOf hn st →
+        HasReceipts S epochOf hn
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
               hs) := by
       intro st o hs h
       exact AsChainShape.recordOwn_heldReceipts (st.1 hn) hs o h
@@ -231,16 +231,16 @@ theorem engine_heldReceipts (v : V) (i : Nat) :
       by_cases he : u = v
       · subst v
         simp only [Model.Run.step, Function.update_self]
-        exact rho.tick_invariant (HasReceipts S P hn) _ _ _
-          (fun st d _ h => act_hasReceipts S P hn st d h)
+        exact rho.tick_invariant (HasReceipts S epochOf hn) _ _ _
+          (fun st d _ h => act_hasReceipts S epochOf hn st d h)
           (fun st o hs _ h => hr st o hs h) (hw u)
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
     | deliver u o t =>
       by_cases he : u = v
       · subst v
         simp only [Model.Run.step, Function.update_self]
-        exact rho.deliver_invariant (HasReceipts S P hn) _ _ _ _
-          (fun st d _ h => act_hasReceipts S P hn st d h)
+        exact rho.deliver_invariant (HasReceipts S epochOf hn) _ _ _ _
+          (fun st d _ h => act_hasReceipts S epochOf hn st d h)
           (fun st o hs _ h => hr st o hs h)
           (AsChainShape.process_heldReceipts _ _ _ (hw u))
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
@@ -250,15 +250,15 @@ theorem engine_heldReceipts (v : V) (i : Nat) :
         simp only [Model.Run.step, Function.update_self]
         exact hw u
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
-  have init : ∀ v, HasReceipts S P hn (rho.initWorld v).st := by
+  have init : ∀ v, HasReceipts S epochOf hn (rho.initWorld v).st := by
     intro v root test ht
     change test ∈ [] at ht
     cases ht
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
-      (∀ v, HasReceipts S P hn (w v).st) →
-      ∀ v, HasReceipts S P hn ((es.foldl rho.step w) v).st := by
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (∀ v, HasReceipts S epochOf hn (w v).st) →
+      ∀ v, HasReceipts S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es
     induction es with
     | nil => exact fun _ h => h

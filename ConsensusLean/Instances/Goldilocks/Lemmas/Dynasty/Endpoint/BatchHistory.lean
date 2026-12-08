@@ -167,23 +167,23 @@ open Shape Goldilocks.AsChainShape
 open Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev FromBatch
-    (start : AsChainShape.State (S.params (pubOf E) hn) (policyRegistry (P _)) S.vote)
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (start : AsChainShape.State (S.params (pubOf E) hn) (canonicalRegistry _ epochOf) S.vote)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   AsChainShape.BatchHistory start (st.1 hn)
 
 omit [DecidableEq V] in
 private theorem act_batchHistory
-    (start : AsChainShape.State (S.params (pubOf E) hn) (policyRegistry (P _)) S.vote)
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : FromBatch S P hn start st) :
-    FromBatch S P hn start
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (start : AsChainShape.State (S.params (pubOf E) hn) (canonicalRegistry _ epochOf) S.vote)
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : FromBatch S epochOf hn start st) :
+    FromBatch S epochOf hn start
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [FromBatch, protoOf, compiled, compile, withMempool,
@@ -209,33 +209,33 @@ private theorem act_batchHistory
 
 /-- Each actual engine event factors into whole ordered block batches and pool updates. -/
 theorem step_batchHistory
-    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) (v : V) :
     AsChainShape.BatchHistory ((w v).st.1 hn) ((rho.step w e v).st.1 hn) := by
   let start := (w v).st.1 hn
-  have own : ∀ st o hs, FromBatch S P hn start st →
-      FromBatch S P hn start
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+  have own : ∀ st o hs, FromBatch S epochOf hn start st →
+      FromBatch S epochOf hn start
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
             hs) := by
     intro st o hs h
     exact h.trans (AsChainShape.recordOwn_batchHistory (st.1 hn) hs o)
-  have initial : FromBatch S P hn start (w v).st := Relation.ReflTransGen.refl
+  have initial : FromBatch S epochOf hn start (w v).st := Relation.ReflTransGen.refl
   cases e with
   | tick u t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.tick_invariant (FromBatch S P hn start) _ _ _
-        (fun st d _ h => act_batchHistory S P hn start st d h)
+      exact rho.tick_invariant (FromBatch S epochOf hn start) _ _ _
+        (fun st d _ h => act_batchHistory S epochOf hn start st d h)
         (fun st o hs _ h => own st o hs h) initial
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using initial
   | deliver u o t =>
     by_cases he : u = v
     · subst v
       simp only [Model.Run.step, Function.update_self]
-      exact rho.deliver_invariant (FromBatch S P hn start) _ _ _ _
-        (fun st d _ h => act_batchHistory S P hn start st d h)
+      exact rho.deliver_invariant (FromBatch S epochOf hn start) _ _ _ _
+        (fun st d _ h => act_batchHistory S epochOf hn start st d h)
         (fun st o hs _ h => own st o hs h)
         (AsChainShape.process_batchHistory _ _ _)
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using initial
@@ -247,7 +247,7 @@ theorem step_batchHistory
     · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using initial
 
 theorem cut_batchHistory (v : V) (i : Nat) :
-    AsChainShape.BatchHistory (stateAt S P rho hn v i) (stateAt S P rho hn v (i + 1)) := by
+    AsChainShape.BatchHistory (stateAt S epochOf rho hn v i) (stateAt S epochOf rho hn v (i + 1)) := by
   cases he : rho.events[i]? with
   | none =>
     have hs : rho.stateBefore (i + 1) = rho.stateBefore i := by
@@ -255,10 +255,10 @@ theorem cut_batchHistory (v : V) (i : Nat) :
         List.append_nil]
     simpa only [stateAt, hs, AsChainShape.BatchHistory] using
       (Relation.ReflTransGen.refl : AsChainShape.BatchHistory
-        (stateAt S P rho hn v i) (stateAt S P rho hn v i))
+        (stateAt S epochOf rho hn v i) (stateAt S epochOf rho hn v i))
   | some e =>
     simpa only [stateAt, rho.stateBefore_succ he] using
-      step_batchHistory S P rho hn (rho.stateBefore i) e v
+      step_batchHistory S epochOf rho hn (rho.stateBefore i) e v
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

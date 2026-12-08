@@ -49,7 +49,7 @@ theorem final_next_optimistic_compatible (Q : HealthyQueryAt S A V cfg M cap) {a
     (hop : AC.OptimisticLockAt Q.trace.projAC x r (u + 1) D CV) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -102,7 +102,7 @@ theorem final_update_live_locks_compatible (Q : HealthyQueryAt S A V cfg M cap) 
         (Q.trace.time j),
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) L B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun

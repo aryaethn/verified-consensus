@@ -348,21 +348,21 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private abbrev Forms
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State) :=
   NativeForms (goldilocksNode (S.params (pubOf E) hn)).genesisPayload (st.1 hn)
 
 omit [DecidableEq V] in
 private theorem forms_act
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (h : Forms S P hn st) :
-    Forms S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (h : Forms S epochOf hn st) :
+    Forms S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Forms, protoOf, compiled, compile, withMempool,
@@ -391,11 +391,11 @@ private theorem forms_act
 
 omit [DecidableEq V] in
 private theorem forms_record
-    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) hs
-    (h : Forms S P hn st) :
-    Forms S P hn
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State)
+    (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object) hs
+    (h : Forms S epochOf hn st) :
+    Forms S epochOf hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).recordOwn st o
         hs) := by
   dsimp only [Forms, protoOf, compiled, compile, withMempool,
     Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
@@ -404,47 +404,47 @@ private theorem forms_record
 
 omit [DecidableEq V] in
 private theorem forms_tick
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (v : V) (t : Time) (h : Forms S P hn nd.st) :
-    Forms S P hn (rho.tick nd v t).1.st := by
-  apply rho.tick_invariant (Forms S P hn) nd v t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (v : V) (t : Time) (h : Forms S epochOf hn nd.st) :
+    Forms S epochOf hn (rho.tick nd v t).1.st := by
+  apply rho.tick_invariant (Forms S epochOf hn) nd v t
   · intro st d _ hd
-    exact forms_act S P hn st d hd
+    exact forms_act S epochOf hn st d hd
   · intro st o hs _ hr
-    exact forms_record S P hn st o hs hr
+    exact forms_record S epochOf hn st o hs hr
   · exact ⟨h.reach, h.pool, h.held⟩
 
 omit [DecidableEq V] in
 private theorem forms_deliver
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
         (t : Time)
-    (h : Forms S P hn nd.st) :
-    Forms S P hn (rho.deliver nd v o t).1.st := by
-  apply rho.deliver_invariant (Forms S P hn) nd v o t
+    (h : Forms S epochOf hn nd.st) :
+    Forms S epochOf hn (rho.deliver nd v o t).1.st := by
+  apply rho.deliver_invariant (Forms S epochOf hn) nd v o t
   · intro st d _ hd
-    exact forms_act S P hn st d hd
+    exact forms_act S epochOf hn st d hd
   · intro st o hs _ hr
-    exact forms_record S P hn st o hs hr
+    exact forms_record S epochOf hn st o hs hr
   · exact forms_visit _ _ _ o h
 
 private theorem forms_engine (v : V) (i : Nat) :
-    Forms S P hn (rho.stateBefore i v).st := by
-  have step : ∀ w, (∀ v, Forms S P hn (w v).st) →
-      ∀ e v, Forms S P hn (rho.step w e v).st := by
+    Forms S epochOf hn (rho.stateBefore i v).st := by
+  have step : ∀ w, (∀ v, Forms S epochOf hn (w v).st) →
+      ∀ e v, Forms S epochOf hn (rho.step w e v).st := by
     intro w hw e v
     cases e with
     | tick u t =>
       by_cases he : u = v
       · subst v
         simpa only [Model.Run.step, Function.update_self] using
-          forms_tick S P rho hn (w u) u t (hw u)
+          forms_tick S epochOf rho hn (w u) u t (hw u)
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
     | deliver u o t =>
       by_cases he : u = v
       · subst v
         simpa only [Model.Run.step, Function.update_self] using
-          forms_deliver S P rho hn (w u) u o t (hw u)
+          forms_deliver S epochOf rho hn (w u) u o t (hw u)
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
     | restart u t =>
       by_cases he : u = v
@@ -452,16 +452,16 @@ private theorem forms_engine (v : V) (i : Nat) :
         simp only [Model.Run.step, Function.update_self]
         exact ⟨(hw u).reach, (hw u).pool, (hw u).held⟩
       · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm he)] using hw v
-  have init : ∀ v, Forms S P hn (rho.initWorld v).st := by
+  have init : ∀ v, Forms S epochOf hn (rho.initWorld v).st := by
     intro v
     refine ⟨.refl, ?_, ?_⟩
     · exact fun _ ha => nomatch ha
     · exact fun _ ha => nomatch ha
   have fold : ∀ (es : List (Model.Event V
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object))
-      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)),
-      (∀ v, Forms S P hn (w v).st) →
-      ∀ v, Forms S P hn ((es.foldl rho.step w) v).st := by
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object))
+      (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)),
+      (∀ v, Forms S epochOf hn (w v).st) →
+      ∀ v, Forms S epochOf hn ((es.foldl rho.step w) v).st := by
     intro es
     induction es with
     | nil => exact fun _ h => h
@@ -471,27 +471,27 @@ private theorem forms_engine (v : V) (i : Nat) :
 /-- Native receipt decoding and delayed-release queues keep the actual FG pool
 well-formed, without requiring the unfiltered abstract store transitions to do so. -/
 theorem engine_pool_wellFormed (v : V) (i : Nat) :
-    ∀ a ∈ (Simulation.stateAt S P rho hn v i).fg.atts, a.WellFormed :=
-  (forms_engine S P rho hn v i).pool
+    ∀ a ∈ (Simulation.stateAt S epochOf rho hn v i).fg.atts, a.WellFormed :=
+  (forms_engine S epochOf rho hn v i).pool
 
 /-- Durable native rows retain the same well-formedness as the active pool. -/
 theorem engine_held_wellFormed (v : V) (i : Nat) :
-    ∀ a ∈ (Simulation.stateAt S P rho hn v i).envelope.held, a.WellFormed :=
-  (forms_engine S P rho hn v i).held
+    ∀ a ∈ (Simulation.stateAt S epochOf rho hn v i).envelope.held, a.WellFormed :=
+  (forms_engine S epochOf rho hn v i).held
 
 /-- The two polls and proposer preparation before the selected duty preserve the
 native pool invariant, including attestations flushed at the slot boundary. -/
 theorem proposalPrefix_pool_wellFormed (v : V) (i : Nat) (t : Time) :
-    ∀ a ∈ ((Simulation.proposalPrefix S P rho v i t).st.1 hn).fg.atts,
+    ∀ a ∈ ((Simulation.proposalPrefix S epochOf rho v i t).st.1 hn).fg.atts,
       a.WellFormed := by
-  have hf : Forms S P hn (Simulation.proposalPrefix S P rho v i t).st := by
+  have hf : Forms S epochOf hn (Simulation.proposalPrefix S epochOf rho v i t).st := by
     rw [Simulation.proposalPrefix_eq]
-    apply rho.runDuties_invariant (Forms S P hn)
+    apply rho.runDuties_invariant (Forms S epochOf hn)
     · intro st d _ h
-      exact forms_act S P hn st d h
+      exact forms_act S epochOf hn st d h
     · intro st o hs _ h
-      exact forms_record S P hn st o hs h
-    · have h := forms_engine S P rho hn v i
+      exact forms_record S epochOf hn st o hs h
+    · have h := forms_engine S epochOf rho hn v i
       exact ⟨h.reach, h.pool, h.held⟩
   exact hf.pool
 
@@ -500,8 +500,8 @@ section ProposalCut
 open Consensus.Model (pubOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- The projected proposal cut retains the complete native prefix, including
@@ -510,17 +510,17 @@ theorem scheduled_proposal_projected_call (hv : rho.ExecutionValid) {v : V} {i s
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
-    ∃ k l, (projectedTrace S P rho hn).CallAt (rho.ownKey v) k (.ac l) ∧
+    ∃ k l, (projectedTrace S epochOf rho hn).CallAt (rho.ownKey v) k (.ac l) ∧
       l.call = .proposal ∧
-      (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s ∧
-      (projectedTrace S P rho hn).state (rho.ownKey v) k =
-        Simulation.project ((Simulation.proposalPrefix S P rho v i
+      (projectedTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S epochOf rho hn).state (rho.ownKey v) k =
+        Simulation.project ((Simulation.proposalPrefix S epochOf rho v i
           ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
-      l.frame = ((Simulation.proposalPrefix S P rho v i
+      l.frame = ((Simulation.proposalPrefix S epochOf rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame := by
   obtain ⟨k, l, hc, hl, ht, hstate, hframe⟩ :=
-    scheduled_proposal_native_call S P rho hn hv hs he hsel
-  refine ⟨k, l, (projectedTrace_callAt S P rho hn _ _ _).mpr hc, hl, ?_, ?_, hframe⟩
+    scheduled_proposal_native_call S epochOf rho hn hv hs he hsel
+  refine ⟨k, l, (projectedTrace_callAt S epochOf rho hn _ _ _).mpr hc, hl, ?_, ?_, hframe⟩
   · rw [projectedTrace_time]; exact ht
   · rw [projectedTrace_state, hstate]
 

@@ -29,13 +29,13 @@ theorem final_committee_faults (Q : HealthyQueryAt S A V cfg M cap) :
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst Q.run.2.horizon := by
   have hdict : Generic.dictOfTime Q.params
       (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2) =
-      voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 := by
+      voteK S cfg.epochOf Q.run.2 := by
     have eta : ∀ K : AC.CommitteeDict (Fintype.card V), K = ⟨K.committee⟩ := fun _ => rfl
     refine (eta _).trans ((congrArg AC.CommitteeDict.mk (funext fun r => ?_)).trans (eta _).symm)
     rw [final_voteK_eq_runCommittee Q r]
     simp only [Generic.dictOfTime]
     congr 2
-  refine ⟨hdict ▸ native_committeeFacts S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2
+  refine ⟨hdict ▸ native_committeeFacts S cfg.epochOf Q.run.2
     Q.hn Q.valid Q.noCollision, ?_⟩
   intro t d hg ht _ hd hne
   have h := final_runCommittee_fraction Q hg ht hd hne

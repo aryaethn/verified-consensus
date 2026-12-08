@@ -51,7 +51,7 @@ theorem final_post_drain_next_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
       AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ b → e.msg.slot = u + 1 →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hnext : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
     simp only [AC.ACParams.ts]

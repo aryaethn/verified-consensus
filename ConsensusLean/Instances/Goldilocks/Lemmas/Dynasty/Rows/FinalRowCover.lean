@@ -22,7 +22,7 @@ private theorem final_report_attest_attempt (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time (i + 1) = Q.trace.time i ∧
       (Q.trace.state v (i + 1)).fg = (Q.trace.state v i).fg := by
   obtain ⟨ell, hc, hcall, ht⟩ := hR
-  exact projected_report_next S (fun n => (cfg.policies M n).toFGPolicy)
+  exact projected_report_next S cfg.epochOf
     Q.run.2 Q.hn hc hcall ht
 
 set_option backward.isDefEq.respectTransparency false in
@@ -50,15 +50,15 @@ private theorem final_raw_row_at_equal_parent (Q : HealthyQueryAt S A V cfg M ca
     ∃ att j, Q.trace.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
       att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
       att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧ Q.trace.time j ≤ Q.trace.time i := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have geom := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y j pair qs root h
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y j pair qs root h))
   apply Generic.selected_raw_row_of_attest_equal_parent geom hr
     (Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn
@@ -97,7 +97,7 @@ private theorem final_no_restart_before_deadline (Q : HealthyQueryAt S A V cfg M
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
     (hr : Q.trace.RestartAt y k) (hb : Q.trace.time k ≤ Q.deadline) :
     Q.trace.time k ≤ AC.gbar Q.gst := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   obtain ⟨l, hc, hl⟩ := hr
   have hca := (Simulation.nativeACTrace_callAt S policy Q.run.2 Q.hn y k l).mpr
     ((projectedTrace_callAt S policy Q.run.2 Q.hn y k (.ac l)).mp hc)
@@ -133,7 +133,7 @@ theorem final_row_service_before_call (Q : HealthyQueryAt S A V cfg M cap)
     (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k)) :
     ∃ r < k, Q.trace.ProcessAttAt p r att := by
   have hr := Simulation.projectedTrace_localRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
   have hsig : max (Q.trace.time j) Q.gst ≤ t :=
     max_le hjt ((le_max_left Q.gst 0).trans ht)
   have hdl : ∀ r ≤ k,
@@ -186,7 +186,7 @@ theorem final_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
       att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
       att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧
       Q.trace.time j ≤ t ∧ r < k ∧ Q.trace.ProcessAttAt p r att := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨signed, hatt, htime, hfg⟩ := final_report_attest_attempt Q hR
   have hib : Q.trace.time i ≤ Q.deadline :=
@@ -260,7 +260,7 @@ private theorem source_safe_kind (Q : HealthyQueryAt S A V cfg M cap)
       ((Q.trace.state v i).fg.hj = ((Q.trace.state v i).fg.σ B.root).h ∧
         (Q.trace.state v i).fg.Anc (Q.trace.state v i).fg.J C) := by
   intro _
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+  have G := heldStoreGeometry S cfg.epochOf
     Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
   have ht := Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid i
   have hpre := fun q (hq : q < i) =>
@@ -314,7 +314,7 @@ theorem final_window_report_row_delivered (Q : HealthyQueryAt S A V cfg M cap)
   have hh : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i) :=
     fun hf => hv (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
   have hr := Simulation.projectedTrace_localRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
   have hC := Generic.selected_report_held_of_geometry
     (heldStoreGeometry S _ Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)
     (Simulation.projectedTrace_sourceCalls S _ Q.run.2 Q.hn

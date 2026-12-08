@@ -12,13 +12,13 @@ open Model (pubOf)
 /-- Native indexed evidence in held chains convicts the actual signer person.
 The conclusion is membership, so arbitrary source weights can be transported. -/
 theorem evidence_convicts {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (u v : V) (i j : Nat)
     {c d : List (FGBlock (Fintype.card V))} {h : Nat} {k : Fin (Fintype.card V)}
-    (hc : ∀ b ∈ c, ∃ B ∈ (stateAt S P rho hn u i).fg.toStore.tree,
+    (hc : ∀ b ∈ c, ∃ B ∈ (stateAt S epochOf rho hn u i).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b)
-    (hd : ∀ b ∈ d, ∃ B ∈ (stateAt S P rho hn v j).fg.toStore.tree,
+    (hd : ∀ b ∈ d, ∃ B ∈ (stateAt S epochOf rho hn v j).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b)
     (he : EvidenceAt c d h k) :
     rho.key k ∈ convicted rho.Slashable (rho.ViewIdx u i ∪ rho.ViewIdx v j) := by
@@ -28,8 +28,8 @@ theorem evidence_convicts {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   obtain ⟨Y, hY, hby⟩ := List.mem_flatMap.mp hb
   obtain ⟨BX, hBX, rfl⟩ := hc X hX
   obtain ⟨BY, hBY, rfl⟩ := hd Y hY
-  have hav := held_att_in_view_at S P rho hn u i hBX hax
-  have hbv := held_att_in_view_at S P rho hn v j hBY hby
+  have hav := held_att_in_view_at S epochOf rho hn u i hBX hax
+  have hbv := held_att_in_view_at S epochOf rho hn v j hBY hby
   simp only [convicted, Finset.mem_filter, Finset.mem_univ, true_and]
   refine ⟨attObj a, Or.inl hav, attObj b, Or.inr hbv, ?_, ?_, ?_⟩
   · simp [Model.Run.signerOf, attObj, Model.Obj.signer?, Model.Obj.auth, hak]
@@ -40,13 +40,13 @@ theorem evidence_convicts {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 /-- The native integer intersection margin entails the rational one-third
 accountability bound after transport through the run's actual key map. -/
 theorem evidence_weight_bound {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (u v : V) (i j : Nat)
     {c d : List (FGBlock (Fintype.card V))} {h : Nat}
-    (hc : ∀ b ∈ c, ∃ B ∈ (stateAt S P rho hn u i).fg.toStore.tree,
+    (hc : ∀ b ∈ c, ∃ B ∈ (stateAt S epochOf rho hn u i).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b)
-    (hd : ∀ b ∈ d, ∃ B ∈ (stateAt S P rho hn v j).fg.toStore.tree,
+    (hd : ∀ b ∈ d, ∃ B ∈ (stateAt S epochOf rho hn v j).fg.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b)
     (w : Weight (Fin (Fintype.card V))) (bad : Finset (Fin (Fintype.card V)))
     (he : ∀ k ∈ bad, EvidenceAt c d h k)
@@ -60,7 +60,7 @@ theorem evidence_weight_bound {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
         rho.key.symm.toEmbedding := by
     intro k hk
     exact Finset.mem_map.mpr ⟨rho.key k,
-      evidence_convicts S P rho hn u v i j hc hd (he k hk), by simp⟩
+      evidence_convicts S epochOf rho hn u v i j hc hd (he k hk), by simp⟩
   have hm : mass w bad ≤ mass w
       ((convicted rho.Slashable (rho.ViewIdx u i ∪ rho.ViewIdx v j)).map
         rho.key.symm.toEmbedding) := Finset.sum_le_sum_of_subset sub

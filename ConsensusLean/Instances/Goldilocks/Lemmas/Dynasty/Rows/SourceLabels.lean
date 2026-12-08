@@ -252,19 +252,19 @@ end Timing
 section Native
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem early_vote_selected
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))) :
-    let tr := projectedTrace S P rho hn
-    let labels := Simulation.nativeEventLabels S P rho hn tr proposer dg
+    let tr := projectedTrace S epochOf rho hn
+    let labels := Simulation.nativeEventLabels S epochOf rho hn tr proposer dg
     ∀ {y u : Fin (Fintype.card V)} {k j g s : Nat} {x : Nat} {due : Bool},
       tr.InGroupWith labels y g k ((S.params (pubOf E) hn).ts s) (.tick x due) →
       j ≤ k → ∀ {ℓ e}, AC.CastAt tr.projAC u j ℓ e →
@@ -272,7 +272,7 @@ private theorem early_vote_selected
       u ∈ (rho.sel (.proposer s) : Finset (Fin (Fintype.card V))) := by
   dsimp only
   intro y u k j g s x due hg hjk ℓ e hc ht
-  obtain ⟨g', tag, hg'⟩ := Simulation.projectedTrace_grouped S P rho hn hv proposer dg
+  obtain ⟨g', tag, hg'⟩ := Simulation.projectedTrace_grouped S epochOf rho hn hv proposer dg
     (Compose.projAC_callAt.mp hc.1)
   rw [ht] at hg'
   have hp : (S.params (pubOf E) hn).toParams.IsPublic
@@ -280,12 +280,12 @@ private theorem early_vote_selected
     ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
   have hphase : tag.phase ≤ 1 := by
     rcases lt_or_ge g' g with h | h
-    · exact Simulation.nativeTrace_phase_order S P rho hn _
-        (projectedTrace_node S P rho hn)
-        (projectedTrace_time S P rho hn)
-        (Simulation.projectedTrace_event S P rho hn)
-        (projectedTrace_pos S P rho hn)
-        (projectedTrace_label S P rho hn) proposer dg hv hp hg'.1 hg.1 h
+    · exact Simulation.nativeTrace_phase_order S epochOf rho hn _
+        (projectedTrace_node S epochOf rho hn)
+        (projectedTrace_time S epochOf rho hn)
+        (Simulation.projectedTrace_event S epochOf rho hn)
+        (projectedTrace_pos S epochOf rho hn)
+        (projectedTrace_label S epochOf rho hn) proposer dg hv hp hg'.1 hg.1 h
     · have hsame : g' = g := by
         have hstart := hg'.2.1
         have hend := hg.2.2
@@ -295,27 +295,27 @@ private theorem early_vote_selected
         omega
       subst g'
       obtain ⟨a, off, ea, ha, hga, _, hpa, hla⟩ :=
-        Simulation.nativeTrace_group_phase S P rho hn _
-        (projectedTrace_node S P rho hn)
-        (projectedTrace_time S P rho hn)
-        (Simulation.projectedTrace_event S P rho hn)
-        (projectedTrace_pos S P rho hn)
-        (projectedTrace_label S P rho hn) proposer dg hv hp hg.1
+        Simulation.nativeTrace_group_phase S epochOf rho hn _
+        (projectedTrace_node S epochOf rho hn)
+        (projectedTrace_time S epochOf rho hn)
+        (Simulation.projectedTrace_event S epochOf rho hn)
+        (projectedTrace_pos S epochOf rho hn)
+        (projectedTrace_label S epochOf rho hn) proposer dg hv hp hg.1
       obtain ⟨a', off', ea', ha', hga', _, hpa', hla'⟩ :=
-        Simulation.nativeTrace_group_phase S P rho hn _
-        (projectedTrace_node S P rho hn)
-        (projectedTrace_time S P rho hn)
-        (Simulation.projectedTrace_event S P rho hn)
-        (projectedTrace_pos S P rho hn)
-        (projectedTrace_label S P rho hn) proposer dg hv hp hg'.1
+        Simulation.nativeTrace_group_phase S epochOf rho hn _
+        (projectedTrace_node S epochOf rho hn)
+        (projectedTrace_time S epochOf rho hn)
+        (Simulation.projectedTrace_event S epochOf rho hn)
+        (projectedTrace_pos S epochOf rho hn)
+        (projectedTrace_label S epochOf rho hn) proposer dg hv hp hg'.1
       have hle : a ≤ a' := by
         by_contra! h
-        have hm := Simulation.nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        have hm := Simulation.nativeCutMap_mono S epochOf rho hn (Nat.succ_le_of_lt h)
         rw [Simulation.nativeCutMap_succ] at hm
         omega
       have hge : a' ≤ a := by
         by_contra! h
-        have hm := Simulation.nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        have hm := Simulation.nativeCutMap_mono S epochOf rho hn (Nat.succ_le_of_lt h)
         rw [Simulation.nativeCutMap_succ] at hm
         omega
       obtain rfl : a = a' := Nat.le_antisymm hle hge
@@ -325,25 +325,25 @@ private theorem early_vote_selected
   have hc' := hc
   rw [projectedTrace_projAC] at hc'
   obtain ⟨_, _, _, _, hsel, _, _⟩ :=
-    Simulation.nativeACTrace_slot_vote_in_early_group S P rho hn hv proposer dg hc'
+    Simulation.nativeACTrace_slot_vote_in_early_group S epochOf rho hn hv proposer dg hc'
       (by rw [Simulation.nativeACTrace_time_eq, ← projectedTrace_time]; exact ht)
       hg' hphase
   exact hsel
 
 set_option backward.isDefEq.respectTransparency false in
 theorem no_optimistic
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V)
     (hv : rho.ExecutionValid) (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
     (facts : SleepyKernel.HistoricalFacts law
-      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
-      b proposer dg H (projectedTrace S P rho hn) ini)
+      (Simulation.nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+      b proposer dg H (projectedTrace S epochOf rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K) :
-    let tr := projectedTrace S P rho hn
+    (hKB : CommitteeFacts (projectedTrace S epochOf rho hn) H K) :
+    let tr := projectedTrace S epochOf rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 →
     ∀ {m X}, tr.AcceptAt y m X → m < i →
@@ -356,20 +356,20 @@ theorem no_optimistic
   dsimp only
   intro y i s ℓ e hy hc hs m X hm hmi a k hav ha hkm z c C CV hz hck ho hf
   obtain ⟨_, _, _, hslot, _, _⟩ := id ho
-  change (S.params (pubOf E) hn).slot ((projectedTrace S P rho hn).time c) = s + 1 at hslot
+  change (S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time c) = s + 1 at hslot
   rcases sign_time facts hav ha hslot (facts.run.time_mono hck.le)
       ((facts.run.time_mono hkm.le).trans ((facts.run.time_mono hmi.le).trans
         (by rw [← hs]; exact (SleepyKernel.cast_head_fcRoot_at facts.run facts.acRun hy hc).2)))
       with ⟨ht, _⟩ | ht
-  · have ht' : (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts (s + 1 : Nat) := by
+  · have ht' : (projectedTrace S epochOf rho hn).time k = (S.params (pubOf E) hn).ts (s + 1 : Nat) := by
       rw [ht]; simp only [AC.ACParams.ts]; push_cast; ring
     obtain ⟨g, x, due, hg, _, _⟩ := facts.eventLaws.signing _ _ _ hav ha
     obtain ⟨p, hp⟩ := Finset.card_eq_one.mp
-      (Simulation.proposer_selection_card S P rho hn hv (s + 1))
+      (Simulation.proposer_selection_card S epochOf rho hn hv (s + 1))
     obtain ⟨u, hu, hall, j, hj, e', hv', hes⟩ := early_count facts hKB ht' hz hck ho hf p
       (by
         intro u j ℓj ej hjc hcj htj
-        have hsel := early_vote_selected S P rho hn hv proposer dg
+        have hsel := early_vote_selected S epochOf rho hn hv proposer dg
           (ht' ▸ hg) (hjc.trans hck.le) hcj htj
         rwa [hp, Finset.mem_singleton] at hsel)
     have hyK : y ∈ K.committee (s + 1) := by
@@ -384,9 +384,9 @@ theorem no_optimistic
       (hVoteAt_iff.2 ⟨hy, ℓ, hc⟩) (hes.trans hs.symm)).1
     omega
   · apply late_absurd facts hy hc hs hm hmi
-      (show (projectedTrace S P rho hn).time m = (S.params (pubOf E) hn).ts (s + 1 : Nat) +
+      (show (projectedTrace S epochOf rho hn).time m = (S.params (pubOf E) hn).ts (s + 1 : Nat) +
         (S.params (pubOf E) hn).Δ from by
-        have he : (projectedTrace S P rho hn).time k =
+        have he : (projectedTrace S epochOf rho hn).time k =
             (S.params (pubOf E) hn).ts (s + 1 : Nat) + (S.params (pubOf E) hn).Δ := by
           rw [ht]; simp only [AC.ACParams.ts]; push_cast; ring
         exact le_antisymm ((facts.run.time_mono hmi.le).trans
@@ -395,25 +395,25 @@ theorem no_optimistic
     intro j hg hj
     rw [projectedTrace_projAC] at hj
     obtain ⟨x, due, hg⟩ := hg
-    exact Simulation.projectedTrace_tick_first_call S P rho hn hv proposer dg hg hj
+    exact Simulation.projectedTrace_tick_first_call S epochOf rho hn hv proposer dg hg hj
 
 set_option backward.isDefEq.respectTransparency false in
 /-- An origin observed before the signing of a row held at an honest slot-`s + 1`
 vote has a label at most `s`, given the slot-`s + 1` committee bound over the
 first `2Δ` of that slot. -/
 theorem native_vote_origin_label_le
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
     (facts : SleepyKernel.HistoricalFacts law
-      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
-      b proposer dg H (projectedTrace S P rho hn) ini)
+      (Simulation.nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+      b proposer dg H (projectedTrace S epochOf rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K) :
-    let tr := projectedTrace S P rho hn
+    (hKB : CommitteeFacts (projectedTrace S epochOf rho hn) H K) :
+    let tr := projectedTrace S epochOf rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
       (∀ d, (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ d → d ≤ b →
@@ -434,24 +434,24 @@ theorem native_vote_origin_label_le
   by_contra hl
   have hle : (s : Int) + 1 ≤ (l : Int) := by exact_mod_cast Nat.lt_of_not_le hl
   rcases hRO with ⟨ℓR, ⟨_, _, htR, _⟩, _⟩ | hO
-  · change (projectedTrace S P rho hn).time c =
+  · change (projectedTrace S epochOf rho hn).time c =
       (S.params (pubOf E) hn).ts l + 6 * (S.params (pubOf E) hn).Δ at htR
     have hmul := mul_le_mul_of_nonneg_left hle hΔ.le
     simp only [AC.ACParams.ts] at htR hti
     push_cast at hti
     linarith
   · obtain ⟨_, _, _, hslot, _, _⟩ := id hO
-    change (S.params (pubOf E) hn).slot ((projectedTrace S P rho hn).time c) = l at hslot
-    have ht0 : (S.params (pubOf E) hn).ts l ≤ (projectedTrace S P rho hn).time c :=
+    change (S.params (pubOf E) hn).slot ((projectedTrace S epochOf rho hn).time c) = l at hslot
+    have ht0 : (S.params (pubOf E) hn).ts l ≤ (projectedTrace S epochOf rho hn).time c :=
       (AC.ts_le_iff_le_slot _ (facts.run.time_nonneg c) l).mpr (by rw [hslot])
     by_cases he : l = s + 1
     · rw [he] at ht0 hO
-      have ht2 : (projectedTrace S P rho hn).time c ≤
+      have ht2 : (projectedTrace S epochOf rho hn).time c ≤
           (S.params (pubOf E) hn).ts (s + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ := by
         linarith
       have hf := hBK _ ht0 (hmono.trans hib) ht2
       rw [hKB.hsize] at hf
-      exact no_optimistic S P rho hn hv proposer dg law b H ini facts K hKB
+      exact no_optimistic S epochOf rho hn hv proposer dg law b H ini facts K hKB
         hy hc hs hm hmi hav ha hkm hz hck hO hf
     · have hle2 : (s : Int) + 2 ≤ (l : Int) := by omega
       have hmul := mul_le_mul_of_nonneg_left hle2 hΔ.le
@@ -463,22 +463,22 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A row held at an honest vote retains its actual signing store and source.
 The source is genesis or below an origin whose label precedes the vote slot. -/
 theorem native_vote_row_source
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
     (facts : SleepyKernel.Facts law
-      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
-      b proposer dg H (projectedTrace S P rho hn) ini)
+      (Simulation.nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+      b proposer dg H (projectedTrace S epochOf rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
+    (hKB : CommitteeFacts (projectedTrace S epochOf rho hn) H K)
     (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
       (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
       d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
       2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
-    let tr := projectedTrace S P rho hn
+    let tr := projectedTrace S epochOf rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
     ∀ {X}, X ∈ (tr.state y i).fg.tree → ∀ {a : FG.Att (Fintype.card V)},
@@ -492,10 +492,10 @@ theorem native_vote_row_source
           ∃ C j, OriginBefore tr H C j i ∧ j ≤ s ∧ Anc (tr.HonestBlocksAt H) D C) := by
   dsimp only
   intro y i s ℓ e hy hc hs hib X hX a ha hav
-  have hi : ∀ q < i, (projectedTrace S P rho hn).time q ≤
-      (projectedTrace S P rho hn).time i := fun q hq => facts.run.time_mono hq.le
-  have hX' : X ∈ (((projectedTrace S P rho hn).upTo
-      ((projectedTrace S P rho hn).time i)).state y i).fg.tree := by
+  have hi : ∀ q < i, (projectedTrace S epochOf rho hn).time q ≤
+      (projectedTrace S epochOf rho hn).time i := fun q hq => facts.run.time_mono hq.le
+  have hX' : X ∈ (((projectedTrace S epochOf rho hn).upTo
+      ((projectedTrace S epochOf rho hn).time i)).state y i).fg.tree := by
     rw [Trace.upTo_state _ y hi]; exact hX
   rcases Compose.tree_casesWith (facts.run.upTo (facts.run.time_nonneg i)).toLocalRun hy hX' with
       rfl | ⟨m, hmi, hm⟩
@@ -510,7 +510,7 @@ theorem native_vote_row_source
     SleepyKernel.signed_source_entry facts (facts.run.time_nonneg i) hib (hi k hki) hav hk
   refine ⟨k, hki, D, E', hD, hE, hr, hED, hh, hT, ho.imp_right ?_⟩
   rintro ⟨C, j, hC, hDC⟩
-  have hj := native_vote_origin_label_le S P rho hn hv proposer dg law b H ini facts.historical
+  have hj := native_vote_origin_label_le S epochOf rho hn hv proposer dg law b H ini facts.historical
     K hKB hy hc hs hib (fun d h₁ h₂ h₃ => hBK (s + 1) d (Nat.zero_le _) h₁ h₂ h₃)
     hm hmi (facts.run.antitone (hi k hki) hav) hk hkm hC
   obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC
@@ -520,22 +520,22 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native source-label supplier for the frozen vote-frame kernel.
 The named target may be read in another store; the source remains `D`. -/
 theorem native_vote_frame_sources
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
     (facts : SleepyKernel.Facts law
-      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
-      b proposer dg H (projectedTrace S P rho hn) ini)
+      (Simulation.nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+      b proposer dg H (projectedTrace S epochOf rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
+    (hKB : CommitteeFacts (projectedTrace S epochOf rho hn) H K)
     (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
       (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
       d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
       2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
-    let tr := projectedTrace S P rho hn
+    let tr := projectedTrace S epochOf rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
     ∀ Z ∈ (tr.state y i).fg.tree, ∀ a ∈ Z.fgPayload, a.val ∈ H (tr.time i) →
@@ -546,13 +546,13 @@ theorem native_vote_frame_sources
   dsimp only
   intro y i s ℓ e hy hc hs hib Z hZ a ha hav B hB hBr
   obtain ⟨k, hki, D, B', hD, hB', hr, hBD, _, _, ho⟩ :=
-    native_vote_row_source S P rho hn hv proposer dg law b H ini facts K hKB hBK
+    native_vote_row_source S epochOf rho hn hv proposer dg law b H ini facts K hKB hBK
       hy hc hs hib hZ ha hav
-  have hit : ∀ q < i, (projectedTrace S P rho hn).time q ≤
-      (projectedTrace S P rho hn).time i := fun q hq => facts.run.time_mono hq.le
-  have hkt : ∀ q < k, (projectedTrace S P rho hn).time q ≤
-      (projectedTrace S P rho hn).time i := fun q hq => hit q (hq.trans hki)
-  have hDU : D ∈ (projectedTrace S P rho hn).HonestBlocksAt H :=
+  have hit : ∀ q < i, (projectedTrace S epochOf rho hn).time q ≤
+      (projectedTrace S epochOf rho hn).time i := fun q hq => facts.run.time_mono hq.le
+  have hkt : ∀ q < k, (projectedTrace S epochOf rho hn).time q ≤
+      (projectedTrace S epochOf rho hn).time i := fun q hq => hit q (hq.trans hki)
+  have hDU : D ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt H :=
     ⟨a.val, k, _, facts.run.time_nonneg i, hkt, hav, hD⟩
   obtain rfl : B' = B := facts.coherent.1
     ⟨a.val, k, _, facts.run.time_nonneg i, hkt, hav, hB'⟩
@@ -564,22 +564,22 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Historically authenticated rows retain a source below an origin preceding
 the vote slot, even if the signer has since been compromised. -/
 theorem native_historical_vote_frame_sources
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (S : Setup) (epochOf : Nat → Nat)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
     (facts : SleepyKernel.HistoricalFacts law
-      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
-      b proposer dg H (projectedTrace S P rho hn) ini)
+      (Simulation.nativeEventLabels S epochOf rho hn (projectedTrace S epochOf rho hn) proposer dg)
+      b proposer dg H (projectedTrace S epochOf rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
+    (hKB : CommitteeFacts (projectedTrace S epochOf rho hn) H K)
     (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
       (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
       d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
       2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
-    let tr := projectedTrace S P rho hn
+    let tr := projectedTrace S epochOf rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
     ∀ Z ∈ (tr.state y i).fg.tree, ∀ a ∈ Z.fgPayload,
@@ -590,7 +590,7 @@ theorem native_historical_vote_frame_sources
           ∃ C j, OriginBefore tr H C j i ∧ j ≤ s ∧ Anc (tr.HonestBlocksAt H) D C) := by
   dsimp only
   intro y i s ℓ e hy hc hs hib Z hZ a ha ⟨j, hji, hsig, hjH⟩ B hB hBr
-  let tr := projectedTrace S P rho hn
+  let tr := projectedTrace S epochOf rho hn
   have hit : ∀ q < i, tr.time q ≤ tr.time i := fun q hq => facts.run.time_mono hq.le
   have hZ' : Z ∈ ((tr.upTo (tr.time i)).state y i).fg.tree := by
     rw [Trace.upTo_state _ y hit]
@@ -622,7 +622,7 @@ theorem native_historical_vote_frame_sources
   refine ⟨D, hDU, hBD.mono (fun _ h =>
     ⟨a.val, k, tr.time k, facts.run.time_nonneg k, hkprefix, hkH, h⟩), ho.imp_right ?_⟩
   rintro ⟨C, l, hC, hDC⟩
-  have hl := native_vote_origin_label_le S P rho hn hv proposer dg law b H ini facts K hKB
+  have hl := native_vote_origin_label_le S epochOf rho hn hv proposer dg law b H ini facts K hKB
     hy hc hs hib (fun d h₁ h₂ h₃ => hBK (s + 1) d (Nat.zero_le _) h₁ h₂ h₃)
     hm hmi hkH hk hkm hC
   obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC

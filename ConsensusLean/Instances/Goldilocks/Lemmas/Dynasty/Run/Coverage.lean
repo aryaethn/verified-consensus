@@ -11,12 +11,12 @@ private theorem event_chains {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
     (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (v : V) (i : Nat) (e : Valset.TestEvent V)
     (he : (AsChainShape.execution S cfg M).eligibleTest r v i e) :
     e.previous.chain = e.candidate ∧ e.current.chain = e.candidate := by
   change e ∈ (AsChainShape.engineReadouts S
-    (fun n => (cfg.policies M n).toFGPolicy) V).consumed r v i at he
+    cfg.epochOf V).consumed r v i at he
   cases i with
   | zero => cases he
   | succ i =>
@@ -39,12 +39,12 @@ theorem tests_coverage_clean (S : Setup) (A : ContractAssumptions S)
     (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (a b : Valset.Source V)
-    (hab : (a, b) ∈ (AsChainShape.interface S (cfg.policies M)).tests r v i) :
-    let I := AsChainShape.interface S (cfg.policies M)
-    Valset.Bound M I r a ∧ Valset.Bound M I r b ∧ a.chain = b.chain ∧
+    (hab : (a, b) ∈ (AsChainShape.interface S cfg.epochOf).tests r v i) :
+    let I := AsChainShape.interface S cfg.epochOf
+    Valset.Bound I r a ∧ Valset.Bound I r b ∧ a.chain = b.chain ∧
       a.log = (M.installedPair (I.commitLog r a.chain.dropLast)).previous ∧
       b.log = (M.installedPair (I.commitLog r a.chain.dropLast)).current := by
   obtain ⟨e, he, eq⟩ := hab
@@ -70,19 +70,19 @@ theorem governing_bounds_clean (S : Setup) (A : ContractAssumptions S)
     (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     (s : Valset.Source V)
-    (hs : s ∈ (AsChainShape.interface S (cfg.policies M)).governing r v i) :
-    Valset.Bound M (AsChainShape.interface S (cfg.policies M)) r s := by
+    (hs : s ∈ (AsChainShape.interface S cfg.epochOf).governing r v i) :
+    Valset.Bound (AsChainShape.interface S cfg.epochOf) r s := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   simp only [AsChainShape.interface, AsChainShape.governing, dite_eq_left hn] at hs
   obtain ⟨p, hp, rfl⟩ := hs
   apply stored_source_bound S cfg C A K hC M hM r hn hv hcol v i hi hh
   have hr := Store.chains_replay
-    (Simulation.engine_reachable S (fun n => (cfg.policies M n).toFGPolicy) r.2 hn v i)
+    (Simulation.engine_reachable S cfg.epochOf r.2 hn v i)
   rcases hp with rfl | rfl
   · exact (replay_captured _ (hr _)).1
   · exact (replay_captured _ (hr _)).2.1
@@ -94,15 +94,15 @@ theorem read_bounds_clean (S : Setup) (A : ContractAssumptions S)
     (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     (g : Out) (s : Valset.Source V)
-    (hs : (AsChainShape.interface S (cfg.policies M)).onReadPath r g v i s) :
-    Valset.Bound M (AsChainShape.interface S (cfg.policies M)) r s := by
+    (hs : (AsChainShape.interface S cfg.epochOf).onReadPath r g v i s) :
+    Valset.Bound (AsChainShape.interface S cfg.epochOf) r s := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let P := fun n => cfg.epochOf
   simp only [AsChainShape.interface, AsChainShape.onReadPath, dite_eq_left hn] at hs
   obtain ⟨p, rfl, hp⟩ := hs
   apply stored_source_bound S cfg C A K hC M hM r hn hv hcol v i hi hh _ p

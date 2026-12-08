@@ -23,34 +23,34 @@ open Shape Goldilocks.AsChainShape Compose.Growing
 set_option backward.isDefEq.respectTransparency false in
 /-- Every held block above all old origins is viable at an honest proposal cut. -/
 theorem native_proposal_viable_of_old {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {s : Nat} {p : Fin (Fintype.card V)} {i : Nat}
     (hp : run.2.key p ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i))
+      ((projectedTrace S epochOf run.2 hn).time i))
     {ℓ : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
-    (hc : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.CallAt p i ℓ)
+    (hc : (projectedTrace S epochOf run.2 hn).projAC.CallAt p i ℓ)
     (hcall : ℓ.call = .proposal)
-    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+    (hti : (projectedTrace S epochOf run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts s)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon)
     {B : Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state p i).fg.tree)
-    (hold : ∀ O, OldOrigin (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hB : B ∈ ((projectedTrace S epochOf run.2 hn).state p i).fg.tree)
+    (hold : ∀ O, OldOrigin (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) s O →
-      Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun t => {x | run.2.key x ∉ run.2.faultyAt t})) O B) :
-    ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state p i).fg.IsViable B := by
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    ((projectedTrace S epochOf run.2 hn).state p i).fg.IsViable B := by
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
+  let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {x | run.2.key x ∉ run.2.faultyAt t}
   have hi : ∀ k < i, tr.time k ≤ tr.time i := fun _ h => facts.run.time_mono h.le
   have sub : (tr.state p i).fg.tree ⊆ tr.HonestBlocksAt H :=
@@ -58,14 +58,14 @@ theorem native_proposal_viable_of_old {V : Type} [Fintype V] [DecidableEq V]
   have hfK := hBK.twoK s (tr.time i) (Nat.zero_le _) hti.ge hib
     (by rw [hti]; linarith [(S.params (Model.pubOf run.1) hn).toParams.hΔ])
   rw [hKB.hsize] at hfK
-  have hno := projected_proposal_no_optimistic S (fun n => (P n).toFGPolicy) run.2 hn hv
+  have hno := projected_proposal_no_optimistic S epochOf run.2 hn hv
     _ (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot) facts.acRun hKB.hP hc hcall hti hfK
   refine SleepyKernel.held_viable_of_rows facts (facts.run.time_nonneg i) hib hi hp
     (fun a => ∃ j < i, tr.SignAt a.val j a ∧ a.val ∈ H (tr.time j))
     (facts.cache_rows (facts.run.time_nonneg i) hib hi hp) ?_ hB ?_
   · intro E hE W hW hEW hlt
     obtain ⟨Z, hZ, a, ha, hsigned, _, haT⟩ :=
-      native_left_signed_row S P run hn hv hcol ahead hahead hb p i (tr.time i)
+      native_left_signed_row S epochOf run hn hv hcol ahead hahead hb p i (tr.time i)
         (facts.run.time_nonneg i) hi hp hW hEW hlt
     exact ⟨Z, hZ, a, ha, hsigned, haT⟩
   · intro Z hZ a ha ⟨j, hji, hsig, hjH⟩ E hE hEr
@@ -84,32 +84,32 @@ theorem native_proposal_viable_of_old {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 /-- The native proposal frame's suffix above every old origin consists of viable heads. -/
 theorem native_proposal_suffix_viable {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {K : AC.CommitteeDict (Fintype.card V)}
-    (hKB : CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hKB : CommitteeFacts (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hBK : CommitteeBoundsFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) K 0 run.2.horizon)
     {s : Nat} {p : Fin (Fintype.card V)} {i : Nat}
     (hp : run.2.key p ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i))
+      ((projectedTrace S epochOf run.2 hn).time i))
     {ℓ : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
-    (hc : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.CallAt p i ℓ)
+    (hc : (projectedTrace S epochOf run.2 hn).projAC.CallAt p i ℓ)
     (hcall : ℓ.call = .proposal)
-    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+    (hti : (projectedTrace S epochOf run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts s)
-    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
+    (hib : (projectedTrace S epochOf run.2 hn).time i ≤ run.2.horizon)
     {D X : Blk (S.params (Model.pubOf run.1) hn)} (hD : D ∈ ℓ.frame.tree)
-    (hold : ∀ O, OldOrigin (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+    (hold : ∀ O, OldOrigin (projectedTrace S epochOf run.2 hn)
       (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) s O →
-      Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
         (fun t => {x | run.2.key x ∉ run.2.faultyAt t})) O D)
     (hDX : ℓ.frame.Anc D X) : X ∈ ℓ.frame.viableHeads := by
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
   obtain ⟨_, hΦU⟩ := SleepyKernel.frameIn_at facts.run facts.acRun hp hc
   have hX : X ∈ ℓ.frame.tree := by
     by_cases h : D = X
@@ -118,7 +118,7 @@ theorem native_proposal_suffix_viable {V : Type} [Fintype V] [DecidableEq V]
   have hDXU := hDX.mono hΦU
   have hX' := hX
   rw [SleepyKernel.frame_of_projAC_at facts.run hp hc] at hX' ⊢
-  exact ⟨hX'.1, hX'.2, native_proposal_viable_of_old S P run hn hv hcol ahead hahead hb
+  exact ⟨hX'.1, hX'.2, native_proposal_viable_of_old S epochOf run hn hv hcol ahead hahead hb
     hKB hBK hp hc hcall hti hib hX'.1 (fun O hO => (hold O hO).trans hDXU)⟩
 
 end Consensus.Goldilocks.Dynasty

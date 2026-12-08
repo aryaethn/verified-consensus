@@ -20,27 +20,27 @@ open Shape Goldilocks.AsChainShape ProtocolBlocks
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem native_cache_boundary_row {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
-    (hk : ∀ q < k, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t) (root : Nat)
     {h : Nat} (h1 : 1 ≤ h)
-    (hh : h < (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.σ root).h) :
-    ∃ W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+    (hh : h < (((projectedTrace S epochOf run.2 hn).state y k).fg.σ root).h) :
+    ∃ W ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree,
       ∃ a ∈ W.fgPayload, run.2.key a.val ∉ run.2.faultyAt run.2.horizon ∧ a.h = h := by
-  let st := ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg
+  let st := ((Simulation.nativeTrace S epochOf run.2 hn).state y k).fg
   let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)).toFGPolicy }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
   let exe := FGExecution.dynasty gp
-  have hr := Simulation.nativeTrace_store_reachable S (fun n => (P n).toFGPolicy) run.2 hn y k
+  have hr := Simulation.nativeTrace_store_reachable S epochOf run.2 hn y k
   have replay : exe.replay ((st.chains root).map (Store.blockView AsChainShape.encodeAC)) =
       some (st.chainState root) :=
     (FGExecution.dynasty_replay _ _).trans (Store.chains_replay hr root)
   have held : ∀ b ∈ (st.chains root).map (Store.blockView AsChainShape.encodeAC),
-      ∃ W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+      ∃ W ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree,
         Store.blockView AsChainShape.encodeAC W = b := by
     intro b hb
     obtain ⟨W, hW, rfl⟩ := List.mem_map.mp hb
@@ -52,7 +52,7 @@ private theorem native_cache_boundary_row {V : Type} [Fintype V] [DecidableEq V]
       ∀ Q, ((QuorumFamily.installed _).model (exe.index s)).Q Q →
         ∃ v ∈ Q, run.2.key v ∉ run.2.faultyAt run.2.horizon := by
     intro d b s hp hs Q hQ
-    apply native_step_prefix_honest S P run hn hv hb y k t ht hk hy
+    apply native_step_prefix_honest S epochOf run hn hv hb y k t ht hk hy
       (chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC))
       (pre := d) (b := b) ?_ ?_ hp ?_ held Q hQ
     · rw (config := { transparency := .default }) [← FGExecution.dynasty_replay gp _, replay]
@@ -68,50 +68,50 @@ private theorem native_cache_boundary_row {V : Type} [Fintype V] [DecidableEq V]
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem native_hmax_boundary_row {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
-    (hk : ∀ q < k, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {h : Nat} (h1 : 1 ≤ h)
-    (hh : h < ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.hmax) :
-    ∃ W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+    (hh : h < ((projectedTrace S epochOf run.2 hn).state y k).fg.hmax) :
+    ∃ W ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree,
       ∃ a ∈ W.fgPayload, run.2.key a.val ∉ run.2.faultyAt run.2.horizon ∧ a.h = h := by
-  have hr := Simulation.nativeTrace_store_reachable S (fun n => (P n).toFGPolicy) run.2 hn y k
+  have hr := Simulation.nativeTrace_store_reachable S epochOf run.2 hn y k
   obtain ⟨_, _, _, _, _, ⟨C, hC, hc⟩, _⟩ := Store.cache_invariants hr
-  apply native_cache_boundary_row S P run hn hv hb y k t ht hk hy C.root h1
+  apply native_cache_boundary_row S epochOf run hn hv hb y k t ht hk hy C.root h1
   rw [projectedTrace_state, Simulation.project_eq, hc]
   rw [projectedTrace_state, Simulation.project_eq] at hh
   exact hh
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem native_sign_height {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
-    (hs : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt y k a) :
+    (hs : (projectedTrace S epochOf run.2 hn).SignAt y k a) :
     ∃ root, a.h =
-      (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.σ root).h := by
+      (((projectedTrace S epochOf run.2 hn).state y k).fg.σ root).h := by
   obtain ⟨C, hc⟩ := hs
-  have hcn := (projectedTrace_callAt S (fun n => (P n).toFGPolicy) run.2 hn _ _ _).mp hc
-  have hfg := (Simulation.nativeFGTrace_callAt S (fun n => (P n).toFGPolicy) run.2 hn
+  have hcn := (projectedTrace_callAt S epochOf run.2 hn _ _ _).mp hc
+  have hfg := (Simulation.nativeFGTrace_callAt S epochOf run.2 hn
     y k (.attest C (some a))).mpr hcn
-  have hl := Simulation.nativeFGTrace_exec S (fun n => (P n).toFGPolicy) run.2 hn hfg.2
+  have hl := Simulation.nativeFGTrace_exec S epochOf run.2 hn hfg.2
   rw [hfg.1, Simulation.nativeFGTrace_state] at hl
   change _ ∧ _ at hl
   cases he :
-      (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.toStore.attest
-      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).record y C) with
+      (((Simulation.nativeTrace S epochOf run.2 hn).state y k).fg.toStore.attest
+      ((Simulation.nativeTrace S epochOf run.2 hn).state y k).record y C) with
   | none => simp only [he] at hl; cases hl.2.1
   | some ar =>
     obtain ⟨b, rec⟩ := ar
     simp only [he, Option.some.injEq] at hl
     obtain ⟨rfl, _⟩ := hl.2
     have hh := (FG.Record.createAtt_some he).2.2.1
-    refine ⟨(((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.σ
+    refine ⟨(((Simulation.nativeTrace S epochOf run.2 hn).state y k).fg.σ
       C.root).Th, ?_⟩
     rw [projectedTrace_state, Simulation.project_eq]
     exact hh
@@ -120,31 +120,31 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A real signature above a positive boundary supplies an actual held row at
 that boundary, honest both at the reference time and at this signing cut. -/
 theorem native_signed_boundary_row {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
     (z : Time) (hz : z ≤ run.2.horizon) {h : Nat} (h1 : 1 ≤ h)
     {y : Fin (Fintype.card V)} {k : Nat} {att : FG.Att (Fintype.card V)}
     (hy : run.2.key y ∉ run.2.faultyAt
-      (max z ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)))
-    (hs : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt y k att)
+      (max z ((projectedTrace S epochOf run.2 hn).time k)))
+    (hs : (projectedTrace S epochOf run.2 hn).SignAt y k att)
     (hh : h < att.h) :
-    ∃ W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+    ∃ W ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree,
       ∃ a ∈ W.fgPayload, run.2.key a.val ∉ run.2.faultyAt
-        (max z ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)) ∧ a.h = h := by
-  obtain ⟨root, he⟩ := native_sign_height S P run hn hs
+        (max z ((projectedTrace S epochOf run.2 hn).time k)) ∧ a.h = h := by
+  obtain ⟨root, he⟩ := native_sign_height S epochOf run hn hs
   obtain ⟨C, hc⟩ := hs
-  have hcn := (projectedTrace_callAt S (fun n => (P n).toFGPolicy) run.2 hn _ _ _).mp hc
-  have haw := Simulation.nativeTrace_awake_of_call S (fun n => (P n).toFGPolicy) run.2 hn hv hcn
+  have hcn := (projectedTrace_callAt S epochOf run.2 hn _ _ _).mp hc
+  have haw := Simulation.nativeTrace_awake_of_call S epochOf run.2 hn hv hcn
   rw [Simulation.nativeTrace_awake_iff] at haw
-  have ht := Simulation.nativeTrace_time_nonneg S (fun n => (P n).toFGPolicy) run.2 hn hv k
-  have hm := Simulation.nativeTrace_time_mono S (fun n => (P n).toFGPolicy) run.2 hn hv
+  have ht := Simulation.nativeTrace_time_nonneg S epochOf run.2 hn hv k
+  have hm := Simulation.nativeTrace_time_mono S epochOf run.2 hn hv
   have hy' : run.2.key y ∉ run.2.faultyAt
-      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k) := by
+      ((Simulation.nativeTrace S epochOf run.2 hn).time k) := by
     rw [projectedTrace_time] at hy
     exact fun hf => hy (run.2.faultyAt_mono (le_max_right _ _) hf)
-  obtain ⟨W, hW, a, ha, hav, hah⟩ := native_cache_boundary_row S P run hn hv hb y k _ ht
+  obtain ⟨W, hW, a, ha, hav, hah⟩ := native_cache_boundary_row S epochOf run hn hv hb y k _ ht
     (fun q hq => hm hq.le) hy' root h1 (by rwa [← he])
   refine ⟨W, hW, a, ha, ?_, hah⟩
   intro hf
@@ -157,23 +157,23 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A high native frontier supplies an actual held row at the positive boundary.
 The observation is bounded, but no constant registry or stock replay is used. -/
 theorem native_frontier_boundary_row {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
-    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S epochOf) run)
     (z : Time) (hz : z ≤ run.2.horizon) {h : Nat} (h1 : 1 ≤ h)
     {y : Fin (Fintype.card V)} {k : Nat}
     (hy : run.2.key y ∉ run.2.faultyAt
-      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k))
-    (hk : ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k) ≤ run.2.horizon)
-    (hh : h < ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.hmax) :
-    ∃ W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+      ((projectedTrace S epochOf run.2 hn).time k))
+    (hk : ((projectedTrace S epochOf run.2 hn).time k) ≤ run.2.horizon)
+    (hh : h < ((projectedTrace S epochOf run.2 hn).state y k).fg.hmax) :
+    ∃ W ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree,
       ∃ a ∈ W.fgPayload, run.2.key a.val ∉ run.2.faultyAt
-        (max z ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)) ∧ a.h = h := by
-  have ht := Simulation.nativeTrace_time_nonneg S (fun n => (P n).toFGPolicy) run.2 hn hv k
-  have hm := Simulation.nativeTrace_time_mono S (fun n => (P n).toFGPolicy) run.2 hn hv
+        (max z ((projectedTrace S epochOf run.2 hn).time k)) ∧ a.h = h := by
+  have ht := Simulation.nativeTrace_time_nonneg S epochOf run.2 hn hv k
+  have hm := Simulation.nativeTrace_time_mono S epochOf run.2 hn hv
   rw [projectedTrace_time] at hy
-  obtain ⟨W, hW, a, ha, hav, hah⟩ := native_hmax_boundary_row S P run hn hv hb y k _ ht
+  obtain ⟨W, hW, a, ha, hav, hah⟩ := native_hmax_boundary_row S epochOf run hn hv hb y k _ ht
     (fun q hq => hm hq.le) hy h1 hh
   exact ⟨W, hW, a, ha, fun hf => hav (run.2.faultyAt_mono (max_le hz hk) hf), hah⟩
 

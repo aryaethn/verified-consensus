@@ -62,7 +62,7 @@ theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg M cap)
     linarith [Q.params.toParams.hΔ]
   obtain ⟨s, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hrpos)
   let r := s + 1
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let tr := Q.trace
   let H := fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -196,13 +196,13 @@ theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg M cap)
     (hj : Q.trace.time j ≤ hi) (hB : B ∈ ell.frame.tree) :
     AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
       AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let policy := fun n => cfg.epochOf
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
     (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
   obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
@@ -235,7 +235,7 @@ theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
     B ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F B ∧
       B ∈ ell.frame.viableHeads ∧ B ∈ ell.frame.viableTree ell.frame.tree ∧
         ell.frame.viableAncestor B = B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hd := Q.params.toParams.hΔ
   have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
     (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
@@ -243,12 +243,12 @@ theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
     (AC.ts_le_iff Q.params).mpr (by exact_mod_cast hur)
   have hgu : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
   obtain ⟨_, hnet, _, _, _, _, hnr, hhorizon⟩ := final_native_regime Q hdl
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
     (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
@@ -287,7 +287,7 @@ theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ ∧
       B ∈ ell.frame.viableTree ell.frame.tree ∧
       ell.frame.viableAncestor B = B ∧ B ∈ ell.frame.viableHeads := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hd := Q.params.toParams.hΔ
   have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
     (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
@@ -363,13 +363,13 @@ theorem final_warm_update_no_veto (Q : HealthyQueryAt S A V cfg M cap)
     (hB : B ∈ ell.frame.tree) :
     ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y i).locks ell.frame
       (Q.trace.time i) B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let policy := fun n => cfg.epochOf
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
     (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
   obtain ⟨q, _, ho, hta, _⟩ := final_honest_proposal_source Q hp
@@ -419,17 +419,17 @@ theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg M cap)
       Q.trace p q (q + 1) X)
     (ht : Q.trace.time (q + 1) = Q.params.ts x) (hcut : Q.trace.time (q + 1) ≤ hi) :
     let st := ((Simulation.nativeTrace S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+      cfg.epochOf Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hΔ := Q.params.toParams.hΔ
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   obtain ⟨-, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
   have hN : Q.params.ts x ≤ hi := ht ▸ hcut
@@ -511,13 +511,13 @@ theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
       AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = r →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
   have hd := Q.params.toParams.hΔ
@@ -585,7 +585,7 @@ theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg M cap)
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D ∧
       lo ≤ Q.trace.time j ∧ B ∈ ell.frame.viableHeads := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
@@ -634,12 +634,12 @@ theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg M cap)
         ring
       exact final_warm_update_no_veto Q hdl (win.mono hls le_rfl) hm hwarm
         (ht ▸ hj) hp hy hu.1 ht hBt
-    · let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    · let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
         Q.noCollision Q.observationBudget
       have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
         (by funext y i pair q root j
-            exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+            exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
               Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
       obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
       obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp

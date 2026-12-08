@@ -141,17 +141,17 @@ private theorem recordOwnCuts_eq_nil_of_no_admission (st : AsChainShape.State sp
 open Shape
 open Consensus.Model (pubOf protoOf)
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 theorem releaseCuts_eq_nil_of_no_admission (k : Model.Key (pubOf E))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs
-    (h : deliveryTag (releaseCuts S P rho hn k nd cs) = none) :
-    releaseCuts S P rho hn k nd cs = [] := by
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
+    (h : deliveryTag (releaseCuts S epochOf rho hn k nd cs) = none) :
+    releaseCuts S epochOf rho hn k nd cs = [] := by
   induction cs generalizing nd with
-  | nil => exact releaseCuts_nil S P rho hn k nd
+  | nil => exact releaseCuts_nil S epochOf rho hn k nd
   | cons c cs ih =>
     rw [releaseCuts_cons] at h ⊢
     split at h
@@ -165,10 +165,10 @@ theorem releaseCuts_eq_nil_of_no_admission (k : Model.Key (pubOf E))
 
 omit [DecidableEq V] in
 theorem dutyCuts_poll_eq_nil_of_no_admission (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) t
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) t
     (hd : (nd.st.1 hn).envelope.fgDue = false)
-    (h : deliveryTag (dutyCuts S P rho hn v nd (.poll t)) = none) :
-    dutyCuts S P rho hn v nd (.poll t) = [] := by
+    (h : deliveryTag (dutyCuts S epochOf rho hn v nd (.poll t)) = none) :
+    dutyCuts S epochOf rho hn v nd (.poll t) = [] := by
   rw (config := { transparency := .default }) [dutyCuts_eq] at h ⊢
   dsimp only at h ⊢
   split at h
@@ -177,45 +177,45 @@ theorem dutyCuts_poll_eq_nil_of_no_admission (v : V)
     obtain ⟨hc, ht⟩ := no_admission_append h
     rw [actCuts_poll] at hc ⊢
     rw [pollCuts_eq_nil_of_no_admission _ _ hd hc,
-      releaseCuts_eq_nil_of_no_admission S P rho hn _ _ _ ht, List.nil_append]
+      releaseCuts_eq_nil_of_no_admission S epochOf rho hn _ _ _ ht, List.nil_append]
   · rename_i hr
     rw [ite_eq_right hr]
 
 omit [DecidableEq V] in
 theorem engineDeliveryCuts_eq_nil_of_no_admission (v : V) t
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) o
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) o
     (ht : 0 ≤ t) (hd : (nd.st.1 hn).envelope.fgDue = false)
-    (h : deliveryTag (engineDeliveryCuts S P rho hn v t nd o) = none) :
-    engineDeliveryCuts S P rho hn v t nd o = [] := by
+    (h : deliveryTag (engineDeliveryCuts S epochOf rho hn v t nd o) = none) :
+    engineDeliveryCuts S epochOf rho hn v t nd o = [] := by
   rw [engineDeliveryCuts_eq] at h ⊢
   obtain ⟨hr, hdut⟩ := no_admission_append h
   rw [visitCuts_eq_nil_of_no_admission _ _ _ _ hr, List.nil_append]
   rw [dutiesGossipCuts_eq] at hdut ⊢
   dsimp only at hdut ⊢
   obtain ⟨hds, hg⟩ := no_admission_append hdut
-  rw [releaseCuts_eq_nil_of_no_admission S P rho hn _ _ _ hg, List.append_nil]
-  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+  rw [releaseCuts_eq_nil_of_no_admission S epochOf rho hn _ _ _ hg, List.append_nil]
+  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties
       t =
       [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
   rw (config := { transparency := .default })
     [hlist, dutiesCuts_cons, dutiesCuts_nil, List.append_nil] at hds ⊢
-  apply dutyCuts_poll_eq_nil_of_no_admission S P rho hn v _ _ _ hds
+  apply dutyCuts_poll_eq_nil_of_no_admission S epochOf rho hn v _ _ _ hds
   exact (process_due (nd.st.1 hn) o _).trans hd
 
 theorem timedDelivery_has_admission (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
-    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some (.deliver v o t))
-    (hne : timedCutsAt S P rho hn v i ≠ []) :
-    ∃ tag, deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag := by
+    (hne : timedCutsAt S epochOf rho hn v i ≠ []) :
+    ∃ tag, deliveryTag ((timedCutsAt S epochOf rho hn v i).map Prod.snd) = some tag := by
   apply Option.ne_none_iff_exists'.mp
   intro h
-  have hl := timedCutsAt_labels S P rho hn he
-  change (timedCutsAt S P rho hn v i).map Prod.snd = _ at hl
+  have hl := timedCutsAt_labels S epochOf rho hn he
+  change (timedCutsAt S epochOf rho hn v i).map Prod.snd = _ at hl
   rw [hl, engineEventCuts_deliver] at h
   simp only [Model.Event.node, ite_true] at h
-  have hz := engineDeliveryCuts_eq_nil_of_no_admission S P rho hn v t _ o
-    (hv.in_horizon _ (List.mem_of_getElem? he)).1 (engine_outbox_due S P rho hn hv v i).2 h
-  have hmap : (timedCutsAt S P rho hn v i).map Prod.snd = [] := by
+  have hz := engineDeliveryCuts_eq_nil_of_no_admission S epochOf rho hn v t _ o
+    (hv.in_horizon _ (List.mem_of_getElem? he)).1 (engine_outbox_due S epochOf rho hn hv v i).2 h
+  have hmap : (timedCutsAt S epochOf rho hn v i).map Prod.snd = [] := by
     rw [hl, engineEventCuts_deliver]
     simp only [Model.Event.node, ite_true, hz]
   exact hne (List.map_eq_nil_iff.mp hmap)

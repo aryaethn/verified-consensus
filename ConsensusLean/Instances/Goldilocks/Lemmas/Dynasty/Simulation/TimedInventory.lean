@@ -66,46 +66,46 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Publication suppliers only need to cover admitted payloads in the actual native prefix. -/
 theorem native_prefix_attInventory (v : V) (i : Nat)
     (available : Wire (Fintype.card V) S.vote → Prop)
-    (hc : ∀ tc ∈ timedNativePrefix S P rho hn v i, CutAttAvailable available tc.2) :
-    AttInventory available (stateAt S P rho hn v i).fg := by
-  have h := attInventory_timedFold (rho.ownKey v) (stateAt S P rho hn v 0).node
-    (timedNativePrefix S P rho hn v i) (attInventory_init available _) hc
-  rwa [foldl_timedNativePrefix S P rho hn v i] at h
+    (hc : ∀ tc ∈ timedNativePrefix S epochOf rho hn v i, CutAttAvailable available tc.2) :
+    AttInventory available (stateAt S epochOf rho hn v i).fg := by
+  have h := attInventory_timedFold (rho.ownKey v) (stateAt S epochOf rho hn v 0).node
+    (timedNativePrefix S epochOf rho hn v i) (attInventory_init available _) hc
+  rwa [foldl_timedNativePrefix S epochOf rho hn v i] at h
 
 /-- Inventory at an indexed micro-cut follows the same native prefix, not an engine replay. -/
 theorem native_micro_attInventory (v : V) (i k : Nat)
     (available : Wire (Fintype.card V) S.vote → Prop)
-    (hp : ∀ tc ∈ timedNativePrefix S P rho hn v i, CutAttAvailable available tc.2)
-    (hc : ∀ tc ∈ (timedCutsAt S P rho hn v i).take k, CutAttAvailable available tc.2) :
-    AttInventory available (timedMicroState S P rho hn v i k).fg := by
+    (hp : ∀ tc ∈ timedNativePrefix S epochOf rho hn v i, CutAttAvailable available tc.2)
+    (hc : ∀ tc ∈ (timedCutsAt S epochOf rho hn v i).take k, CutAttAvailable available tc.2) :
+    AttInventory available (timedMicroState S epochOf rho hn v i k).fg := by
   rw [timedMicroState_eq, timedNativeState_eq]
-  exact attInventory_timedFold _ _ _ (native_prefix_attInventory S P rho hn v i available hp) hc
+  exact attInventory_timedFold _ _ _ (native_prefix_attInventory S epochOf rho hn v i available hp) hc
 
 omit [DecidableEq V] in
 /-- A selected duty's actual admission fold supplies the inventory at its next boundary. -/
 theorem duty_attInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     (available : Wire (Fintype.card V) S.vote → Prop)
     (h : AttInventory available (nd.st.1 hn).fg)
-    (hc : ∀ c ∈ dutyCuts S P rho hn v nd d, CutAttAvailable available c) :
+    (hc : ∀ c ∈ dutyCuts S epochOf rho hn v nd d, CutAttAvailable available c) :
     AttInventory available ((rho.dutyStep v nd d).1.st.1 hn).fg := by
   have hf := attInventory_timedFold (nd.st.1 hn).envelope.self (nd.st.1 hn).node
-    ((dutyCuts S P rho hn v nd d).map fun c => ((nd.st.1 hn).envelope.now, c)) h
+    ((dutyCuts S epochOf rho hn v nd d).map fun c => ((nd.st.1 hn).envelope.now, c)) h
     (by
       intro tc hmem
       obtain ⟨c, hsource, heq⟩ := List.mem_map.mp hmem
       subst tc
       exact hc c hsource)
   rw [List.foldl_map] at hf
-  rwa [foldl_dutyCuts S P rho hn v nd d] at hf
+  rwa [foldl_dutyCuts S epochOf rho hn v nd d] at hf
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

@@ -25,7 +25,7 @@ variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [Decidab
 query is matured, and the reader is ready at an actual cut no earlier than the query. -/
 structure HealthyQueryAt (cap : Capability) where
   run : (WSys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).Run
+    cfg.epochOf) V).Run
   hn : 1 ≤ Fintype.card V
   index : (goldilocksContract A (contract_coefficients S A)).Idx
   gst : Time
@@ -37,31 +37,31 @@ structure HealthyQueryAt (cap : Capability) where
   noCollision : ¬ run.2.HashCollision
   observationBudget : Valset.FGObservationBudget
     (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V)
-    (AsChainShape.interface S (cfg.policies M)) run
+      cfg.epochOf) V)
+    (AsChainShape.interface S cfg.epochOf) run
   healthy : (WSys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).Healthy
+    cfg.epochOf) V).Healthy
       (shapeProgress (Shape.unweighted (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy))) V).toExternal
+        cfg.epochOf)) V).toExternal
       (goldilocksContract A (contract_coefficients S A)) gst run
   progress : (WSys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).prog
+    cfg.epochOf) V).prog
       (shapeProgress (Shape.unweighted (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy))) V)
+        cfg.epochOf)) V)
       (goldilocksContract A (contract_coefficients S A)) cap index
       ((WSys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).ready
+        cfg.epochOf) V).ready
         (goldilocksContract A (contract_coefficients S A)) gst run) stop run
   stop_bounded : stop ≤ run.2.horizon
   mature : (WSys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).heal
+    cfg.epochOf) V).heal
       (goldilocksContract A (contract_coefficients S A)) cap index gst run ≤ query
   query_stop : query ≤ stop
   cut_bound : cut ≤ run.2.events.length
   query_deadline : query ≤ run.2.cutTime cut
   ready : run.2.point.Ready
     ((WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
+      cfg.epochOf) V).cDur
       (goldilocksContract A (contract_coefficients S A)) run) reader (run.2.cutTime cut)
 
 namespace HealthyQueryAt
@@ -70,10 +70,10 @@ variable {S A V cfg M} {cap : Capability} (Q : HealthyQueryAt S A V cfg M cap)
 abbrev params := S.params (Model.pubOf Q.run.1) Q.hn
 
 noncomputable abbrev trace := projectedTrace S
-  (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+  cfg.epochOf Q.run.2 Q.hn
 
 noncomputable abbrev readerCut := Simulation.nativeCutMap S
-  (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.cut
+  cfg.epochOf Q.run.2 Q.hn Q.cut
 
 noncomputable abbrev readerKey := Q.run.2.key.symm Q.reader
 
@@ -98,9 +98,9 @@ theorem deadline_bounded : Q.deadline ≤ Q.run.2.horizon :=
 /-- A held block's decoded public time is its actual slot time. -/
 theorem blockTime_eq {B : Blk Q.params}
     (hb : ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.blocks B.root = some B) :
-    AsChainShape.blockTime S (cfg.policies M) Q.run B.root =
+    AsChainShape.blockTime S cfg.epochOf Q.run B.root =
       Q.params.toParams.slotTime B.slot := by
-  have slot := (Binding.decoder_fields S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+  have slot := (Binding.decoder_fields S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
     Q.reader Q.cut Q.cut_bound Q.ready.1 hb).2.1
   simp only [AsChainShape.blockTime, dite_eq_left Q.hn, slot]
 

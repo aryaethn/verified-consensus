@@ -73,8 +73,8 @@ theorem forward_visit_block_call (st : AsChainShape.State sp R binding)
     exact ⟨acc, List.mem_append_right _ (List.mem_of_getElem? hc)⟩
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Actual receipt of a timely carrier supplies an indexed native block call
@@ -87,30 +87,30 @@ theorem received_forward_block_between (hv : rho.ExecutionValid)
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
       some (x, t, p, B))
     (htu : t ≤ u) (hud : u < D) (hir : i < r) :
-    ∃ k < nativeCutMap S P rho hn r, t ≤ (projectedTrace S P rho hn).time k ∧
-      (projectedTrace S P rho hn).BlockCallAt (rho.ownKey v) k B ∧
-      (projectedTrace S P rho hn).time k < D := by
-  obtain ⟨acc, hc⟩ := forward_visit_block_call (stateAt S P rho hn v i)
-    _ _ hd ((receipt_clock_eq S P rho hn hv he).symm ▸ htu)
+    ∃ k < nativeCutMap S epochOf rho hn r, t ≤ (projectedTrace S epochOf rho hn).time k ∧
+      (projectedTrace S epochOf rho hn).BlockCallAt (rho.ownKey v) k B ∧
+      (projectedTrace S epochOf rho hn).time k < D := by
+  obtain ⟨acc, hc⟩ := forward_visit_block_call (stateAt S epochOf rho hn v i)
+    _ _ hd ((receipt_clock_eq S epochOf rho hn hv he).symm ▸ htu)
   obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp hc
-  have hcut : (timedCutsAt S P rho hn v i)[q]? = some (u, .fg (.block B acc)) := by
-    rw [timedCutsAt_deliver S P rho hn v i u o he]
+  have hcut : (timedCutsAt S epochOf rho hn v i)[q]? = some (u, .fg (.block B acc)) := by
+    rw [timedCutsAt_deliver S epochOf rho hn v i u o he]
     rw [List.getElem?_map,
       List.getElem?_append_left (List.getElem?_eq_some_iff.mp hq).1, hq]
-    rw [receipt_clock_eq S P rho hn hv he]
+    rw [receipt_clock_eq S epochOf rho hn hv he]
     rfl
-  have hat := nativeTrace_at S P rho hn he hcut
-  have hlen : nativeCutMap S P rho hn i + q < nativeCutMap S P rho hn (i + 1) := by
-    rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+  have hat := nativeTrace_at S epochOf rho hn he hcut
+  have hlen : nativeCutMap S epochOf rho hn i + q < nativeCutMap S epochOf rho hn (i + 1) := by
+    rw [nativeCutMap_succ, nativeEventAddresses_length S epochOf rho hn he]
     dsimp only [Model.Event.node]
     have := (List.getElem?_eq_some_iff.mp hcut).1
     omega
-  have htime : (projectedTrace S P rho hn).time (nativeCutMap S P rho hn i + q) = u := by
+  have htime : (projectedTrace S epochOf rho hn).time (nativeCutMap S epochOf rho hn i + q) = u := by
     rw [projectedTrace_time]
     exact hat.2.1
-  refine ⟨_, hlen.trans_le (nativeCutMap_mono S P rho hn hir),
+  refine ⟨_, hlen.trans_le (nativeCutMap_mono S epochOf rho hn hir),
     htime.symm ▸ htu, ⟨acc, ?_⟩, htime.symm ▸ hud⟩
-  exact (projectedTrace_callAt S P rho hn _ _ _).mpr ⟨hat.1, hat.2.2.2.2.1⟩
+  exact (projectedTrace_callAt S epochOf rho hn _ _ _).mpr ⟨hat.1, hat.2.2.2.2.1⟩
 
 /-- Holding a stamped carrier yields a bounded actual block call. Self-release
 uses the source's native call, never a fictitious network receipt. -/
@@ -122,33 +122,33 @@ theorem held_forward_block_before_call (hv : rho.ExecutionValid)
       some (x, t, p, B))
     (hx : rho.key x ∉ rho.faultyAt t)
     (hh : rho.log.Held rho.point (rho.key y) o d) (hdD : d < D)
-    (hj : (projectedTrace S P rho hn).IsCall y j)
-    (hread : D ≤ (projectedTrace S P rho hn).time j)
-    (hown : x = y → ∃ k ≤ j, t ≤ (projectedTrace S P rho hn).time k ∧
-      (projectedTrace S P rho hn).BlockCallAt y k B ∧
-      (projectedTrace S P rho hn).time k < D) :
-    ∃ k ≤ j, t ≤ (projectedTrace S P rho hn).time k ∧
-      (projectedTrace S P rho hn).BlockCallAt y k B ∧
-      (projectedTrace S P rho hn).time k < D := by
+    (hj : (projectedTrace S epochOf rho hn).IsCall y j)
+    (hread : D ≤ (projectedTrace S epochOf rho hn).time j)
+    (hown : x = y → ∃ k ≤ j, t ≤ (projectedTrace S epochOf rho hn).time k ∧
+      (projectedTrace S epochOf rho hn).BlockCallAt y k B ∧
+      (projectedTrace S epochOf rho hn).time k < D) :
+    ∃ k ≤ j, t ≤ (projectedTrace S epochOf rho hn).time k ∧
+      (projectedTrace S epochOf rho hn).BlockCallAt y k B ∧
+      (projectedTrace S epochOf rho hn).time k < D := by
   obtain ⟨c, hc⟩ := hj
-  have hcn := (projectedTrace_callAt S P rho hn y j c).mp hc
+  have hcn := (projectedTrace_callAt S epochOf rho hn y j c).mp hc
   obtain ⟨r, q, e, he, hjr, ht, hnode, _⟩ :=
-    nativeTrace_time_event S P rho hn hv hcn.2
+    nativeTrace_time_event S epochOf rho hn hv hcn.2
   have hDe : D ≤ e.time := by
     rwa [projectedTrace_time, ht] at hread
-  obtain ⟨i, hir, u, hud, horigin⟩ := held_before_origin S P rho hv he hh
+  obtain ⟨i, hir, u, hud, horigin⟩ := held_before_origin S epochOf rho hv he hh
     (hdD.trans_le hDe)
   rcases horigin with ⟨hsend, hrelease⟩ | hdelivery
   · have hd' : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
         some (rho.ownKey (rho.key x), t, p, B) := by
       simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hd
-    have hkey := released_carrier_signer S P rho hn hsend hrelease hd'
+    have hkey := released_carrier_signer S epochOf rho hn hsend hrelease hd'
     exact hown (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hkey)
-  · have htu := received_forward_stamp_le_of_stamp_at S P rho hn hv
+  · have htu := received_forward_stamp_le_of_stamp_at S epochOf rho hn hv
       hdelivery (.refl _) hx hd
-    obtain ⟨k, hk, hlo, hb, htime⟩ := received_forward_block_between S P rho hn hv
+    obtain ⟨k, hk, hlo, hb, htime⟩ := received_forward_block_between S epochOf rho hn hv
       hdelivery hd htu (hud.trans_lt hdD) hir
-    have hbound : nativeCutMap S P rho hn r ≤ j := hjr ▸ Nat.le_add_right _ _
+    have hbound : nativeCutMap S epochOf rho hn r ≤ j := hjr ▸ Nat.le_add_right _ _
     refine ⟨k, hk.le.trans hbound, hlo, ?_, htime⟩
     simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hb
 
@@ -163,27 +163,27 @@ theorem projectedTrace_carrier_block_delivered (hv : rho.ExecutionValid)
       some (x, t, p, B))
     (hrel : rho.releases (rho.key x) o t) (hx : rho.key x ∉ rho.faultyAt t)
     (ht : 0 ≤ t)
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
-    (hj : (projectedTrace S P rho hn).IsCall y j)
-    (hdeadline : (projectedTrace S P rho hn).deadline y j (max t g)
-      (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time j)
-    (hown : ∀ k, (projectedTrace S P rho hn).IsCall y k →
-      t < (projectedTrace S P rho hn).deadline y k (max t g)
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j))
+    (hj : (projectedTrace S epochOf rho hn).IsCall y j)
+    (hdeadline : (projectedTrace S epochOf rho hn).deadline y j (max t g)
+      (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time j)
+    (hown : ∀ k, (projectedTrace S epochOf rho hn).IsCall y k →
+      t < (projectedTrace S epochOf rho hn).deadline y k (max t g)
         (S.params (pubOf E) hn).Δ →
-      (projectedTrace S P rho hn).deadline y k (max t g)
-        (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time k →
-      x = y → ∃ q ≤ k, t ≤ (projectedTrace S P rho hn).time q ∧
-        (projectedTrace S P rho hn).BlockCallAt y q B ∧
-        (projectedTrace S P rho hn).time q <
-          (projectedTrace S P rho hn).deadline y k (max t g)
+      (projectedTrace S epochOf rho hn).deadline y k (max t g)
+        (S.params (pubOf E) hn).Δ ≤ (projectedTrace S epochOf rho hn).time k →
+      x = y → ∃ q ≤ k, t ≤ (projectedTrace S epochOf rho hn).time q ∧
+        (projectedTrace S epochOf rho hn).BlockCallAt y q B ∧
+        (projectedTrace S epochOf rho hn).time q <
+          (projectedTrace S epochOf rho hn).deadline y k (max t g)
             (S.params (pubOf E) hn).Δ) :
-    (projectedTrace S P rho hn).BlockDeliveredBy y j t (max t g) B := by
-  let tr := projectedTrace S P rho hn
-  have hr := projectedTrace_localRun S P rho hn hv hcol
+    (projectedTrace S epochOf rho hn).BlockDeliveredBy y j t (max t g) B := by
+  let tr := projectedTrace S epochOf rho hn
+  have hr := projectedTrace_localRun S epochOf rho hn hv hcol
   have hhor : tr.time j ≤ rho.horizon :=
-    ((nativeTrace_awake_iff S P rho hn y _).mp
-      ((projectedTrace_awake S P rho hn y _).mp
-        (projectedTrace_awake_of_call S P rho hn hv hj))).2.2
+    ((nativeTrace_awake_iff S epochOf rho hn y _).mp
+      ((projectedTrace_awake S epochOf rho hn y _).mp
+        (projectedTrace_awake_of_call S epochOf rho hn hv hj))).2.2
   obtain ⟨k, hkj, ⟨hlo, hb⟩, htime⟩ :=
     RunTrace.service_at_processing_cut_of_time_mono hr.time_mono hr.antitone
       (inScope := fun k => tr.deadline y k (max t g) (S.params (pubOf E) hn).Δ ≤
@@ -198,12 +198,12 @@ theorem projectedTrace_carrier_block_delivered (hv : rho.ExecutionValid)
           change ¬ isFGAtt (forwardObj (S.params (pubOf E) hn) x t p B)
           simp only [forwardObj, isFGAtt, IsAttObj, not_false_eq_true]
         obtain ⟨d, hh, hdD⟩ := projectedTrace_publication_held_before_psync
-          S P rho hn hv hcol hnet hrel hx hrow hy hk ht hhor hdl
+          S epochOf rho hn hv hcol hnet hrel hx hrow hy hk ht hhor hdl
         have hlt : t < tr.deadline y k (max t g) (S.params (pubOf E) hn).Δ := by
           have hΔ : 0 < (S.params (pubOf E) hn).Δ := E.ΔAC_pos
           exact lt_of_le_of_lt (le_max_left t g)
             ((lt_add_of_pos_right _ hΔ).trans_le (RunTrace.self_add_le_deadline _ _ _ _ _))
-        obtain ⟨q, hqk, hlo, hb, htime⟩ := held_forward_block_before_call S P rho hn hv
+        obtain ⟨q, hqk, hlo, hb, htime⟩ := held_forward_block_before_call S epochOf rho hn hv
           hd hx hh hdD hk hdl (hown k hk hlt hdl)
         obtain ⟨acc, hc⟩ := hb
         exact ⟨q, hqk, ⟨_, hc⟩, ⟨hlo, acc, hc⟩, htime⟩)
@@ -218,25 +218,25 @@ theorem projectedTrace_block_delivered_of_carrier (hv : rho.ExecutionValid)
     {o : Wire (Fintype.card V) S.vote}
     {p : Option (Wire (Fintype.card V) S.vote)} {B : Blk (S.params (pubOf E) hn)}
     (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
-      some (x, (projectedTrace S P rho hn).time i, p, B))
-    (hrel : rho.releases (rho.key x) o ((projectedTrace S P rho hn).time i))
-    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
-    (hi : (projectedTrace S P rho hn).BlockCallAt x i B)
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
-    (hj : (projectedTrace S P rho hn).IsCall y j)
-    (hdeadline : (projectedTrace S P rho hn).deadline y j
-      (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
-        (projectedTrace S P rho hn).time j) :
-    (projectedTrace S P rho hn).BlockDeliveredBy y j
-      ((projectedTrace S P rho hn).time i)
-      (max ((projectedTrace S P rho hn).time i) g) B := by
-  apply projectedTrace_carrier_block_delivered S P rho hn hv hcol hnet hd hrel hx
-    (projectedTrace_time_nonneg S P rho hn hv i) hy hj hdeadline
+      some (x, (projectedTrace S epochOf rho hn).time i, p, B))
+    (hrel : rho.releases (rho.key x) o ((projectedTrace S epochOf rho hn).time i))
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i))
+    (hi : (projectedTrace S epochOf rho hn).BlockCallAt x i B)
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j))
+    (hj : (projectedTrace S epochOf rho hn).IsCall y j)
+    (hdeadline : (projectedTrace S epochOf rho hn).deadline y j
+      (max ((projectedTrace S epochOf rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
+        (projectedTrace S epochOf rho hn).time j) :
+    (projectedTrace S epochOf rho hn).BlockDeliveredBy y j
+      ((projectedTrace S epochOf rho hn).time i)
+      (max ((projectedTrace S epochOf rho hn).time i) g) B := by
+  apply projectedTrace_carrier_block_delivered S epochOf rho hn hv hcol hnet hd hrel hx
+    (projectedTrace_time_nonneg S epochOf rho hn hv i) hy hj hdeadline
   intro k _ hlt hdl hxy
   subst x
   have hik : i ≤ k := by
     by_contra hnlt
-    have hki := projectedTrace_time_mono S P rho hn hv (Nat.le_of_not_ge hnlt)
+    have hki := projectedTrace_time_mono S epochOf rho hn hv (Nat.le_of_not_ge hnlt)
     exact (not_lt_of_ge hki) (hlt.trans_le hdl)
   exact ⟨i, hik, le_rfl, hi, hlt⟩
 
@@ -245,25 +245,25 @@ block origins, using actual same-clock forwarding publications. -/
 theorem projectedTrace_block_service (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     {x : Fin (Fintype.card V)} {i : Nat} {B : Blk (S.params (pubOf E) hn)}
-    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
-    (hi : (projectedTrace S P rho hn).AcceptAt x i B ∨
-      (projectedTrace S P rho hn).OwnBlockAt x i B)
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i))
+    (hi : (projectedTrace S epochOf rho hn).AcceptAt x i B ∨
+      (projectedTrace S epochOf rho hn).OwnBlockAt x i B)
     (y : Fin (Fintype.card V)) (j : Nat)
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
-    (hj : (projectedTrace S P rho hn).IsCall y j)
-    (hd : (projectedTrace S P rho hn).deadline y j
-      (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
-        (projectedTrace S P rho hn).time j) :
-    (projectedTrace S P rho hn).BlockDeliveredBy y j
-      ((projectedTrace S P rho hn).time i)
-      (max ((projectedTrace S P rho hn).time i) g) B := by
-  have ha := hi.elim id (projectedTrace_ownBlockAt_accept S P rho hn hv hcol hx)
-  have hc := (projectedTrace_callAt S P rho hn _ _ _).mp ha
-  have hxn : rho.key x ∉ rho.faultyAt ((nativeTrace S P rho hn).time i) := by
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j))
+    (hj : (projectedTrace S epochOf rho hn).IsCall y j)
+    (hd : (projectedTrace S epochOf rho hn).deadline y j
+      (max ((projectedTrace S epochOf rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
+        (projectedTrace S epochOf rho hn).time j) :
+    (projectedTrace S epochOf rho hn).BlockDeliveredBy y j
+      ((projectedTrace S epochOf rho hn).time i)
+      (max ((projectedTrace S epochOf rho hn).time i) g) B := by
+  have ha := hi.elim id (projectedTrace_ownBlockAt_accept S epochOf rho hn hv hcol hx)
+  have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp ha
+  have hxn : rho.key x ∉ rho.faultyAt ((nativeTrace S epochOf rho hn).time i) := by
     simpa only [projectedTrace_time] using hx
-  obtain ⟨hroot, hpnone, _⟩ := nativeTrace_block_observed S P rho hn hv hc hxn
+  obtain ⟨hroot, hpnone, _⟩ := nativeTrace_block_observed S epochOf rho hn hv hc hxn
   obtain ⟨a, t, hsend, ht, hsource⟩ :=
-    nativeTrace_acceptance_carrier_or_proposal S P rho hn hv hc
+    nativeTrace_acceptance_carrier_or_proposal S epochOf rho hn hv hc
   have hxt : rho.key x ∉ rho.faultyAt t := ht ▸ hxn
   have hcarrier : ∃ p, let o := forwardObj (S.params (pubOf E) hn) x t p B
       rho.releases (rho.key x) o t ∧
@@ -271,14 +271,14 @@ theorem projectedTrace_block_service (hv : rho.ExecutionValid) (hcol : ¬ rho.Ha
         some (x, t, p, B) := by
     rcases hsource with hrelease | ⟨p, hr, _, hdecode⟩
     · obtain ⟨p, hrel, _, hdecode⟩ :=
-        released_proposal_carrier S P rho hn hv hcol hsend hrelease hxt hpnone hroot
+        released_proposal_carrier S epochOf rho hn hv hcol hsend hrelease hxt hpnone hroot
       exact ⟨p, hrel, hdecode⟩
     · exact ⟨p, ⟨a, hsend, hr⟩, hdecode⟩
   obtain ⟨p, hrel, hdecode⟩ := hcarrier
-  have htime : (projectedTrace S P rho hn).time i = t := by
+  have htime : (projectedTrace S epochOf rho hn).time i = t := by
     rw [projectedTrace_time, ht]
   rw [← htime] at hrel hdecode
-  exact projectedTrace_block_delivered_of_carrier S P rho hn hv hcol hnet
+  exact projectedTrace_block_delivered_of_carrier S epochOf rho hn hv hcol hnet
     hdecode hrel hx ⟨true, ha⟩ hy hj hd
 
 end Consensus.Goldilocks.Dynasty.Simulation

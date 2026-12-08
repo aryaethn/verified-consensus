@@ -177,7 +177,7 @@ theorem final_four_designated_released_of_duties (Q : FinalQueryAt S A V cfg M) 
   by_contra hn
   rw [projectedTrace_time, projectedTrace_time] at ht
   exact (not_lt_of_ge (nativeTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
+    cfg.epochOf Q.run.2 Q.hn Q.valid
       (Nat.le_of_not_gt hn))) ht
 
 set_option backward.isDefEq.respectTransparency false in
@@ -322,7 +322,7 @@ theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg M)
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O) :
     Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B X := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
     rw [ht]
@@ -400,14 +400,14 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
       Q.trace.time r < Q.params.ts x ∧
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O)
     (hrows : let C := store_execution (Simulation.nativeTrace_store_reachable S
-        (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn p (q + 1 + 1))
+        cfg.epochOf Q.run.2 Q.hn p (q + 1 + 1))
       ∀ Pr ∈ (Q.trace.state p (q + 1 + 1)).fg.tree, X.parent = some Pr.root →
       ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).h =
         ((Q.trace.state p (q + 1 + 1)).fg.σ B.root).h →
       ∃ S' : Finset (Fin (Fintype.card V)),
         ((QuorumFamily.installed (Fintype.card V)).model
           ((FGExecution.dynasty { Q.params.toParams.fg with
-            registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+            registry := canonicalRegistry (Fintype.card V) cfg.epochOf }).index
             (C.stateAt Pr.root))).Q S' ∧
         ∀ v ∈ S', ∃ a : FG.Att (Fintype.card V), a.val = v ∧
           (∃ i < q + 1, Q.trace.ProcessAttAt p i a) ∧
@@ -421,7 +421,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
               ((Q.trace.state p (q + 1 + 1)).fg.σ Pr.root).J))) :
     Obligations.Growing.AnchorStepAt Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) B X := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   have hΔ := Q.params.toParams.hΔ
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision

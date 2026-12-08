@@ -15,12 +15,12 @@ state. Report cover, growth after a higher report, and placed rows remain
 separate suppliers; no stock transition or predecessor finality is assumed. -/
 theorem native_seed_height_of_reports
     {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (b : Time) :
-    let policy := fun n => (P n).toFGPolicy
+    let policy := fun n => epochOf
     let tr := projectedTrace S policy run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     let gp := (S.params (Model.pubOf run.1) hn).toParams.fg
@@ -75,8 +75,8 @@ theorem native_seed_height_of_reports
   have block : E.block (Store.blockView AsChainShape.encodeAC X) = X.fgView := rfl
   have result := Generic.selected_seed_height_of_reports
     (heldStoreGeometry S policy run.2 hn b hv hcol)
-    (selectedQuorumFacts S P run hn hv hcol hobs) E step hcb
-    ((selectedQuorumFacts_liveBudget_iff S P run hn hv hcol hobs _ _).mpr hbudget)
+    (selectedQuorumFacts S epochOf run hn hv hcol hobs) E step hcb
+    ((selectedQuorumFacts_liveBudget_iff S epochOf run hn hv hcol hobs _ _).mpr hbudget)
     ht htb hk hp hQ hQPr hhigh (congrArg FG.ChainState.h (view Pr.root)) hcover
     (Simulation.projectedTrace_time_nonneg S policy run.2 hn hv)
     (fun _ _ h => Simulation.projectedTrace_time_mono S policy run.2 hn hv h.le) hcross

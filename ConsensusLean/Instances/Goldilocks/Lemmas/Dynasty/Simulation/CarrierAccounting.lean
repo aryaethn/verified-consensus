@@ -422,14 +422,14 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- The real release fold grows holdings before recording each canonical
 object, preserving both map accounting and ordered forwarding readiness. -/
 theorem release_forwardInventory (x : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
     (ha : WrappersAccounted (sp := S.params (pubOf E) hn)
       (fun c => c ∈ nd.seen.flatMap Model.Obj.parts)
       (nd.st.1 hn).envelope)
@@ -462,7 +462,7 @@ theorem release_forwardInventory (x : Fin (Fintype.card V))
 
 /-- A fixed final release log also covers each intermediate native admission. -/
 theorem release_forwardInventory_finalSeen (x : Fin (Fintype.card V))
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) cs
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) cs
     (hi : let seen := (Model.releaseAll _ rho.hash x nd cs).1.seen
       WrappersAccounted (sp := S.params (pubOf E) hn)
           (fun c => c ∈ seen.flatMap Model.Obj.parts) (nd.st.1 hn).envelope ∧
@@ -474,7 +474,7 @@ theorem release_forwardInventory_finalSeen (x : Fin (Fintype.card V))
       PendingReady next.seen (pendingWrappers (next.st.1 hn).envelope) := by
   let seen := (Model.releaseAll _ rho.hash x nd cs).1.seen
   apply Model.releaseAll_invariant
-    (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State =>
+    (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).State =>
       WrappersAccounted (sp := S.params (pubOf E) hn)
           (fun c => c ∈ seen.flatMap Model.Obj.parts) (st.1 hn).envelope ∧
         PendingReady seen (pendingWrappers (st.1 hn).envelope))
@@ -492,7 +492,7 @@ theorem release_forwardInventory_finalSeen (x : Fin (Fintype.card V))
 /-- A selected poll turns every previously pending durable carrier into an
 actual holding. Native own admissions during release preserve that inventory. -/
 theorem dutyStep_poll_forwardInventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
         (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
@@ -507,17 +507,17 @@ theorem dutyStep_poll_forwardInventory (v : V)
       PendingReady next.seen (pendingWrappers (next.st.1 hn).envelope) := by
   have hdrain := wrappersAccounted_drained (sp := S.params (pubOf E) hn)
     nd.seen (rho.dutyStep v nd (.poll t)).2 (nd.st.1 hn).envelope ha
-    (dutyStep_poll_pending S P rho hn v nd t hsel hk hr hc)
+    (dutyStep_poll_pending S epochOf rho hn v nd t hsel hk hr hc)
   have he : (rho.dutyStep v nd (.poll t)).1.seen =
       @HAppend.hAppend _
-          (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+          (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object)
         _ _ nd.seen (rho.dutyStep v nd (.poll t)).2 := by
     unfold Model.Run.dutyStep
     rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
           hsel)]
     exact Model.releaseAll_seen _ _ _ _
-  have hact : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+  have hact : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
       (.poll t)).1.1 hn) =
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).1 := by
     dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
@@ -526,11 +526,11 @@ theorem dutyStep_poll_forwardInventory (v : V)
     rfl
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t)) from
         hsel)]
-  apply release_forwardInventory_finalSeen S P rho hn
+  apply release_forwardInventory_finalSeen S epochOf rho hn
   · change WrappersAccounted _
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).act nd.st
           (.poll t)).1.1 hn).envelope ∧ PendingReady _ _
     rw [hact]
     rw [wrappersAccounted_iff, pendingWrappers_eq, (pollBatch_wrappers _ _ _).1,
@@ -542,14 +542,14 @@ theorem dutyStep_poll_forwardInventory (v : V)
       rw (config := { transparency := .default }) [← he] at hh
       unfold Model.Run.dutyStep at hh
       rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t))
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).role (.poll t))
             from hsel)] at hh
       exact hh
     · apply (pendingReady_iff _ []).mpr
       intro i o hi
       simp only [List.getElem?_nil] at hi
       cases hi
-  · exact candidate_canonical S P rho hn v nd (.poll t)
+  · exact candidate_canonical S epochOf rho hn v nd (.poll t)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

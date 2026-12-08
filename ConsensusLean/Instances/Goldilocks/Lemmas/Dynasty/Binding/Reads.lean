@@ -70,22 +70,22 @@ theorem chainTo_stored {sp : AC.ACParams} {R : Registry sp.n}
 
 /-- Both actual node outputs use the archived ancestry of their actual held tip.
 This equality needs neither validity nor collision freedom. -/
-theorem read_stored (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+theorem read_stored (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S P) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (g : Out) (v : V) (i : Nat) :
-    ∃ B ∈ (Simulation.stateAt S P r.2 hn v i).fg.toStore.tree,
+    ∃ B ∈ (Simulation.stateAt S epochOf r.2 hn v i).fg.toStore.tree,
       (chainTrace r.2).read g v i =
-        ((Simulation.stateAt S P r.2 hn v i).fg.chains B.root).map
+        ((Simulation.stateAt S epochOf r.2 hn v i).fg.chains B.root).map
           (headerOf (S.params (Model.pubOf r.1) hn)) ∧
-      AsChainShape.readChain S P r g v i =
-        ((Simulation.stateAt S P r.2 hn v i).fg.chains B.root).map (·.root) := by
-  have hs := Simulation.engine_reachable S P r.2 hn v i
+      AsChainShape.readChain S epochOf r g v i =
+        ((Simulation.stateAt S epochOf r.2 hn v i).fg.chains B.root).map (·.root) := by
+  have hs := Simulation.engine_reachable S epochOf r.2 hn v i
   have hf := (Store.cache_invariants hs).1
   have hc := (AC.acConfirmed_lower (Store.frame_ok hs)
-    (Simulation.stateAt S P r.2 hn v i).envelope.node.ac
-    (Simulation.stateAt S P r.2 hn v i).envelope.now).1.1
-  rw [Simulation.read_eq_out S P r.2 hn]
+    (Simulation.stateAt S epochOf r.2 hn v i).envelope.node.ac
+    (Simulation.stateAt S epochOf r.2 hn v i).envelope.now).1.1
+  rw [Simulation.read_eq_out S epochOf r.2 hn]
   cases g with
   | finalized =>
     refine ⟨_, hf, chainTo_stored hs _ _ hf (Nat.lt_succ_self _), ?_⟩
@@ -96,18 +96,18 @@ theorem read_stored (S : Setup) (P : ∀ n, Valset.FGPolicy n)
 
 /-- At an honest bounded cut without a hash collision, decoder transactions
 agree with the payload projection of every held archived chain. -/
-theorem held_transactions (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem held_transactions (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i)) (root : Nat) :
     Blocks.ledgerOf
         ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map
           (headerOf (S.params (Model.pubOf r.1) hn))) =
-      ((AsChainShape.interface S P).transactions r
+      ((AsChainShape.interface S epochOf).transactions r
         ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map (·.root))).eraseDups := by
-  have hs := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn v i
+  have hs := Simulation.engine_reachable S epochOf r.2 hn v i
   unfold Blocks.ledgerOf
   dsimp only [AsChainShape.interface]
   rw [List.flatMap_map, List.flatMap_map]
@@ -115,75 +115,75 @@ theorem held_transactions (S : Setup) (P : ∀ n, PolicyConfig n)
   apply List.flatMap_congr
   intro B hB
   have hb := Store.chains_mem hs root B hB
-  have he := (decoder_fields S P r hn hv hcol v i hi hh hb).1
+  have he := (decoder_fields S epochOf r hn hv hcol v i hi hh hb).1
   dsimp only [Function.comp_def]
   rw [headerOf_eq, he]
-  exact ((AsChainShape.decoder S P r).approved B.input).symm
+  exact ((AsChainShape.decoder S epochOf r).approved B.input).symm
 
 /-- The concrete ledger read agrees with the fixed decoder at a bounded honest
 cut in a valid collision-free execution. -/
-theorem read_transactions (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_transactions (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i)) :
-    ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).trace r).read g v i =
-      ((AsChainShape.interface S P).transactions r
-        ((AsChainShape.interface S P).readChain r g v i)).eraseDups := by
+    ((WSys (AsChainShape.goldilocks S epochOf) V).trace r).read g v i =
+      ((AsChainShape.interface S epochOf).transactions r
+        ((AsChainShape.interface S epochOf).readChain r g v i)).eraseDups := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   obtain ⟨B, _, hread, hroots⟩ :=
-    read_stored S (fun n => (P n).toFGPolicy) r hn g v i
+    read_stored S epochOf r hn g v i
   change Blocks.ledgerOf ((chainTrace r.2).read g v i) = _
   rw [hread]
-  change _ = ((AsChainShape.interface S P).transactions r
-    (AsChainShape.readChain S (fun n => (P n).toFGPolicy) r g v i)).eraseDups
+  change _ = ((AsChainShape.interface S epochOf).transactions r
+    (AsChainShape.readChain S epochOf r g v i)).eraseDups
   rw [hroots]
-  exact held_transactions S P r hn hv hcol v i hi hh B.root
+  exact held_transactions S epochOf r hn hv hcol v i hi hh B.root
 
 /-- The two read-binding fields at an honest cut, retaining the hypotheses
 needed to authenticate the root-indexed decoder. -/
-theorem read_binding_at (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_binding_at (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i)) :
-    (AsChainShape.interface S P).finalLog r g v i =
-        (AsChainShape.interface S P).commitLog r
-          ((AsChainShape.interface S P).readChain r g v i) ∧
-      ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).trace r).read g v i =
-        ((AsChainShape.interface S P).transactions r
-          ((AsChainShape.interface S P).readChain r g v i)).eraseDups :=
-  ⟨rfl, read_transactions S P r hv hcol g v i hi hh⟩
+    (AsChainShape.interface S epochOf).finalLog r g v i =
+        (AsChainShape.interface S epochOf).commitLog r
+          ((AsChainShape.interface S epochOf).readChain r g v i) ∧
+      ((WSys (AsChainShape.goldilocks S epochOf) V).trace r).read g v i =
+        ((AsChainShape.interface S epochOf).transactions r
+          ((AsChainShape.interface S epochOf).readChain r g v i)).eraseDups :=
+  ⟨rfl, read_transactions S epochOf r hv hcol g v i hi hh⟩
 
 /-- Resolving an honest store's archived roots returns those exact blocks. -/
-theorem resolve_stored (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem resolve_stored (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i)) (root : Nat) :
-    AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+    AsChainShape.resolveChain S epochOf r hn
         ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map (·.root)) =
       some ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map
         (Store.blockView AsChainShape.encodeAC)) := by
-  have hs := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn v i
+  have hs := Simulation.engine_reachable S epochOf r.2 hn v i
   have aux : ∀ chain : List (Blk (S.params (Model.pubOf r.1) hn)),
       (∀ B ∈ chain, B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree) →
-      AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+      AsChainShape.resolveChain S epochOf r hn
         (chain.map (·.root)) = some (chain.map (Store.blockView AsChainShape.encodeAC)) := by
     intro chain hm
     induction chain with
     | nil => rfl
     | cons B rest ih =>
-      have he := heldBlock_eq S (fun n => (P n).toFGPolicy) r hn hv hcol v i hi hh
+      have he := heldBlock_eq S epochOf r hn hv hcol v i hi hh
         (hm B (by simp))
       have ht := ih (fun X hX => hm X (by simp [hX]))
       simp only [AsChainShape.resolveChain, List.map_cons, List.mapM_cons,
         he, Option.map_some]
       change (do
-        let bs ← AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+        let bs ← AsChainShape.resolveChain S epochOf r hn
           (rest.map (fun B : Blk (S.params (Model.pubOf r.1) hn) => B.root))
         pure (Store.blockView AsChainShape.encodeAC B :: bs)) = _
       rw [ht]
@@ -192,39 +192,39 @@ theorem resolve_stored (S : Setup) (P : ∀ n, PolicyConfig n)
 
 /-- Every archived block of any reader has an honest holder, even after that
 reader is compromised. Initial states have no archived non-genesis chain. -/
-theorem heldBlock_chain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+theorem heldBlock_chain (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S P) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat)
     {B : Blk (S.params (Model.pubOf r.1) hn)}
     (hb : B ∈ ((r.2.stateBefore i v).st.1 hn).fg.chains root) :
-    AsChainShape.heldBlock S P r hn B.root = some B := by
+    AsChainShape.heldBlock S epochOf r hn B.root = some B := by
   rcases state_at_honest_cut r.2 hv v i hi with hz | ⟨j, hj, hh, he⟩
   · rw [hz] at hb
     change B ∈ ([] : List (Blk (S.params (Model.pubOf r.1) hn))) at hb
     cases hb
-  · have hs := Simulation.engine_reachable S P r.2 hn v j
+  · have hs := Simulation.engine_reachable S epochOf r.2 hn v j
     rw [he] at hb
-    exact heldBlock_eq S P r hn hv hcol v j (by omega) hh (Store.chains_mem hs root B hb)
+    exact heldBlock_eq S epochOf r hn hv hcol v j (by omega) hh (Store.chains_mem hs root B hb)
 
 /-- The decoder transaction equality holds for all readers, not only readers
 still honest at the cut. Execution validity supplies the earlier honest holder. -/
-theorem read_transactions_all (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_transactions_all (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
-    ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).trace r).read g v i =
-      ((AsChainShape.interface S P).transactions r
-        ((AsChainShape.interface S P).readChain r g v i)).eraseDups := by
+    ((WSys (AsChainShape.goldilocks S epochOf) V).trace r).read g v i =
+      ((AsChainShape.interface S epochOf).transactions r
+        ((AsChainShape.interface S epochOf).readChain r g v i)).eraseDups := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   obtain ⟨B, _, hread, hroots⟩ :=
-    read_stored S (fun n => (P n).toFGPolicy) r hn g v i
+    read_stored S epochOf r hn g v i
   change Blocks.ledgerOf ((chainTrace r.2).read g v i) = _
   rw [hread]
-  change _ = ((AsChainShape.interface S P).transactions r
-    (AsChainShape.readChain S (fun n => (P n).toFGPolicy) r g v i)).eraseDups
+  change _ = ((AsChainShape.interface S epochOf).transactions r
+    (AsChainShape.readChain S epochOf r g v i)).eraseDups
   rw [hroots]
   unfold Blocks.ledgerOf
   dsimp only [AsChainShape.interface]
@@ -232,35 +232,35 @@ theorem read_transactions_all (S : Setup) (P : ∀ n, PolicyConfig n)
   congr 1
   apply List.flatMap_congr
   intro X hX
-  have he := heldBlock_chain S (fun n => (P n).toFGPolicy) r hn hv hcol v i hi B.root hX
+  have he := heldBlock_chain S epochOf r hn hv hcol v i hi B.root hX
   dsimp only [Function.comp_def]
   rw [headerOf_eq]
   simp only [AsChainShape.decoder, dite_eq_left hn, he, Option.map_some, Option.getD_some]
   exact (P _).decode_approved X.input |>.symm
 
 /-- The unmodified read-binding text is true on all valid unexcused runs. -/
-theorem read_binding_clean (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_binding_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) :
-    Valset.ReadBinding (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V)
-      (AsChainShape.interface S P) r := by
+    Valset.ReadBinding (WSys (AsChainShape.goldilocks S epochOf) V)
+      (AsChainShape.interface S epochOf) r := by
   intro g v i hi
-  exact ⟨rfl, read_transactions_all S P r hv hcol g v i hi⟩
+  exact ⟨rfl, read_transactions_all S epochOf r hv hcol g v i hi⟩
 
 /-- All-reader resolution retains the exact stored candidate, not just roots. -/
-theorem resolve_stored_all (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem resolve_stored_all (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat) :
-    AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+    AsChainShape.resolveChain S epochOf r hn
         ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map (·.root)) =
       some ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map
         (Store.blockView AsChainShape.encodeAC)) := by
   have aux : ∀ chain : List (Blk (S.params (Model.pubOf r.1) hn)),
       (∀ B ∈ chain, AsChainShape.heldBlock S _ r hn B.root = some B) →
-      AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+      AsChainShape.resolveChain S epochOf r hn
         (chain.map (·.root)) = some (chain.map (Store.blockView AsChainShape.encodeAC)) := by
     intro chain hm
     induction chain with
@@ -271,7 +271,7 @@ theorem resolve_stored_all (S : Setup) (P : ∀ n, PolicyConfig n)
       simp only [AsChainShape.resolveChain, List.map_cons, List.mapM_cons,
         he, Option.map_some]
       change (do
-        let bs ← AsChainShape.resolveChain S (fun n => (P n).toFGPolicy) r hn
+        let bs ← AsChainShape.resolveChain S epochOf r hn
           (rest.map (fun B : Blk (S.params (Model.pubOf r.1) hn) => B.root))
         pure (Store.blockView AsChainShape.encodeAC B :: bs)) = _
       rw [ht]
@@ -280,12 +280,12 @@ theorem resolve_stored_all (S : Setup) (P : ∀ n, PolicyConfig n)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- On clean valid runs, path provenance uses the exact local read history. -/
-theorem path_binding_clean (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem path_binding_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (_hv : r.2.ExecutionValid) (_hcol : ¬ r.2.HashCollision) :
-    Valset.PathBinding (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V)
-      (AsChainShape.interface S P) r := by
+    Valset.PathBinding (WSys (AsChainShape.goldilocks S epochOf) V)
+      (AsChainShape.interface S epochOf) r := by
   intro g v i hi
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   change ((if h : 1 ≤ Fintype.card V then AsChainShape.observe
@@ -315,40 +315,40 @@ theorem read_actual_blocks {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
     (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
-    ∀ root ∈ (AsChainShape.interface S (cfg.policies M)).readChain r g v i,
+    ∀ root ∈ (AsChainShape.interface S cfg.epochOf).readChain r g v i,
       (AsChainShape.execution S cfg M).actualBlock r root := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let P := fun n => (cfg.policies M n).toFGPolicy
-  obtain ⟨B, _, _, hroots⟩ := read_stored S P r hn g v i
-  change ∀ root ∈ AsChainShape.readChain S P r g v i, _
+  let P := fun n => cfg.epochOf
+  obtain ⟨B, _, _, hroots⟩ := read_stored S epochOf r hn g v i
+  change ∀ root ∈ AsChainShape.readChain S epochOf r g v i, _
   rw [hroots]
   intro root hroot
   obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hroot
-  have he := heldBlock_chain S P r hn hv hcol v i hi B.root hX
-  have hg := held_chain_non_genesis (Simulation.engine_reachable S P r.2 hn v i) B.root
+  have he := heldBlock_chain S epochOf r hn hv hcol v i hi B.root hX
+  have hg := held_chain_non_genesis (Simulation.engine_reachable S epochOf r.2 hn v i) B.root
     (Store.blockView AsChainShape.encodeAC X) (List.mem_map.mpr ⟨X, hX, rfl⟩)
   exact ⟨hn, by rw [he]; trivial, hg⟩
 
 /-- Adjacent read roots retain the exact parent relation in the decoder. -/
-theorem read_parent_links (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem read_parent_links (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
-    ∀ pair ∈ ((AsChainShape.interface S P).readChain r g v i).zip
-        ((AsChainShape.interface S P).readChain r g v i).tail,
-      (AsChainShape.decoder S P r).parent pair.2 = pair.1 := by
+    ∀ pair ∈ ((AsChainShape.interface S epochOf).readChain r g v i).zip
+        ((AsChainShape.interface S epochOf).readChain r g v i).tail,
+      (AsChainShape.decoder S epochOf r).parent pair.2 = pair.1 := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let Q := fun n => (P n).toFGPolicy
+  let Q := fun n => epochOf
   obtain ⟨B, _, _, hroots⟩ := read_stored S Q r hn g v i
   have hs := Simulation.engine_reachable S Q r.2 hn v i
   have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs B.root)
   let chain := (((r.2.stateBefore i v).st.1 hn).fg.chains B.root).map
     (Store.blockView AsChainShape.encodeAC)
-  have hp : ∀ b ∈ chain, (AsChainShape.decoder S P r).parent b.root = b.parent := by
+  have hp : ∀ b ∈ chain, (AsChainShape.decoder S epochOf r).parent b.root = b.parent := by
     intro b hb
     obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hb
     have he := heldBlock_chain S Q r hn hv hcol v i hi B.root hX
@@ -357,9 +357,9 @@ theorem read_parent_links (S : Setup) (P : ∀ n, PolicyConfig n)
       he, Option.bind_some]
   have aux : ∀ (c : List (FGBlock (Fintype.card V))) (root : Nat),
       ParentLinked root c →
-      (∀ b ∈ c, (AsChainShape.decoder S P r).parent b.root = b.parent) →
+      (∀ b ∈ c, (AsChainShape.decoder S epochOf r).parent b.root = b.parent) →
       ∀ pair ∈ (c.map (·.root)).zip (c.map (·.root)).tail,
-        (AsChainShape.decoder S P r).parent pair.2 = pair.1 := by
+        (AsChainShape.decoder S epochOf r).parent pair.2 = pair.1 := by
     intro c
     induction c with
     | nil => simp

@@ -41,7 +41,7 @@ theorem final_sign_frontier (Q : HealthyQueryAt S A V cfg M cap) (T₀ : Time) :
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time j)) →
       Q.trace.SignAt y j att → Q.trace.time j < T' → att.h ≤ hfront) ∧ T₀ < T' := by
   have hrun := Simulation.projectedTrace_goldilocksRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨hfront, h⟩ := sign_heights_bounded (hrun.finite (T₀ + 1))
   exact ⟨T₀ + 1, hfront, fun y j att _ hs hj => h y j att hs hj, lt_add_one T₀⟩
 

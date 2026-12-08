@@ -16,7 +16,7 @@ theorem stamps : Stamps := by
   dsimp only
   intro r hv _
   by_cases hc : (Shape.WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Excuse r
+      cfg.epochOf) V).Excuse r
   · exact Or.inr hc
   · exact Or.inl (Binding.faithful_stamps S A cfg C K H M hM r hv hc)
 

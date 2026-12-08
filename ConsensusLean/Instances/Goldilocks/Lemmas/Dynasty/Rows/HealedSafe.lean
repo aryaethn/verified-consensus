@@ -41,7 +41,7 @@ private theorem healed_reader_update (Q : HealthyQueryAt S A V cfg M cap) {u : N
     (hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t) :
     ∃ j ell, AC.UpdateAt Q.trace.projAC y j u ell ∧ j < i ∧
       Q.params.ts u + 6 * Q.params.Δ ≤ t := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono
@@ -121,7 +121,7 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
   rcases isEmpty_or_nonempty V with hV | ⟨⟨v₀⟩⟩
   · exact ⟨fun u => (IsEmpty.false u).elim, fun v => (IsEmpty.false v).elim⟩
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v₀⟩
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   set heal := sys.heal K.toCapabilityContract.base cap idx gst ⟨E, rho⟩ with hheal
   have hlaws := (Model.sysOf_laws _ _ V).trace run hv
@@ -228,12 +228,12 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
     have hcmp := (le_total (rho.cutTime i) (rho.cutTime j)).elim
       (fun h => agree v j hj hv' (hnu.2.trans h) hnv.2)
       (fun h => agree u i hi hu hnu.2 (hnv.2.trans h))
-    have hCu := native_read_mem_tree_of S (cfg.policies M) run hn store hu0 hrpu.1 hub hyu
-    have hCv := native_read_mem_tree_of S (cfg.policies M) run hn store hv0 hrpv.1 hvb hyv
+    have hCu := native_read_mem_tree_of S cfg.epochOf run hn store hu0 hrpu.1 hub hyu
+    have hCv := native_read_mem_tree_of S cfg.epochOf run hn store hv0 hrpv.1 hvb hyv
     rcases hcmp with h | h
-    · exact Or.inl (native_chain_prefix_of S (cfg.policies M) run hn store hU hu0 hrpu.1 hub
+    · exact Or.inl (native_chain_prefix_of S cfg.epochOf run hn store hU hu0 hrpu.1 hub
         hyu hv0 hrpv.1 hvb hyv hCu hCv h)
-    · exact Or.inr (native_chain_prefix_of S (cfg.policies M) run hn store hU hv0 hrpv.1 hvb
+    · exact Or.inr (native_chain_prefix_of S cfg.epochOf run hn store hU hv0 hrpv.1 hvb
         hyv hu0 hrpu.1 hub hyu hCv hCu h)
   · obtain ⟨qi, qj, hq, ⟨hrpi, -, hi0, hib, -, hreadi⟩, ⟨hrpj, -, hj0, hjb, -, hreadj⟩⟩ :=
       native_engine_ready_read_points_mono S policy rho hn hv hij hj.1 hc0 (hready hvi)
@@ -280,10 +280,10 @@ theorem native_healed_safe_of (C : Valset.Advertisement V) (K : DynamicContract 
           (Simulation.stateAt S policy rho hn v j).envelope.now) := by
       rw [hei, hej]
       exact hmono
-    exact native_chain_prefix_of S (cfg.policies M) run hn store hU hi0 hrpi.1 hib hri'.1
+    exact native_chain_prefix_of S cfg.epochOf run hn store hU hi0 hrpi.1 hib hri'.1
       hj0 hrpj.1 hjb hrj'.1
-      (native_read_mem_tree_of S (cfg.policies M) run hn store hi0 hrpi.1 hib hri'.1)
-      (native_read_mem_tree_of S (cfg.policies M) run hn store hj0 hrpj.1 hjb hrj'.1) hanc
+      (native_read_mem_tree_of S cfg.epochOf run hn store hi0 hrpi.1 hib hri'.1)
+      (native_read_mem_tree_of S cfg.epochOf run hn store hj0 hrpj.1 hjb hrj'.1) hanc
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

@@ -11,9 +11,9 @@ open Consensus Shape Goldilocks.AsChainShape
 set_option backward.isDefEq.respectTransparency false in
 /-- The installed pair always supplies a governing source, including at genesis. -/
 theorem governing_nonempty {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
-    (v : V) (i : Nat) : ((AsChainShape.interface S P).governing r v i).Nonempty := by
+    (S : Setup) (epochOf : Nat → Nat)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
+    (v : V) (i : Nat) : ((AsChainShape.interface S epochOf).governing r v i).Nonempty := by
   classical
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   dsimp only [AsChainShape.interface, AsChainShape.governing]
@@ -23,12 +23,12 @@ theorem governing_nonempty {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 /-- Consumption observations and test pairs retain precisely the same receipts. -/
 theorem uses_tests {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (v : V) (i : Nat) :
-    ((WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).weights r v i).uses =
+    ((WSys (AsChainShape.goldilocks S epochOf) V).weights r v i).uses =
       (fun ab => (ab.1.snapshot, ab.2.snapshot)) ''
-        (AsChainShape.interface S P).tests r v i := by
+        (AsChainShape.interface S epochOf).tests r v i := by
   classical
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   change ((if h : 1 ≤ Fintype.card V then AsChainShape.observe
@@ -72,18 +72,18 @@ theorem bind_clean (S : Setup) (A : ContractAssumptions S)
     (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
     (r : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) :
     Valset.Bind (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V) M
-      (AsChainShape.interface S (cfg.policies M)) r := by
+      cfg.epochOf) V) M
+      (AsChainShape.interface S cfg.epochOf) r := by
   classical
   obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
   let Q := C.serves M hM
   let D := K.service
   have heq := cfg.policy_eq M
-  let Q' : (cfg.policies M (Fintype.card V)).policy.Serves := heq.symm ▸ Q
-  have bind : Valset.ServiceBinding (cfg.policies M (Fintype.card V)).policy Q' D := by
+  let Q' : (cfg.epochOf (Fintype.card V)).policy.Serves := heq.symm ▸ Q
+  have bind : Valset.ServiceBinding (cfg.epochOf (Fintype.card V)).policy Q' D := by
     have transport : ∀ (N : Valset.Policy (Valset.Slot V)) (h : N = M),
         Valset.ServiceBinding N (h.symm ▸ Q) D := by
       intro N h
@@ -98,9 +98,9 @@ theorem bind_clean (S : Setup) (A : ContractAssumptions S)
   have chain := governing_chain S _ r v i s hs
   refine ⟨governing_bounds_clean S A V cfg C K hC M hM r hv hcol v i hi hh s hs,
     ?_, chain⟩
-  have logs := governing_logs_clean_all S (cfg.policies M) r hv hcol Q' D bind v i
+  have logs := governing_logs_clean_all S cfg.epochOf r hv hcol Q' D bind v i
   have member : s.log ∈ (fun s => s.log) ''
-      (AsChainShape.interface S (cfg.policies M)).governing r v i := ⟨s, hs, rfl⟩
+      (AsChainShape.interface S cfg.epochOf).governing r v i := ⟨s, hs, rfl⟩
   rw [logs] at member
   change s.log ∈ M.installed _
   rw [chain]

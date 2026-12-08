@@ -100,17 +100,17 @@ variable (S : Setup) (A : ContractAssumptions S) (cfg : AsChainShape.AdapterConf
 committee at an environment. -/
 private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit K M) (E : Env V) :
     ∃ (x : Tx) (z q : Fin (Fintype.card V)), LightWitnessTx M x z ∧ q ≠ z ∧
-      q ∈ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+      q ∈ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M))
         E z ∧
-      (z ∉ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+      (z ∉ placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M))
           E z ∨
-        3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M))
+        3 ≤ (placedCommittee (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M))
           E z).card) := by
   obtain ⟨x, z, hz, hT⟩ := (witnessFit_iff K M).mp hfit (pubOf E) rfl
   have hpos := fun k => S.vote.committeeSize_pos (pubOf E) k
     (by change 0 < Fintype.card V; omega)
   obtain ⟨hne, hgood⟩ := placedCommittee_fit
-    (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) E hn z
+    (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M)) E hn z
     (fun k T hpk (hk : S.vote.kindSel (pubOf E) k = .fixed T) => by
       have h := hpos k
       rw [hk] at h
@@ -123,7 +123,7 @@ private theorem placement (hn : 3 ≤ Fintype.card V) (hfit : WitnessFit K M) (E
       rw [hk] at h
       exact h)
   obtain ⟨q, hq, hqz⟩ : ∃ q ∈ placedCommittee
-      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) E z, q ≠ z := by
+      (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M)) E z, q ≠ z := by
     rcases hgood with hz' | h3
     · obtain ⟨q, hq⟩ := hne
       exact ⟨q, hq, fun h => hz' (h ▸ hq)⟩
@@ -297,28 +297,28 @@ private theorem outage_indices {D : Finset (Fin (Fintype.card V))}
 
 /-- The budgets on a clean causal eager run of the shape whose submissions are all `x` and whose
 faults stay at index `z` of its PKI. -/
-private theorem budgets (hP : DynamicPremises S A V cfg C K) (hM : M ∈ C.supports)
-    (r : (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).Run)
+private theorem budgets (hP : DynamicPremises S A V cfg K) (hM : M ∈ C.supports)
+    (r : (WSys ((AsChainShape.dynamicAdapter S cfg).shape M) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (hc : r.2.Causal)
     (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
     {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x)
     {z : Valset.Slot V} (hz : LightWitnessTx M x z) (hf : ∀ t, r.2.faultyAt t ⊆ {r.2.key z}) :
-    Valset.FGObservationBudget _ ((AsChainShape.dynamicAdapter S cfg C).interface M) r ∧
-      ∀ ahead, Valset.PairBudget _ ((AsChainShape.dynamicAdapter S cfg C).interface M)
+    Valset.FGObservationBudget _ ((AsChainShape.dynamicAdapter S cfg).interface M) r ∧
+      ∀ ahead, Valset.PairBudget _ ((AsChainShape.dynamicAdapter S cfg).interface M)
         ahead r :=
   light_budgets S A cfg C K hP.advertisement M hM r hv hcol hc hrel hsub hz hf
 
 /-- **Every row of `DynamicActive` has a witness under a witness fit.** -/
-theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
+theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg K)
     (hroom : K.toCapabilityContract.base.params.Room (Fintype.card V))
     (hM : M ∈ C.supports) (hfit : WitnessFit K M) :
-    Valset.DynamicActive schema ((AsChainShape.dynamicAdapter S cfg C).shape M)
-      ((AsChainShape.dynamicAdapter S cfg C).interface M) K.toCapabilityContract.base := by
+    Valset.DynamicActive schema ((AsChainShape.dynamicAdapter S cfg).shape M)
+      ((AsChainShape.dynamicAdapter S cfg).interface M) K.toCapabilityContract.base := by
   have hn5 := five_le S A K hroom
   have hn : 3 ≤ Fintype.card V := by omega
   have ha := admissible S A K
   let key' : Fin (Fintype.card V) ≃ V := (Fintype.equivFin V).symm
-  let F' := Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)
+  let F' := Shape.unweighted ((AsChainShape.dynamicAdapter S cfg).shape M)
   have hF : ∀ (E : Env V) s, (F' (pubOf E)).skel.proposerSel s = .sized 1 := fun _ _ => rfl
   let K' := K.toCapabilityContract.base
   refine ⟨⟨fun cap i a b ha1 hb1 => ?_, fun cap i a b g ha1 hb1 hr hg => ?_,
@@ -550,7 +550,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
           (hk1 ▸ growthTxPoint_ready 1 (by decide) (by decide) fun t => allAwake_apply _ t)
           c s e)
     obtain ⟨hsub, hf⟩ := growthTxPoint_quiet rho hp hk hk0
-    let r : (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V).Run := ⟨_, rho⟩
+    let r : (WSys ((AsChainShape.dynamicAdapter S cfg).shape M) V).Run := ⟨_, rho⟩
     have hAC' : ((WSys _ V).pt r).env.ΔAC = a := hAC
     have hFG' : ((WSys _ V).pt r).env.ΔFG = b := hFG
     have e1 : (WSys _ V).ready K' g r = pstart := by
@@ -648,7 +648,7 @@ theorem dynamicActive_of_fit (hP : DynamicPremises S A V cfg C K)
 theorem witness_rows_of_fit
     (h : ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
       (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A),
-      DynamicPremises S A V cfg C K → K.toCapabilityContract.base.params.Room (Fintype.card V) →
+      DynamicPremises S A V cfg K → K.toCapabilityContract.base.params.Room (Fintype.card V) →
       ∀ M ∈ C.supports, WitnessFit K M) :
     Dynasty.WitnessRowsAll := by
   intro S A V _ _ cfg C K hP hroom M hM

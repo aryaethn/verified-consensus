@@ -14,8 +14,8 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- A stored lock of an honest node retains its actual earlier writer and viable
@@ -24,19 +24,19 @@ compromised. -/
 theorem projectedTrace_stored_lock_origin
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {y : Fin (Fintype.card V)} {i : Nat}
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
-    {l : AC.Lock} (hl : l ∈ ((projectedTrace S P rho hn).projAC.state y i).locks) :
-    ∃ a < i, ∃ ellw D, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time a) ∧
-      (projectedTrace S P rho hn).projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
-      (((∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC y a l.slot D CV) ∨
-        AC.SlowLockAt (projectedTrace S P rho hn).projAC y a l.slot D) ∨
-        ∃ CV, AC.OptimisticLockAt (projectedTrace S P rho hn).projAC y a l.slot D CV) ∧
-      ∃ A ∈ (projectedTrace S P rho hn).HonestBlocksAt
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i))
+    {l : AC.Lock} (hl : l ∈ ((projectedTrace S epochOf rho hn).projAC.state y i).locks) :
+    ∃ a < i, ∃ ellw D, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time a) ∧
+      (projectedTrace S epochOf rho hn).projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+      (((∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC y a l.slot D CV) ∨
+        AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC y a l.slot D) ∨
+        ∃ CV, AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC y a l.slot D CV) ∧
+      ∃ A ∈ (projectedTrace S epochOf rho hn).HonestBlocksAt
           (fun t => {x | rho.key x ∉ rho.faultyAt t}), A.root = l.block ∧
-        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+        Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
           (fun t => {x | rho.key x ∉ rho.faultyAt t})) A (ellw.frame.viableAncestor D) := by
-  let tr := projectedTrace S P rho hn
-  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  let tr := projectedTrace S epochOf rho hn
+  have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hr := hac.upTo (hac.localRun.time_nonneg i)
   have hsi := Trace.upTo_state tr.projAC y (d := tr.time i) (i := i)
     (fun q hq => hac.localRun.time_mono hq.le)
@@ -75,22 +75,22 @@ The block universe remains historical, including after the writer is compromised
 theorem projectedTrace_older_read_lock_origin
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {y : Fin (Fintype.card V)} {i : Nat}
-    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time i))
     {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
-    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    (hc : AC.CastAt (projectedTrace S epochOf rho hn).projAC y i ell e)
     (hpos : 0 < e.msg.slot) {l : AC.Lock} (hl : l ∈ e.readPoint.locks)
     (holder : l.slot < e.msg.slot)
     {L : Blk (S.params (pubOf E) hn)} (hL : L ∈ ell.frame.tree) (hLr : L.root = l.block) :
-    ∃ a < i, ∃ ellw D, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time a) ∧
-      (projectedTrace S P rho hn).projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
-      (((∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC y a l.slot D CV) ∨
-        AC.SlowLockAt (projectedTrace S P rho hn).projAC y a l.slot D) ∨
-        ∃ CV, AC.OptimisticLockAt (projectedTrace S P rho hn).projAC y a l.slot D CV) ∧
-      Anc ((projectedTrace S P rho hn).HonestBlocksAt
+    ∃ a < i, ∃ ellw D, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time a) ∧
+      (projectedTrace S epochOf rho hn).projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+      (((∃ CV, AC.FastUpdateAt (projectedTrace S epochOf rho hn).projAC y a l.slot D CV) ∨
+        AC.SlowLockAt (projectedTrace S epochOf rho hn).projAC y a l.slot D) ∨
+        ∃ CV, AC.OptimisticLockAt (projectedTrace S epochOf rho hn).projAC y a l.slot D CV) ∧
+      Anc ((projectedTrace S epochOf rho hn).HonestBlocksAt
         (fun t => {x | rho.key x ∉ rho.faultyAt t})) L (ellw.frame.viableAncestor D) := by
-  let tr := projectedTrace S P rho hn
-  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  let tr := projectedTrace S epochOf rho hn
+  have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hr := hac.upTo (hac.localRun.time_nonneg i)
   have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
   have hPhi := AC.frameIn_of_callAt hr.localRun hy hc'.1
@@ -103,7 +103,7 @@ theorem projectedTrace_older_read_lock_origin
     (fun q hq => hac.localRun.time_mono hq.le)
   rw [hsi] at hl₀
   obtain ⟨a, hai, ellw, D, hya, ha, hD, ho, A, hA, hAr, hAD⟩ :=
-    projectedTrace_stored_lock_origin S P rho hn hv hcol hy hl₀
+    projectedTrace_stored_lock_origin S epochOf rho hn hv hcol hy hl₀
   obtain rfl : A = B₀ := hr.localRun.coherent.1 hA (hPhi.2 hB₀) (hAr.trans hBr₀.symm)
   rw [← hs] at ho
   exact ⟨a, hai, ellw, D, hya, ha, hD, ho, (hCB.mono hPhi.2).trans hAD⟩
@@ -117,33 +117,33 @@ theorem projectedTrace_warm_vote_batch
     (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
       t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
     (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ b →
-      (projectedTrace S P rho hn).awake y t)
+      (projectedTrace S epochOf rho hn).awake y t)
     (hf : ∀ d, 0 ≤ d → d ≤ b →
       3 * ({x | rho.key x ∉ rho.faultyAt d}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
         Fintype.card V - 1)
     (hcs : ∀ d, 0 ≤ d → d ≤ b → ∀ s : Nat,
       AC.gbar g ≤ (S.params (pubOf E) hn).ts s → (S.params (pubOf E) hn).ts s ≤ d →
-      2 * ((voteK S P rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt d}ᶜ).ncard <
+      2 * ((voteK S epochOf rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt d}ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
-    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ b →
-      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ b →
+      (projectedTrace S epochOf rho hn).time j ≤ AC.gbar g)
     {m c : Nat}
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts m)
     (hmc : (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ ≤
-      (projectedTrace S P rho hn).time c)
-    (hcb : (projectedTrace S P rho hn).time c ≤ b) :
-    ∀ x ∈ (voteK S P rho).committee m ∩
-      {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time c)},
-      ∃ j e, AC.VoteAt (projectedTrace S P rho hn).projAC x j e ∧
-        e.msg.slot = m ∧ (projectedTrace S P rho hn).time j ≤
+      (projectedTrace S epochOf rho hn).time c)
+    (hcb : (projectedTrace S epochOf rho hn).time c ≤ b) :
+    ∀ x ∈ (voteK S epochOf rho).committee m ∩
+      {x | rho.key x ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time c)},
+      ∃ j e, AC.VoteAt (projectedTrace S epochOf rho hn).projAC x j e ∧
+        e.msg.slot = m ∧ (projectedTrace S epochOf rho hn).time j ≤
           (S.params (pubOf E) hn).ts m + (S.params (pubOf E) hn).Δ := by
   let sp := S.params (pubOf E) hn
-  let tr := projectedTrace S P rho hn
-  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  let tr := projectedTrace S epochOf rho hn
+  have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hd0 := hac.localRun.time_nonneg c
-  have hS := projectedTrace_healthyBaseUpTo S P rho hn hv hcol hnet hd0 (hcb.trans hb)
+  have hS := projectedTrace_healthyBaseUpTo S epochOf rho hn hv hcol hnet hd0 (hcb.trans hb)
     hboot (fun y hy t hgt htc =>
       hawake y t (hac.localRun.antitone htc hy) hgt (htc.trans hcb))
     (hf _ hd0 hcb) (hcs _ hd0 hcb)
@@ -168,43 +168,43 @@ theorem projectedTrace_warm_faultBoundK
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {g b : Time}
     (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ b →
-      (projectedTrace S P rho hn).awake y t)
-    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
-      (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j ≤ b →
-      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+      (projectedTrace S epochOf rho hn).awake y t)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S epochOf rho hn).time j) →
+      (projectedTrace S epochOf rho hn).projAC.RestartAt y j →
+      (projectedTrace S epochOf rho hn).time j ≤ b →
+      (projectedTrace S epochOf rho hn).time j ≤ AC.gbar g)
     {m : Nat} {t : Time} (htb : t ≤ b)
     (ht : AC.gbar g ≤ (S.params (pubOf E) hn).ts
       (((S.params (pubOf E) hn).slot t : Int) - 1))
     (hgt : AC.gbar g ≤ t)
-    (hhalf : 2 * ((voteK S P rho).committee m ∩
+    (hhalf : 2 * ((voteK S epochOf rho).committee m ∩
       {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard < (S.params (pubOf E) hn).committeeSize) :
-    AC.FaultBoundK (voteK S P rho) m (projectedTrace S P rho hn).projAC
+    AC.FaultBoundK (voteK S epochOf rho) m (projectedTrace S epochOf rho hn).projAC
       {x | rho.key x ∉ rho.faultyAt t} t := by
-  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hac := projectedTrace_acRun S epochOf rho hn hv rfl hcol
   have hjoined : ∀ x, rho.key x ∉ rho.faultyAt t →
-      AC.JoinedAt (projectedTrace S P rho hn).projAC x t := by
+      AC.JoinedAt (projectedTrace S epochOf rho hn).projAC x t := by
     intro x hx j hj hjt
     exact (hnr x j (hac.localRun.antitone hjt hx) hj (hjt.trans htb)).trans ht
-  have heq : (voteK S P rho).committee m ∩
-      {x | rho.key x ∉ rho.faultyAt t ∧ (projectedTrace S P rho hn).projAC.awake x t ∧
-        AC.JoinedAt (projectedTrace S P rho hn).projAC x t} =
-      (voteK S P rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t} := by
+  have heq : (voteK S epochOf rho).committee m ∩
+      {x | rho.key x ∉ rho.faultyAt t ∧ (projectedTrace S epochOf rho hn).projAC.awake x t ∧
+        AC.JoinedAt (projectedTrace S epochOf rho hn).projAC x t} =
+      (voteK S epochOf rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t} := by
     ext x
     exact ⟨fun h => ⟨h.1, h.2.1⟩,
       fun h => ⟨h.1, h.2, hawake x t h.2 hgt htb, hjoined x h.2⟩⟩
   have hsplit := Set.ncard_inter_add_ncard_sdiff_eq_ncard
-    ((voteK S P rho).committee m) {x | rho.key x ∉ rho.faultyAt t}
+    ((voteK S epochOf rho).committee m) {x | rho.key x ∉ rho.faultyAt t}
     (Set.toFinite _)
-  rw [voteK_ncard S P rho hn hv m] at hsplit
-  change ((voteK S P rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}).ncard +
-    ((voteK S P rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard = _ at hsplit
-  change _ < ((voteK S P rho).committee m ∩
-    {x | rho.key x ∉ rho.faultyAt t ∧ (projectedTrace S P rho hn).projAC.awake x t ∧
-      AC.JoinedAt (projectedTrace S P rho hn).projAC x t}).ncard
+  rw [voteK_ncard S epochOf rho hn hv m] at hsplit
+  change ((voteK S epochOf rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}).ncard +
+    ((voteK S epochOf rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard = _ at hsplit
+  change _ < ((voteK S epochOf rho).committee m ∩
+    {x | rho.key x ∉ rho.faultyAt t ∧ (projectedTrace S epochOf rho hn).projAC.awake x t ∧
+      AC.JoinedAt (projectedTrace S epochOf rho hn).projAC x t}).ncard
   rw [heq]
-  change ((voteK S P rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard <
-    ((voteK S P rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}).ncard
+  change ((voteK S epochOf rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}ᶜ).ncard <
+    ((voteK S epochOf rho).committee m ∩ {x | rho.key x ∉ rho.faultyAt t}).ncard
   omega
 
 end Consensus.Goldilocks.Dynasty.Simulation

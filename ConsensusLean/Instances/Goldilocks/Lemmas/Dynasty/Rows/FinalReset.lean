@@ -24,8 +24,8 @@ theorem final_reset_within_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with
-      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
-    let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      registry := canonicalRegistry (Fintype.card V) cfg.epochOf }
+    let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget
     let T := Q.start +
       (16 * (healthyDrainLen S Q.index : Time) +
@@ -59,7 +59,7 @@ theorem final_reset_within_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
     ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ T := by
   intro H P E facts T lo proposer ΔF hold svc
     hreport hstep
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   let law := OnBlockLaw.dynasty (P := Q.params.toParams)
@@ -79,9 +79,9 @@ theorem final_reset_within_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
       4 * (0 + (A.signGap : Time) * P.Δ) ≤ Q.deadline := by
     simpa only [zero_add] using hTb
   have crossing := selectedCrossingFacts S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn H facts
+    cfg.epochOf Q.run.2 Q.hn H facts
     (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   have reset := Generic.selectedTimedReset (P := P) hrun facts crossing E
     Q.gst Q.start Q.deadline 0 ((A.signGap : Time) * P.Δ)
@@ -94,7 +94,7 @@ theorem final_reset_within_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
     (by simpa only [zero_add] using hTb)
     (by intro horizon hh
         have heq := congrArg (fun tr => tr.observationHorizon)
-          (projectedTrace_projAC S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn)
+          (projectedTrace_projAC S cfg.epochOf Q.run.2 Q.hn)
         have hhor : Q.trace.observationHorizon = some Q.run.2.horizon := by
           simpa only [RunTrace.projAC, Simulation.nativeACTrace_observationHorizon_eq] using heq
         rw [hhor] at hh

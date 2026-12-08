@@ -65,15 +65,15 @@ open Shape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- The seen-or-pending invariant discharges both native proposal guards as
 soon as its actual duty prefix has drained the pending queue. -/
 theorem proposal_duty_released_of_inventory (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
     (s : Blocks.Slot) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (par : Blocks.ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
     (hp : (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
@@ -87,7 +87,7 @@ theorem proposal_duty_released_of_inventory (v : V)
         (.item ⟨par, s, Blocks.encodeTxs nd.st.2, info⟩) cs] := by
   have hg := proposal_guards_of_attInventory (nd.st.1 hn) (S.sign (pubOf E))
     (S.release (pubOf E)) s nd.seen hi hq hp (rho.ownKey v) (Blocks.encodeTxs nd.st.2)
-  exact proposal_duty_released S P rho hn v nd s hs hsel par info cs hp hg.1 hg.2
+  exact proposal_duty_released S epochOf rho hn v nd s hs hsel par info cs hp hg.1 hg.2
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

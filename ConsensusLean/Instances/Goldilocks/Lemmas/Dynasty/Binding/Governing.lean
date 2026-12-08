@@ -12,19 +12,19 @@ open Consensus Shape Goldilocks.AsChainShape
 set_option backward.isDefEq.respectTransparency false in
 /-- Every reader's archived application log agrees with the global decoder on
 valid collision-free runs, including readers compromised after their last step. -/
-theorem stored_log_clean (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem stored_log_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat) :
     (((r.2.stateBefore i v).st.1 hn).fg.cfg root).app.log =
       ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map (·.root)).flatMap
-        (AsChainShape.decoder S P r).entries := by
+        (AsChainShape.decoder S epochOf r).entries := by
   rcases state_at_honest_cut r.2 hv v i hi with hz | ⟨j, hj, hh, he⟩
   · rw [hz]
     rfl
   · rw [he]
-    have hs := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn v j
+    have hs := Simulation.engine_reachable S epochOf r.2 hn v j
     have hr := Store.chains_replay hs root
     have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs root)
     have hg := held_chain_non_genesis hs root
@@ -35,16 +35,16 @@ theorem stored_log_clean (S : Setup) (P : ∀ n, PolicyConfig n)
       intro x hx
       obtain ⟨B, hb, rfl⟩ := List.mem_map.mp hx
       exact ⟨B, Store.chains_mem hs root B hb, rfl⟩
-    have result := held_replay_log S P r hn hv hcol v j (by omega) hh hr hl hg hm
+    have result := held_replay_log S epochOf r hn hv hcol v j (by omega) hh hr hl hg hm
     simpa only [Store.chainState, List.map_map, Function.comp_def, Store.blockView,
       Block.fgView] using result
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Stored installed roles agree with policy replay at every bounded reader
 on a valid collision-free run. -/
-theorem stored_installed_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem stored_installed_logs_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat)
     (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
@@ -53,12 +53,12 @@ theorem stored_installed_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
     let sp := S.params (Model.pubOf r.1) hn
     let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
     let logs := (P (Fintype.card V)).policy.installedPair
-      ((AsChainShape.interface S P).commitLog r ((st.chains root).map (·.root)))
-    (AsChainShape.source sp.toParams.fg (P _).toFGPolicy chain (st.cfg root).previous).log =
+      ((AsChainShape.interface S epochOf).commitLog r ((st.chains root).map (·.root)))
+    (AsChainShape.source sp.toParams.fg epochOf chain (st.cfg root).previous).log =
         logs.previous ∧
-      (AsChainShape.source sp.toParams.fg (P _).toFGPolicy chain (st.cfg root).current).log =
+      (AsChainShape.source sp.toParams.fg epochOf chain (st.cfg root).current).log =
         logs.current := by
-  have hs := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn v i
+  have hs := Simulation.engine_reachable S epochOf r.2 hn v i
   have hr := Store.chains_replay hs root
   have hg := held_chain_non_genesis hs root
   have hu := replay_roots_nodup _ hr (by
@@ -68,26 +68,26 @@ theorem stored_installed_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
     exact congrArg (Store.blockView AsChainShape.encodeAC)
       ((Store.tree_coherent hs).2.1.1 (Store.chains_mem hs root X hX)
         (Store.chains_mem hs root Y hY) he))
-  obtain ⟨hp, hc, _⟩ := replay_role_logs _ (P _).toFGPolicy hr hg hu
-  have hm := replay_markers _ (P _).toFGPolicy hr
-  have hlog := stored_log_clean S P r hn hv hcol v i hi root
+  obtain ⟨hp, hc, _⟩ := replay_role_logs _ epochOf hr hg hu
+  have hm := replay_markers _ epochOf hr
+  have hlog := stored_log_clean S epochOf r hn hv hcol v i hi root
   dsimp only [Store.chainState] at hp hc hm
   dsimp only [AsChainShape.interface]
   rw [← hlog, binding.installedPairExact]
-  exact ⟨hp.trans (by rw [Valset.markerPair, ← hm]),
-    hc.trans (by rw [Valset.markerPair, ← hm])⟩
+  exact ⟨hp.trans (by rw [Dynasty.markerPair, ← hm]),
+    hc.trans (by rw [Dynasty.markerPair, ← hm])⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The image of governing logs is exactly the installed pair, with no
 honesty restriction on the reader. Authentication needs a clean valid run. -/
-theorem governing_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem governing_logs_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
     (binding : Valset.ServiceBinding (P _).policy Q D)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
-    let I := AsChainShape.interface S P
+    let I := AsChainShape.interface S epochOf
     (fun s => s.log) '' I.governing r v i =
       {L | L ∈ (P (Fintype.card V)).policy.installed (I.commitLog r (I.adoptedChain r v i))} := by
   classical
@@ -96,12 +96,12 @@ theorem governing_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
   let sp := S.params (Model.pubOf r.1) hn
   let head := (goldilocksNode sp).head node.envelope.node.ac node.fg.toStore.toFrame
     node.envelope.now
-  obtain ⟨hp, hc⟩ := stored_installed_logs_clean S P r hn hv hcol v i hi head.root Q D binding
+  obtain ⟨hp, hc⟩ := stored_installed_logs_clean S epochOf r hn hv hcol v i hi head.root Q D binding
   dsimp only [AsChainShape.interface, AsChainShape.engineReadouts, AsChainShape.governing]
   rw [dite_eq_left hn, dite_eq_left hn]
   ext L
   simp only [Set.mem_image, Set.mem_ofPred_eq, Valset.Policy.installed,
-    Valset.InstalledPair.logs, List.mem_cons, List.not_mem_nil, or_false]
+    Dynasty.InstalledPair.logs, List.mem_cons, List.not_mem_nil, or_false]
   constructor
   · rintro ⟨s, ⟨p, hp', rfl⟩, rfl⟩
     rcases hp' with rfl | rfl
@@ -114,21 +114,21 @@ theorem governing_logs_clean (S : Setup) (P : ∀ n, PolicyConfig n)
 set_option backward.isDefEq.respectTransparency false in
 /-- Cuts beyond the event list retain the final world, so governing exactness
 needs no artificial cut bound. -/
-theorem governing_logs_clean_all (S : Setup) (P : ∀ n, PolicyConfig n)
+theorem governing_logs_clean_all (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
     (binding : Valset.ServiceBinding (P _).policy Q D) (v : V) (i : Nat) :
-    let I := AsChainShape.interface S P
+    let I := AsChainShape.interface S epochOf
     (fun s => s.log) '' I.governing r v i =
       {L | L ∈ (P (Fintype.card V)).policy.installed (I.commitLog r (I.adoptedChain r v i))} := by
   by_cases hi : i ≤ r.2.events.length
-  · exact governing_logs_clean S P r hv hcol Q D binding v i hi
+  · exact governing_logs_clean S epochOf r hv hcol Q D binding v i hi
   · have hs : r.2.stateBefore i v = r.2.stateBefore r.2.events.length v := by
       simp only [Model.Run.stateBefore, List.take_of_length_le (by omega : r.2.events.length ≤ i),
         List.take_length]
-    have result := governing_logs_clean S P r hv hcol Q D binding v r.2.events.length le_rfl
+    have result := governing_logs_clean S epochOf r hv hcol Q D binding v r.2.events.length le_rfl
     dsimp only [AsChainShape.interface, AsChainShape.governing,
       AsChainShape.engineReadouts] at ⊢ result
     rw [hs]

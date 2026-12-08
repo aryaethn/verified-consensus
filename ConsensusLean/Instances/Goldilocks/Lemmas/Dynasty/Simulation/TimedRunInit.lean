@@ -10,19 +10,19 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Registry erasure starts from the node initialization with its actual
 selected vote permission, rather than resetting that permission to a default. -/
 theorem projectedTrace_init (y : Fin (Fintype.card V)) :
-    (projectedTrace S P rho hn).init y =
+    (projectedTrace S epochOf rho hn).init y =
       Goldilocks.Node.initWith (goldilocksNode (S.params (pubOf E) hn))
-        ((nativeACTrace S P rho hn).init y) := by
-  have hi := projectedTrace_state S P rho hn y 0
-  change (projectedTrace S P rho hn).init y =
-    project ((nativeTrace S P rho hn).init y) at hi
+        ((nativeACTrace S epochOf rho hn).init y) := by
+  have hi := projectedTrace_state S epochOf rho hn y 0
+  change (projectedTrace S epochOf rho hn).init y =
+    project ((nativeTrace S epochOf rho hn).init y) at hi
   rw [hi]
   rw [nativeACTrace_init_eq, nativeTrace_init_eq, project_eq]
   change _ = Goldilocks.Node.initWith _

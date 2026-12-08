@@ -32,11 +32,11 @@ theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
     ∃ j ell, AC.UpdateAt Q.trace.projAC y j r ell ∧ j < i ∧
       Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := by
   have hr := Simulation.projectedTrace_localRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
   have hstart : AC.gbar Q.gst ≤ Q.params.ts r :=
     hmargin.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast hur))
   obtain ⟨j, ell, hu⟩ := Simulation.projectedTrace_update_of_awake S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
     (y := y) (r := r) (b := AC.gbar Q.gst)
     (fun hf => hy (Q.run.2.faultyAt_mono hcomplete.le hf)) hstart (by
       intro t hlo hhi
@@ -70,7 +70,7 @@ theorem final_renewal_fast_update_unvetoed (Q : HealthyQueryAt S A V cfg M cap)
     ∃ W CV, AC.FastUpdateAt Q.trace.projAC y j r W CV ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B W := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
@@ -110,7 +110,7 @@ theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
     ∃ W CV, AC.FastUpdateAt Q.trace.projAC y j r W CV ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B W := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
@@ -155,7 +155,7 @@ theorem final_renewal_reader_witness (Q : HealthyQueryAt S A V cfg M cap)
           Anc (Q.trace.HonestBlocksAt
             (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C := by
   have hr := Simulation.projectedTrace_localRun S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+    cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
   obtain ⟨recent, hurecent, hrecent, hslot⟩ :=
     Healing.Growing.completed_renewal_slot (hr.time_nonneg i) hlo
   intro r hur hcomplete
@@ -183,7 +183,7 @@ theorem final_renewal_reader_witness (Q : HealthyQueryAt S A V cfg M cap)
     (Q.trace.time i) (hr.time_nonneg i) le_rfl (latest + 1) hgnext hnext
   obtain ⟨C, X, l, hv, hl, hX, hXr, hproj, hfast, hls, hBC⟩ :=
     Simulation.native_reader_witness_of_fast_update S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+      cfg.epochOf Q.run.2 Q.hn Q.valid Q.noCollision
       hy hai hfw hBW
       (final_viable_head_persists_interval Q win hbf hy halo hhi ha.1 hhead)
       (hslot.trans (Nat.add_le_add_right (le_max_right r recent) 2)) hf

@@ -28,14 +28,14 @@ theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg M cap)
     (htq : Q.trace.time (q + 1) = Q.params.ts X.slot)
     (hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot))
     (ht : t ≤ Q.run.2.horizon) :
-    let st := ((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+    let st := ((Simulation.nativeTrace S cfg.epochOf
       Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
-      (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+      (selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
         Q.observationBudget).LiveBudget
         ((st.chainState pr).cfg.previous, (st.chainState pr).cfg.current) t := by
   intro st pr hpr
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have h0 : 0 ≤ Q.params.ts X.slot :=
     htq ▸ Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid (q + 1)
@@ -46,7 +46,7 @@ theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg M cap)
   obtain ⟨i, hi, hit, subset⟩ := projectedTrace_tree_subset_engine_before S policy
     Q.run.2 Q.hn Q.valid p (q + 1 + 1) _ h0 (fun r hr => by
       simpa only [projectedTrace_time] using (hm (show r ≤ q + 1 by omega)).trans_eq htq)
-  have budget := Simulation.step_prefix_observation_budget S (cfg.policies M) Q.run Q.hn
+  have budget := Simulation.step_prefix_observation_budget S cfg.epochOf Q.run Q.hn
     (Q.run.2.key p) i hi Q.valid (fun hf => hp (Q.run.2.faultyAt_mono hit hf))
     Q.observationBudget.1
     (chain := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1 + 1)).fg.chains
@@ -73,11 +73,11 @@ theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with
-      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
-    let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      registry := canonicalRegistry (Fintype.card V) cfg.epochOf }
+    let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget
     let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
-    let native := Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+    let native := Simulation.nativeTrace S cfg.epochOf Q.run.2 Q.hn
     ∀ {u x : Nat} {z p : Fin (Fintype.card V)} {kB kX : Nat} {B X : Blk Q.params},
     u + P.δt ≤ x → Q.trace.time kX ≤ Q.run.2.horizon →
     Generic.HonestProposal Q.trace H proposer u z kB B →
@@ -100,7 +100,7 @@ theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg M cap) :
           ∃ a ∈ (E.block Y).atts, a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th) ∧
         (E.view s).ThSlot ≤ u ∧ (E.block Y).slot = x) := by
   intro H P E facts proposer native u x z p kB kX B X hux hkX hB hX hround
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
   have honest {w : Fin (Fintype.card V)} {s k : Nat} {C : Blk Q.params}
@@ -174,7 +174,7 @@ theorem final_reset_within_of_round_rows (Q : HealthyQueryAt S A V cfg M cap) :
         4 * ((A.signGap : Time) * P.Δ)
     let lo := Q.start + 4 * P.Δ
     let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
-    let native := Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+    let native := Simulation.nativeTrace S cfg.epochOf Q.run.2 Q.hn
     ∀ ΔF hold, Generic.Service Q.trace H Q.gst ΔF Q.deadline hold →
     (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
       Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →

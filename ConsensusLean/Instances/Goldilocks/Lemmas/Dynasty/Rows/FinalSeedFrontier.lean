@@ -41,7 +41,7 @@ theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
       (Healing.Growing.healedLockFloor Q.params a)
       (Healing.Growing.healedOriginFloor Q.params a) s T := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -88,7 +88,7 @@ theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
   have hq := final_quarantine_through_drain Q ha hT
   have highVotes := final_high_origin_votes_before Q hTd hz0 hzT hsnap hq
   have hsync := final_syncACAt Q (hi := T) le_rfl
-  have facts := nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  have facts := nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget T
   have votes : ∀ B j, Compose.Growing.HealedOrigin Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
@@ -111,7 +111,7 @@ theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
       exact highVotes i hiT z q l W hW hqT y ell e hy hc hli
     · intro y i ell e hy hiT hc E D hE hET hEh hED hlt
       have hD := (Anc.mem hED (fun h => by subst D; omega)).2
-      exact native_left_entry_vote_origin S (cfg.policies M) Q.run Q.hn Q.valid
+      exact native_left_entry_vote_origin S cfg.epochOf Q.run Q.hn Q.valid
         Q.noCollision Q.observationBudget.1 Q.gst hz0
         (hzT.trans (hTd.trans Q.deadline_bounded)) _ _ _ _ _ _ hr.toLocalRun
         pairing events calendar _ _ hac hK y i c hy

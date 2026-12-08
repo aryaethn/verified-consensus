@@ -91,7 +91,7 @@ theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) 
         AC.ToFGAt Q.trace.projAC z r e C ∧ C ∈ (Q.trace.state z r).fg.tree ∧
         Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
         ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ C.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hrun := hR.toLocalRun
@@ -126,7 +126,7 @@ theorem final_held_viable_or_higher_report (Q : HealthyQueryAt S A V cfg M cap) 
         Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
         ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ C.root).h := by
     intro E W hE hW hEW hET hlt hBE hne
-    obtain ⟨X, hX, att, ha, hav, -, haT⟩ := native_left_honest_row S (cfg.policies M) Q.run
+    obtain ⟨X, hX, att, ha, hav, -, haT⟩ := native_left_honest_row S cfg.epochOf Q.run
       Q.hn Q.valid Q.observationBudget.1 p c (Q.trace.time c) ht
       (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hpH hW hEW hlt
     have havh : Q.run.2.key att.val ∉ Q.run.2.faultyAt Q.run.2.horizon := hav
@@ -196,7 +196,7 @@ private theorem final_vote_time_le (Q : HealthyQueryAt S A V cfg M cap)
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q))
     (hv : AC.VoteAt Q.trace.projAC x q e) :
     Q.trace.time q ≤ Q.params.ts e.msg.slot + Q.params.Δ := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hrj := (hac.upTo (hac.localRun.time_nonneg q)).localRun
   obtain ⟨ellx, hcx, hex⟩ := hv
@@ -217,7 +217,7 @@ private theorem final_compatible_of_vote (Q : HealthyQueryAt S A V cfg M cap)
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg Y) :
     Compatible (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) X Y := by
-  have hU := (projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+  have hU := (projectedTrace_acRun S cfg.epochOf Q.run.2 Q.hn
     Q.valid rfl Q.noCollision).localRun.coherent
   obtain ⟨Hd, hHd, he, hXH⟩ := hX
   obtain ⟨Hd', hHd', he', hYH⟩ := hY
@@ -242,7 +242,7 @@ theorem final_source_compatible_of_votes (Q : HealthyQueryAt S A V cfg M cap)
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) D P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -286,7 +286,7 @@ private theorem final_label_cutZ (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline) :
     a ≤ Q.deadline ∧
       ∀ l, u + 1 ≤ l → Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts l := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -387,7 +387,7 @@ private theorem final_renewal_compare (Q : HealthyQueryAt S A V cfg M cap) {a : 
       l ≤ Q.params.slot (Q.trace.time c) →
       Compatible (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C P) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -480,7 +480,7 @@ private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg M cap) {a : Time
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst) :
     Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -521,7 +521,7 @@ private theorem final_renewal_low (Q : HealthyQueryAt S A V cfg M cap) {a : Time
     (final_reset_quarantine Q hcover ha0 had)
   have hr₀b := hr₀a.trans had
   exact (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-    (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget _) (hrun.time_nonneg c) (hcd.trans hbh)
       (fun _ hq => hrun.time_mono hq.le) hz hlow hS (hr₀b.trans hbh)).trans
     (final_high_origin_below_unanimous Q hcover hP hun hgu hub hS
@@ -569,7 +569,7 @@ theorem final_renewal_cast_viable_or_escape (Q : HealthyQueryAt S A V cfg M cap)
         (Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) ell.frame.F P ∧
           AC.ViableAtVote ell e (m + 1) P) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -662,7 +662,7 @@ theorem final_renewal_votes_extend (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
         AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ T → e.msg.slot = r →
         AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -799,7 +799,7 @@ theorem final_renewal_fast_supply (Q : HealthyQueryAt S A V cfg M cap) {a : Time
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst P T ∨
       ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) P D := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
@@ -896,7 +896,7 @@ theorem final_higher_report_of_escape (Q : HealthyQueryAt S A V cfg M cap) {B : 
       R ∈ (Q.trace.state z r).fg.tree ∧ Anc (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
       ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hrun := hR.toLocalRun
   have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
@@ -947,7 +947,7 @@ theorem final_renewal_inputs (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
         AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ T → e.msg.slot = r + 1 →
         AC.VoteExtends (Q.trace.HonestBlocksAt
             (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg P)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -1001,7 +1001,7 @@ theorem final_post_drain_origins_compatible (Q : HealthyQueryAt S A V cfg M cap)
           (Healing.Growing.healedLockFloor Q.params a)
           (Healing.Growing.healedOriginFloor Q.params a) C s T → Compatible (Q.trace.HonestBlocksAt
           (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) C P)) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun

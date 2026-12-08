@@ -54,20 +54,20 @@ set_option backward.isDefEq.respectTransparency false in
 horizon-honest signers for every selected quorum at an actual step pre-index.
 No budget is assumed for an unused terminal post-state. -/
 theorem native_left_replay {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
     (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
-    (hk : ∀ q < k, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {E C : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hC : C ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree)
-    (hEC : ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.Anc E C) :
+    (hC : C ∈ ((projectedTrace S epochOf run.2 hn).state y k).fg.tree)
+    (hEC : ((projectedTrace S epochOf run.2 hn).state y k).fg.Anc E C) :
     let gp := { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (P (Fintype.card V)).toFGPolicy }
+      registry := canonicalRegistry (Fintype.card V) epochOf }
     let exe := FGExecution.dynasty gp
-    let st := ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg
+    let st := ((projectedTrace S epochOf run.2 hn).state y k).fg
     ∃ chain pre sc se, exe.replay chain = some sc ∧ pre <+: chain ∧
       exe.replay pre = some se ∧ exe.view sc = st.σ C.root ∧
       exe.view se = st.σ E.root ∧
@@ -78,7 +78,7 @@ theorem native_left_replay {V : Type} [Fintype V] [DecidableEq V]
   intro gp exe st
   dsimp only [st]
   rw [projectedTrace_state, Simulation.project_eq]
-  have hr := Simulation.nativeTrace_store_reachable S (fun n => (P n).toFGPolicy) run.2 hn y k
+  have hr := Simulation.nativeTrace_store_reachable S epochOf run.2 hn y k
   rw [projectedTrace_state, Simulation.project_eq] at hC hEC
   obtain ⟨chain, pre, sc, se, hc, hp, he, hvc, hve, held, linked⟩ :=
     store_left_replay hr hC hEC

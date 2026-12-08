@@ -36,7 +36,7 @@ theorem final_seed_core (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ 
     (hσ : Q.params.ts σ + 8 * Q.params.Δ ≤ T) (hrσ : r + Q.params.k ≤ σ + 1) :
     Compose.Growing.SleepyKernel.HandoverCore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst T r σ := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   obtain ⟨_, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
@@ -95,7 +95,7 @@ theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T t : Time} 
       B ∈ (Q.trace.state y i).fg.tree ∧ ∃ c < i,
         Q.trace.time c = Q.params.ts (r - Q.params.k - 3 : Nat) ∧
         B ∈ (Q.trace.state y c).fg.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
@@ -104,7 +104,7 @@ theorem final_low_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T t : Time} 
   obtain ⟨x, q, l, B, ho, hqa, hl, held⟩ := final_seed_held Q ha haT hTd
   have floors : l < r := by rw [hr, Healing.cleanLabel_eq]; omega
   have hFB := Generic.selected_low_finalized_below_origin_geometry G src hrun.toLocalRun
-    (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget _) ht0 htd hi hy hlow ho (hqa.trans (haT.trans hTd))
   obtain ⟨_, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
   have hca := Generic.selected_cutZ_lt_reset_of_geometry G src hrun.toLocalRun

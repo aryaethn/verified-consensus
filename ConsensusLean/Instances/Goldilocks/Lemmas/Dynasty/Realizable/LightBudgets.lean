@@ -58,19 +58,19 @@ theorem witnessFit_iff {S : Setup} {A : ContractAssumptions S} (K : DynamicContr
 /-- A bound authentic table on such a run is light at `z`. -/
 private theorem bound_below (S : Setup) (cfg : AsChainShape.AdapterConfig V)
     (M : Valset.Policy (Valset.Slot V))
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hc : r.2.Causal)
     (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
     {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x)
     {z : Valset.Slot V} (hz : LightWitnessTx M x z)
     {F : Finset V} (hF : F ⊆ {r.2.key z})
     (s : Valset.Source V)
-    (hb : Valset.Bound M (AsChainShape.interface S (cfg.policies M)) r s) :
+    (hb : Valset.Bound (AsChainShape.interface S cfg.epochOf) r s) :
     Valset.Below s.snapshot.weights F (1 / 3) ∧ Valset.Below s.snapshot.weights F (2 / 3) := by
   obtain ⟨⟨ha, -, -⟩, -, hw, -⟩ := hb
   have hquiet : ∀ y t, Valset.Entry.request y t ∈ s.log → y = x := fun y t hm => by
     obtain ⟨w, τ, hy⟩ :=
-      Binding.authentic_request_submitted S (cfg.policies M) r hv hc hrel s ha hm
+      Binding.authentic_request_submitted S cfg.epochOf r hv hc hrel s ha hm
     exact hsub w τ y hy
   obtain ⟨L, hL, hwL⟩ : ∃ L : Valset.CommittedLog, (∀ y t, Valset.Entry.request y t ∈ L → y = x) ∧
       s.snapshot.weights = Valset.pull r.2.key (M.snapshot L).2 := by
@@ -91,14 +91,14 @@ theorem light_budgets (S : Setup) (A : ContractAssumptions S)
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
     (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
-    (r : (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+    (r : (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) (hc : r.2.Causal)
     (hrel : r.2.relay = Model.eagerRelay r.1 r.2.faultyAt r.2.submit)
     {x : Tx} (hsub : ∀ w t y, y ∈ r.2.submit w t → y = x)
     {z : Valset.Slot V} (hz : LightWitnessTx M x z)
     (hf : ∀ t, r.2.faultyAt t ⊆ {r.2.key z}) :
-    Valset.FGObservationBudget _ (AsChainShape.interface S (cfg.policies M)) r ∧
-      ∀ ahead, Valset.PairBudget _ (AsChainShape.interface S (cfg.policies M)) ahead r := by
+    Valset.FGObservationBudget _ (AsChainShape.interface S cfg.epochOf) r ∧
+      ∀ ahead, Valset.PairBudget _ (AsChainShape.interface S cfg.epochOf) ahead r := by
   have below := fun t s hb => bound_below S cfg M r hv hc hrel hsub hz (hf t) s hb
   have hbind := Binding.bind_clean S A V cfg C K hC M hM r hv hcol
   refine ⟨⟨fun v i hi hh a b hab => ?_, fun v i hi hh s hs => ?_⟩,

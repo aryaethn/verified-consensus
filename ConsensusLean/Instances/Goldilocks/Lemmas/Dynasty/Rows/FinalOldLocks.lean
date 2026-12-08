@@ -37,7 +37,7 @@ private theorem clean_write_before (Q : HealthyQueryAt S A V cfg M cap)
     (hsu : s < u) (hgap : s + 2 ≤ u ∨ ∃ CV, AC.OptimisticLockAt Q.trace.projAC x r s B CV) :
     Q.trace.time r < Q.params.ts u := by
   have hΔ := Q.params.toParams.hΔ
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+  have hac := projectedTrace_acRun S cfg.epochOf Q.run.2 Q.hn
     Q.valid rfl Q.noCollision
   have hnn : 0 ≤ Q.trace.time r := hac.localRun.time_nonneg r
   have hupd : ∀ {ell' : ACLabel (goldilocksNode Q.params)},
@@ -163,7 +163,7 @@ private theorem clean_lock_below_head (Q : HealthyQueryAt S A V cfg M cap) {a : 
         (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
         (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
       (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow hS
           (hS₀b.trans hbh)).trans hSB
   · exact final_held_origin_viable Q hcover hpH hci hib hO1 hO2 fun hBs =>
@@ -211,7 +211,7 @@ theorem final_vote_old_live_lock_below_parent (Q : HealthyQueryAt S A V cfg M ca
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
         (elly.frame.viableAncestor L) d.head := by
   intro l hl hne hlive L hL hLr
-  have hac := projectedTrace_acRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+  have hac := projectedTrace_acRun S cfg.epochOf Q.run.2 Q.hn
     Q.valid rfl Q.noCollision
   have hsrc := fun {x r s B} => clean_lock_below_head (x := x) (r := r) (s := s) (B := B) Q ha
     hqa hcover hpH hR hci hcall hd hti hib

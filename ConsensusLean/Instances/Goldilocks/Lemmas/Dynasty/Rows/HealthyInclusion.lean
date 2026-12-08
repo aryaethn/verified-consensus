@@ -42,7 +42,7 @@ theorem healthy_drain_le_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     Healing.drainTime Q.params a ≤ Q.query := by
   obtain ⟨_, k, _, _, _, _, hk⟩ := ha.1
   have ha0 : 0 ≤ a := hk ▸ Simulation.projectedTrace_time_nonneg S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid k
+    cfg.epochOf Q.run.2 Q.hn Q.valid k
   have henv := final_reset_envelope Q ha
   have hslot : Q.params.ts (Q.params.slot a) ≤ a :=
     (AC.ts_le_iff_le_slot Q.params ha0 (Q.params.slot a)).2 le_rfl
@@ -96,7 +96,7 @@ theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     Regimes.readAfter Q.trace y i t =
       (AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
         (Q.trace.state y i).fg.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono
@@ -176,7 +176,7 @@ theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hj : Regimes.CutAfter Q.trace j t) :
     Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B
       (Regimes.readAfter Q.trace y j t) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono

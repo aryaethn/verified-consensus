@@ -188,14 +188,14 @@ theorem two_polls_attestation_admitted (release : Fin sp.n → Time → Bool)
     · exact Or.inr hadmit
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
 /-- Every scheduled duty prefix retains the exact signer and handler clock. -/
 theorem runDuties_identity (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) ds :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)) ds :
     let post := (rho.runDuties v nd ds).1.st.1 hn
     (post.envelope.self, post.envelope.now) =
       ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
@@ -229,22 +229,22 @@ theorem runDuties_identity (v : V)
 tick and the precise scheduled poll prefix which produced the signature. -/
 theorem projectedTrace_sign_poll_origin (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
-    (hc : (projectedTrace S P rho hn).SignAt y k a) :
+    (hc : (projectedTrace S epochOf rho hn).SignAt y k a) :
     ∃ i t pre post n B,
       rho.events[i]? = some (.tick (rho.key y) t) ∧
-      (projectedTrace S P rho hn).time k = t ∧
-      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+      (projectedTrace S epochOf rho hn).time k = t ∧
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
         pre ++ .poll n :: post ∧
       y ∈ rho.sel .poll ∧
       .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
         ((rho.runDuties (rho.key y)
-          ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
             (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
             (rho.stateBefore i (rho.key y)).seen⟩ pre).1.st.1 hn) := by
   obtain ⟨B, hc⟩ := hc
-  obtain ⟨i, t, he, ht, hm⟩ := nativeTrace_sign_tick S P rho hn hv
-    ((projectedTrace_callAt S P rho hn _ _ _).mp hc)
-  obtain ⟨pre, post, n, hds, hsel, hpoll⟩ := tick_signed_poll_origin S P rho hn he hm
+  obtain ⟨i, t, he, ht, hm⟩ := nativeTrace_sign_tick S epochOf rho hn hv
+    ((projectedTrace_callAt S epochOf rho hn _ _ _).mp hc)
+  obtain ⟨pre, post, n, hds, hsel, hpoll⟩ := tick_signed_poll_origin S epochOf rho hn he hm
   refine ⟨i, t, pre, post, n, B, he, ?_, hds, ?_, hpoll⟩
   · rw [projectedTrace_time]; exact ht
   · change rho.key.symm (rho.key y) ∈ rho.sel .poll at hsel
@@ -255,19 +255,19 @@ processing provenance as explicit receipt or accepted payload processing. -/
 theorem projectedTrace_admission_processAt
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     {l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))}
-    (hc : (projectedTrace S P rho hn).CallAt y k (.fg l))
-    (hpre : a ∉ ((projectedTrace S P rho hn).state y k).fg.atts)
-    (hpost : a ∈ ((projectedTrace S P rho hn).post k).fg.atts) :
-    (projectedTrace S P rho hn).ProcessAttAt y k a := by
-  have hcall := (nativeFGTrace_callAt S P rho hn y k l).mpr
-    ((projectedTrace_callAt S P rho hn _ _ _).mp hc)
-  have hs := nativeFGTrace_exec S P rho hn hcall.2
+    (hc : (projectedTrace S epochOf rho hn).CallAt y k (.fg l))
+    (hpre : a ∉ ((projectedTrace S epochOf rho hn).state y k).fg.atts)
+    (hpost : a ∈ ((projectedTrace S epochOf rho hn).post k).fg.atts) :
+    (projectedTrace S epochOf rho hn).ProcessAttAt y k a := by
+  have hcall := (nativeFGTrace_callAt S epochOf rho hn y k l).mpr
+    ((projectedTrace_callAt S epochOf rho hn _ _ _).mp hc)
+  have hs := nativeFGTrace_exec S epochOf rho hn hcall.2
   rw [hcall.1] at hs
-  have hpre' : a ∉ ((nativeFGTrace S P rho hn).state y k).1.atts := by
+  have hpre' : a ∉ ((nativeFGTrace S epochOf rho hn).state y k).1.atts := by
     rw [nativeFGTrace_state]
     rw [projectedTrace_state, project_eq] at hpre
     exact hpre
-  have hpost' : a ∈ ((nativeFGTrace S P rho hn).post k).1.atts := by
+  have hpost' : a ∈ ((nativeFGTrace S epochOf rho hn).post k).1.atts := by
     rw [nativeFGTrace_post]
     rw [projectedTrace_post, project_eq] at hpost
     exact hpost
@@ -279,32 +279,32 @@ theorem projectedTrace_admission_processAt
 it is actual signing or actual attestation processing at the same cut. -/
 theorem projectedTrace_sendOrAdmitAtt_origin
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
-    (hc : (projectedTrace S P rho hn).SendOrAdmitAttAt y k a) :
-    (projectedTrace S P rho hn).SignAt y k a ∨
-      (projectedTrace S P rho hn).ProcessAttAt y k a := by
+    (hc : (projectedTrace S epochOf rho hn).SendOrAdmitAttAt y k a) :
+    (projectedTrace S epochOf rho hn).SignAt y k a ∨
+      (projectedTrace S epochOf rho hn).ProcessAttAt y k a := by
   rcases hc with hsign | ⟨l, hcall, hpre, hpost⟩
   · exact Or.inl hsign
-  · exact Or.inr (projectedTrace_admission_processAt S P rho hn hcall hpre hpost)
+  · exact Or.inr (projectedTrace_admission_processAt S epochOf rho hn hcall hpre hpost)
 
 /-- Local admission supplies the same indexed processing contract as receipt.
 It does not replace a self-release by a fictitious network delivery. -/
 theorem timed_attestation_processAt {v : V} {i : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) (hv : e.node = v)
     {a : FG.Att (Fintype.card V)} {t : Time}
-    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
-      (projectedTrace S P rho hn).time k = t := by
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S epochOf rho hn v i) :
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hm
   subst v
-  have ht := nativeTrace_at S P rho hn he hj
-  refine ⟨nativeCutMap S P rho hn i + j, Nat.le_add_right _ _, ?_, ?_, ?_⟩
-  · rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+  have ht := nativeTrace_at S epochOf rho hn he hj
+  refine ⟨nativeCutMap S epochOf rho hn i + j, Nat.le_add_right _ _, ?_, ?_, ?_⟩
+  · rw [nativeCutMap_succ, nativeEventAddresses_length S epochOf rho hn he]
     have := (List.getElem?_eq_some_iff.mp hj).1
     omega
-  · exact Or.inl ((projectedTrace_callAt S P rho hn _ _ _).mpr
+  · exact Or.inl ((projectedTrace_callAt S epochOf rho hn _ _ _).mpr
       ⟨ht.1, ht.2.2.2.2.1⟩)
   · rw [projectedTrace_time]
     exact ht.2.1
@@ -313,26 +313,26 @@ theorem timed_attestation_processAt {v : V} {i : Nat}
 indexed service contract when its own clock meets the strict source budget. -/
 theorem timed_attestation_deliveredBy {v : V} {i r : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) (hv : e.node = v)
     {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
-    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S epochOf rho hn v i)
     (hir : i < r) (ht : t < τ + ΔF) :
-    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey v)
-      (nativeCutMap S P rho hn r) τ ΔF a := by
-  obtain ⟨k, _, hk, ha, htime⟩ := timed_attestation_processAt S P rho hn he hv hm
-  refine ⟨k, (hk.trans_le (nativeCutMap_mono S P rho hn hir)).le, ha, ?_⟩
+    (projectedTrace S epochOf rho hn).AttDeliveredBy (rho.ownKey v)
+      (nativeCutMap S epochOf rho hn r) τ ΔF a := by
+  obtain ⟨k, _, hk, ha, htime⟩ := timed_attestation_processAt S epochOf rho hn he hv hm
+  refine ⟨k, (hk.trans_le (nativeCutMap_mono S epochOf rho hn hir)).le, ha, ?_⟩
   exact (htime ▸ ht).trans_le (RunTrace.self_add_le_deadline _ _ _ _ _)
 
 omit [DecidableEq V] in
 /-- A cut at a scheduled duty prefix is a cut of the full duty fold. -/
 theorem dutiesCuts_mem_at_prefix (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E))
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
     {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hc : c ∈ dutyCuts S P rho hn v (rho.runDuties v nd pre).1 d) :
-    c ∈ dutiesCuts S P rho hn v nd (pre ++ d :: post) := by
+    (hc : c ∈ dutyCuts S epochOf rho hn v (rho.runDuties v nd pre).1 d) :
+    c ∈ dutiesCuts S epochOf rho hn v nd (pre ++ d :: post) := by
   induction pre generalizing nd with
   | nil =>
     rw [List.nil_append, rho.runDuties_nil] at *
@@ -349,20 +349,20 @@ not just in an isolated handler's cut list. -/
 theorem tick_poll_attestation_processAt (hvalid : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
-    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
-    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+    (pre post : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Duty)
+    (hschedule : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).duties t =
       pre ++ .poll n :: post)
     (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
     (hadmit : let nd := (rho.runDuties v
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
           (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
           (rho.stateBefore i v).seen⟩ pre).1
       .fg (.attestation a) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn)) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
-      (projectedTrace S P rho hn).time k = t := by
-  apply timed_attestation_processAt S P rho hn (v := v) he rfl
-  rw [timedCutsAt_tick S P rho hn v i t he]
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
+  apply timed_attestation_processAt S epochOf rho hn (v := v) he rfl
+  rw [timedCutsAt_tick S epochOf rho hn v i t he]
   apply List.mem_map.mpr
   refine ⟨.fg (.attestation a), ?_, rfl⟩
   rw [engineTickCuts_eq, ite_eq_left
@@ -379,28 +379,28 @@ theorem tick_poll_attestation_processAt (hvalid : rho.ExecutionValid)
 local processing cut at the very same engine time. No receipt is invented. -/
 theorem projectedTrace_sign_admitted (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
-    (hc : (projectedTrace S P rho hn).SignAt y k a)
-    (hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) = true) :
-    ∃ j, (projectedTrace S P rho hn).ProcessAttAt y j a ∧
-      (projectedTrace S P rho hn).time j = (projectedTrace S P rho hn).time k := by
+    (hc : (projectedTrace S epochOf rho hn).SignAt y k a)
+    (hr : S.release (pubOf E) y ((projectedTrace S epochOf rho hn).time k) = true) :
+    ∃ j, (projectedTrace S epochOf rho hn).ProcessAttAt y j a ∧
+      (projectedTrace S epochOf rho hn).time j = (projectedTrace S epochOf rho hn).time k := by
   obtain ⟨i, t, pre, post, n, B, he, ht, hds, hsel, hpoll⟩ :=
-    projectedTrace_sign_poll_origin S P rho hn hv hc
-  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+    projectedTrace_sign_poll_origin S epochOf rho hn hv hc
+  let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).clock
       (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
       (rho.stateBefore i (rho.key y)).seen⟩
-  have hi := runDuties_identity S P rho hn (rho.key y) clk pre
+  have hi := runDuties_identity S epochOf rho hn (rho.key y) clk pre
   have hs : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.self = y := by
     have hs := congrArg Prod.fst hi
     dsimp only at hs
-    exact hs.trans ((self_eq_ownKey S P rho hn (rho.key y) i).trans
+    exact hs.trans ((self_eq_ownKey S epochOf rho hn (rho.key y) i).trans
       (rho.key.symm_apply_apply y))
   have htime : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.now = t := by
     exact congrArg Prod.snd hi
   have hadmit := pollCuts_signed_admitted (S.release (pubOf E)) _ hpoll (by
     rw [hs, htime, ← ht]
     exact hr)
-  obtain ⟨j, _, _, hp, hjt⟩ := tick_poll_attestation_processAt S P rho hn hv he n
+  obtain ⟨j, _, _, hp, hjt⟩ := tick_poll_attestation_processAt S epochOf rho hn hv he n
     pre post hds (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hsel)
     hadmit
   refine ⟨j, ?_, hjt.trans ht.symm⟩
@@ -413,23 +413,23 @@ theorem delivery_poll_attestation_processAt (hvalid : rho.ExecutionValid)
     (he : rho.events[i]? = some (.deliver v o t))
     (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
     (hadmit : let nd : Model.Node
-                    (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
+                    (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E) :=
+        ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).process
           (rho.stateBefore i v).st o (Model.digests rho.hash o),
           List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
       .fg (.attestation a) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn)) :
-    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
-      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
-      (projectedTrace S P rho hn).time k = t := by
-  apply timed_attestation_processAt S P rho hn (v := v) he rfl
-  rw [timedCutsAt_deliver S P rho hn v i t o he,
-    receipt_clock_eq S P rho hn hvalid he]
+    ∃ k, nativeCutMap S epochOf rho hn i ≤ k ∧ k < nativeCutMap S epochOf rho hn (i + 1) ∧
+      (projectedTrace S epochOf rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S epochOf rho hn).time k = t := by
+  apply timed_attestation_processAt S epochOf rho hn (v := v) he rfl
+  rw [timedCutsAt_deliver S epochOf rho hn v i t o he,
+    receipt_clock_eq S epochOf rho hn hvalid he]
   apply List.mem_map.mpr
   refine ⟨.fg (.attestation a), List.mem_append_right _ ?_, rfl⟩
   rw [dutiesGossipCuts_eq]
   apply List.mem_append_left
   rw (config := { transparency := .default })
-    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
+    [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).deliverDuties t =
       [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
         (hvalid.in_horizon _ (List.mem_of_getElem? he)).1, dutiesCuts_cons]
   apply List.mem_append_left
@@ -443,21 +443,21 @@ a receipt. Its own processing cut satisfies the strict deadline. -/
 theorem timed_attestation_before_reader (hv : rho.ExecutionValid)
     {v : V} {i j : Nat}
     {e : Model.Event V
-        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E).Object}
     (he : rho.events[i]? = some e) (hnode : e.node = v)
     {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
-    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S epochOf rho hn v i)
     {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
-    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey v) j c)
-    (hevent : e.time < (projectedTrace S P rho hn).time j)
+    (hreader : (projectedTrace S epochOf rho hn).CallAt (rho.ownKey v) j c)
+    (hevent : e.time < (projectedTrace S epochOf rho hn).time j)
     (hbudget : t < τ + ΔF) :
-    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey v) j τ ΔF a := by
-  have hr := (projectedTrace_callAt S P rho hn _ _ _).mp hreader
-  obtain ⟨r, q, f, her, hj, hjt, _, _⟩ := nativeTrace_time_event S P rho hn hv hr.2
-  have hir : i < r := event_before_of_time_lt S P rho hv he her (by
+    (projectedTrace S epochOf rho hn).AttDeliveredBy (rho.ownKey v) j τ ΔF a := by
+  have hr := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hreader
+  obtain ⟨r, q, f, her, hj, hjt, _, _⟩ := nativeTrace_time_event S epochOf rho hn hv hr.2
+  have hir : i < r := event_before_of_time_lt S epochOf rho hv he her (by
     simpa only [projectedTrace_time, hjt] using hevent)
-  obtain ⟨k, _, hk, hp, ht⟩ := timed_attestation_processAt S P rho hn he hnode hm
-  refine ⟨k, (hk.trans_le (nativeCutMap_mono S P rho hn hir)).le.trans
+  obtain ⟨k, _, hk, hp, ht⟩ := timed_attestation_processAt S epochOf rho hn he hnode hm
+  refine ⟨k, (hk.trans_le (nativeCutMap_mono S epochOf rho hn hir)).le.trans
     (hj ▸ Nat.le_add_right _ _), hp, ?_⟩
   exact (ht ▸ hbudget).trans_le (RunTrace.self_add_le_deadline _ _ _ _ _)
 

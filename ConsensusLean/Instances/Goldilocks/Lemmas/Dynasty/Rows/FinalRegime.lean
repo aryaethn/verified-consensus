@@ -41,7 +41,7 @@ private theorem final_fault_fraction (Q : HealthyQueryAt S A V cfg M cap) {t : T
 set_option backward.isDefEq.respectTransparency false in
 /-- The vote committee of slot `r` is the run committee at the slot start. -/
 theorem final_voteK_eq_runCommittee (Q : HealthyQueryAt S A V cfg M cap) (r : Nat) :
-    (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
+    (voteK S cfg.epochOf Q.run.2).committee r =
       ↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 (Q.params.ts r)) := by
   have ht : (0 : Time) ≤ Q.params.ts r := by
     simp only [AC.ACParams.ts]
@@ -66,7 +66,7 @@ theorem final_runCommittee_fraction (Q : HealthyQueryAt S A V cfg M cap) {t d : 
       (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t).card := by
   classical
   let Sel := (Model.sysExternal _ (compiled (Shape.unweighted (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)))) V).selected Q.run.1
+    cfg.epochOf))) V).selected Q.run.1
       (Q.run.2.key, Q.run.2.sel) t
   have hK : (↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t) :
       Set (Fin (Fintype.card V))) = Q.run.2.key ⁻¹' (↑Sel : Set V) := by
@@ -103,9 +103,9 @@ the horizon. -/
 private theorem final_committee_fraction (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
     (ht : t ≤ Q.run.2.horizon) {r : Nat} (hg : AC.gbar Q.gst ≤ Q.params.ts r)
     (hrt : Q.params.ts r ≤ t) :
-    2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
+    2 * ((voteK S cfg.epochOf Q.run.2).committee r ∩
       {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize := by
-  have hsize := voteK_ncard S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid r
+  have hsize := voteK_ncard S cfg.epochOf Q.run.2 Q.hn Q.valid r
   rw [final_voteK_eq_runCommittee Q r, Set.ncard_coe_finset] at hsize
   have hpos := S.committeeSize_pos (Model.pubOf Q.run.1) Q.hn
   rw [final_voteK_eq_runCommittee Q r, ← hsize]
@@ -131,13 +131,13 @@ theorem final_native_regime (Q : HealthyQueryAt S A V cfg M cap) {hi : Time}
         Fintype.card V - 1) ∧
     (∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
       AC.gbar Q.gst ≤ Q.params.ts r → Q.params.ts r ≤ t →
-      2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
+      2 * ((voteK S cfg.epochOf Q.run.2).committee r ∩
         {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize) ∧
     (∀ y j, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
       Q.trace.projAC.RestartAt y j → Q.trace.time j ≤ hi →
       Q.trace.time j ≤ AC.gbar Q.gst) ∧
     (∀ horizon ∈ Q.trace.observationHorizon, hi ≤ horizon) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hb := hdl.trans Q.deadline_bounded
   have hawake : ∀ y t, Q.run.2.key y ∉ Q.run.2.faultyAt t → AC.gbar Q.gst ≤ t →
       t ≤ hi → Q.trace.awake y t := by

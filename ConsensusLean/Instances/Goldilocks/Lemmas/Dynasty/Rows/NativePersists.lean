@@ -34,8 +34,8 @@ theorem native_persists (S : Setup) (A : ContractAssumptions S) (V : Type) [Fint
   subst hg'
   intro v hvT t hrec hth w hwt
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let P := cfg.policies M
-  let policy := fun n => (P n).toFGPolicy
+  let P := cfg.epochOf
+  let policy := fun n => epochOf
   let sp := S.params (Model.pubOf E) hn
   let run : (WSys (AsChainShape.goldilocks S policy) V).Run := ⟨E, rho⟩
   let base := K.toCapabilityContract.base

@@ -32,7 +32,7 @@ theorem final_cutZ_snapshot (Q : HealthyQueryAt S A V cfg M cap) :
     0 < Q.params.committeeSize ∧ 0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline ∧
       ∃ c, Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   classical
   have hlo := Healing.lt_cutZ Q.params Q.gst
   have hz := Healing.cutZ_le Q.params Q.gst
@@ -123,7 +123,7 @@ private theorem final_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O := by
   have hvotes := final_origin_votes Q hcover
   rcases hcover with hq | hc
-  · let policy := fun n => (cfg.policies M n).toFGPolicy
+  · let policy := fun n => cfg.epochOf
     obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
     obtain ⟨hK, hcf⟩ := final_committee_faults Q
     have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst := (final_native_regime Q le_rfl).2.1
@@ -203,7 +203,7 @@ theorem final_reset_slot_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hab : a ≤ Q.deadline)
     (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a) :
     Q.params.slot (AC.gbar Q.gst) + 3 ≤ Q.params.slot a := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   obtain ⟨hpos, hz0, hzb, c, hsnap⟩ := final_cutZ_snapshot Q
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision

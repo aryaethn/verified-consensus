@@ -95,33 +95,33 @@ theorem accepted_finality_cached {P : Params} {ACP : Type} {R : Registry P.n}
 the held histories; replay agreement transports the two numeric states, and
 the resulting ancestry is restricted back to the receiving micro-store. -/
 theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Shape.WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
-    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     (hu : 0 ≤ u)
-    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hk : ∀ q < k, (projectedTrace S epochOf run.2 hn).time q ≤ u)
     (hz : run.2.key z ∉ run.2.faultyAt u)
     {B X W : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hB : B ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hX : X ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hW : W ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hW : W ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.tree)
-    (hroot : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hroot : X.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.σ B.root).F)
-    (hlt : (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hlt : (((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.σ B.root).hF <
-      (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      (((Simulation.nativeTrace S epochOf
         run.2 hn).state z k).fg.σ W.root).h) :
-    ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.toStore.Anc X W := by
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
   let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
   have ha := Simulation.nativeTrace_store_reachable S policy run.2 hn y i
@@ -158,7 +158,7 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
   exact store_lift_ancestry hb' (subB.trans endB) coh.1 (cover.mono endB) hW
 
 private theorem native_accept_update {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (S : Setup) (epochOf : Nat → Nat)
     (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) {y : Fin (Fintype.card V)} {k : Nat}
     {B : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
@@ -182,31 +182,31 @@ private theorem native_accept_update {V : Type} [Fintype V] [DecidableEq V] {E :
 /-- Actual selected admission caches its replay finalization. Strict-height
 coverage is derived at the same native post-cut, not supplied by the caller. -/
 theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
     {y : Fin (Fintype.card V)} {k : Nat} {t : Time}
     (ht : 0 ≤ t)
     (hi : ∀ q < k + 1,
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+      (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hc : (Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hc : (Simulation.nativeTrace S epochOf
       run.2 hn).CallAt y k (.fg (.block B true)))
-    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hX : X ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y (k + 1)).fg.tree)
-    (hroot : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hroot : X.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state y (k + 1)).fg.σ B.root).F)
-    (hFX : ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hFX : ((Simulation.nativeTrace S epochOf
       run.2 hn).state y (k + 1)).fg.toStore.Anc
-        ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+        ((Simulation.nativeTrace S epochOf
           run.2 hn).state y k).fg.F X) :
-    ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    ((Simulation.nativeTrace S epochOf
       run.2 hn).state y (k + 1)).fg.toStore.Anc X
-        ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+        ((Simulation.nativeTrace S epochOf
           run.2 hn).state y (k + 1)).fg.F := by
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   apply accepted_finality_cached
     (Simulation.nativeTrace_store_reachable S policy run.2 hn y k)
     (native_accept_update S policy run.2 hn hc) hX hroot hFX
@@ -218,34 +218,34 @@ theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
 /-- Selected replay finalizations at two actual micro-readers are comparable
 in the honest universe, including when their finalized heights are equal. -/
 theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
-    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     (hu : 0 ≤ u)
-    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hk : ∀ q < k, (projectedTrace S epochOf run.2 hn).time q ≤ u)
     (hz : run.2.key z ∉ run.2.faultyAt u)
     {B X D Y : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hB : B ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hX : X ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hD : D ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hD : D ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.tree)
-    (hY : Y ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hY : Y ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.tree)
-    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hXF : X.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.σ B.root).F)
-    (hYF : Y.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hYF : Y.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.σ D.root).F) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let H := fun t => {v | run.2.key v ∉ run.2.faultyAt t}
     Anc (tr.HonestBlocksAt H) X Y ∨ Anc (tr.HonestBlocksAt H) Y X := by
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
   let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
   let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
@@ -286,31 +286,31 @@ theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
 /-- A replay finalization is comparable with an actual native reader cache.
 The cache's replay carrier is recovered from reachability, not assumed. -/
 theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
-    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     (hu : 0 ≤ u)
-    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hk : ∀ q < k, (projectedTrace S epochOf run.2 hn).time q ≤ u)
     (hz : run.2.key z ∉ run.2.faultyAt u)
     {B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hB : B ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hX : X ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.tree)
-    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hXF : X.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state y i).fg.σ B.root).F) :
-    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let tr := projectedTrace S epochOf run.2 hn
     let H := fun t => {v | run.2.key v ∉ run.2.faultyAt t}
-    let F := ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    let F := ((Simulation.nativeTrace S epochOf
       run.2 hn).state z k).fg.F
     Anc (tr.HonestBlocksAt H) X F ∨ Anc (tr.HonestBlocksAt H) F X := by
   have hr := Simulation.nativeTrace_store_reachable S
-    (fun n => (P n).toFGPolicy) run.2 hn z k
+    epochOf run.2 hn z k
   obtain ⟨hF, _, _, _, _, _, D, hD, he⟩ := Store.cache_invariants hr
   exact native_finalized_pair_compatible S P run hn hv hcol hb y z i k t u
     ht hi hy hu hk hz hB hX hD hF hXF he.symm
@@ -319,36 +319,36 @@ theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
 Only the acceptance provenance is supplied; replay agreement, compatibility,
 adoption and native cache monotonicity are derived on the selected execution. -/
 theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
-    (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (S : Setup) (epochOf : Nat → Nat)
+    (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
     (x y : Fin (Fintype.card V)) (i j : Nat) (t : Time)
     (ht : 0 ≤ t)
-    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hx : run.2.key x ∉ run.2.faultyAt t)
-    (hj : ∀ q < j, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hj : ∀ q < j, (projectedTrace S epochOf run.2 hn).time q ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
     {A B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hB : B ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state x i).fg.tree)
-    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hX : X ∈ ((Simulation.nativeTrace S epochOf
       run.2 hn).state x i).fg.tree)
-    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+    (hXF : X.root = (((Simulation.nativeTrace S epochOf
       run.2 hn).state x i).fg.σ B.root).F)
-    (hAX : Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+    (hAX : Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
       (fun t => {v | run.2.key v ∉ run.2.faultyAt t})) A X)
-    (hacc : Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+    (hacc : Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
       (fun t => {v | run.2.key v ∉ run.2.faultyAt t}))
-      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      ((Simulation.nativeTrace S epochOf
         run.2 hn).state y j).fg.F B →
-      ∃ k < j, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      ∃ k < j, (Simulation.nativeTrace S epochOf
         run.2 hn).CallAt y k (.fg (.block B true))) :
-    Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+    Anc ((projectedTrace S epochOf run.2 hn).HonestBlocksAt
       (fun t => {v | run.2.key v ∉ run.2.faultyAt t})) A
-      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      ((Simulation.nativeTrace S epochOf
         run.2 hn).state y j).fg.F := by
-  let policy := fun n => (P n).toFGPolicy
+  let policy := fun n => epochOf
   let tr := Simulation.nativeTrace S policy run.2 hn
   let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
     (fun t => {v | run.2.key v ∉ run.2.faultyAt t})

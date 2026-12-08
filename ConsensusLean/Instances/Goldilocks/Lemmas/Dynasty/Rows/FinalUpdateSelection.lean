@@ -39,7 +39,7 @@ theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
     Q.trace.projAC.AcceptAt z (k + 1) B ∧ Q.trace.time (k + 1) = Q.trace.time k ∧
       Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (k + 1)) ∧
       B ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   obtain ⟨-, -, -, -, -, hkc, -⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   obtain ⟨hacc, htk1⟩ := projected_accept_ac_next S policy Q.run.2 Q.hn hkc
@@ -70,7 +70,7 @@ theorem final_own_proposal_held_at_call (Q : HealthyQueryAt S A V cfg M cap) {u 
     (hFB : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
       ell.frame.F B) :
     B ∈ ell.frame.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨-, hnet, hboot, -, -, -, hnr, -⟩ := final_native_regime Q hjd
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -136,7 +136,7 @@ theorem final_post_drain_update_selection_of (Q : HealthyQueryAt S A V cfg M cap
       (Q.trace.projAC.post j).latestConfirmed =
         (AC.updateLatestConfirmed Q.params (Q.trace.projAC.state y j) ell.frame
           B).latestConfirmed := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨hbh, hnet, hboot, hawake, hf, hcs, hnr, -⟩ := final_native_regime Q le_rfl
   have hgr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision

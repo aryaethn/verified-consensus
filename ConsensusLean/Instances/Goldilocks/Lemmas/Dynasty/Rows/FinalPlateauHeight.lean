@@ -29,7 +29,7 @@ theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
     ∃ B ∈ (Node.frame (Q.trace.state y i)).tree,
       B ∈ (Node.frame (Q.trace.state y i)).viableHeads ∧
       (Node.frame (Q.trace.state y i)).Anc (Node.frame (Q.trace.state y i)).F B := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state y i).fg
   have hr := Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y i
   obtain ⟨hF, _, _, _, hmax, ⟨B, hB, hh⟩, C, hC, hCF⟩ := Store.cache_invariants hr
@@ -38,7 +38,7 @@ theorem final_full_frame (Q : HealthyQueryAt S A V cfg M cap)
     have hc := hmax C hC
     rw [hh]
     exact lt_of_lt_of_le (lt_of_le_of_lt inv.hF_le_hj inv.hj_lt_h) hc
-  have hfB := native_finalized_cover S (cfg.policies M) Q.run Q.hn Q.valid
+  have hfB := native_finalized_cover S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget y y i i (Q.trace.time i) (Q.trace.time i)
     (Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid i)
     (fun q hq => Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid hq.le)
@@ -80,7 +80,7 @@ theorem final_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     (hlo : af ≤ Q.trace.time k)
     (hhi : Q.trace.time k ≤ bf) :
     m - 1 ≤ ((Q.trace.state z (k + 1)).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
   obtain ⟨ell, _, _, _, _, _, hq, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hfull := final_full_frame Q (hq ▸ hz)
@@ -94,7 +94,7 @@ open Consensus.Goldilocks.Dynasty.Simulation in
 private theorem held_tree_mono (Q : HealthyQueryAt S A V cfg M cap)
     (y : Fin (Fintype.card V)) {a b : Nat} (hab : a ≤ b) :
     (Q.trace.state y a).fg.tree ⊆ (Q.trace.state y b).fg.tree := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   suffices hs : ∀ k, ((nativeTrace S policy Q.run.2 Q.hn).state y k).fg.tree ⊆
       ((nativeTrace S policy Q.run.2 Q.hn).state y (k + 1)).fg.tree by
     have hm : ((nativeTrace S policy Q.run.2 Q.hn).state y a).fg.tree ⊆
@@ -127,7 +127,7 @@ theorem final_held_height_carry (Q : HealthyQueryAt S A V cfg M cap)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time b)) :
     B ∈ (Q.trace.state y b).fg.tree ∧
       ((Q.trace.state y a).fg.σ B.root).h = ((Q.trace.state y b).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hBb := held_tree_mono Q y hab hB
   have ha : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time a) := by
     intro hf
@@ -155,7 +155,7 @@ theorem final_honest_proposal_window_height (Q : HealthyQueryAt S A V cfg M cap)
     (hlo : af ≤ Q.params.toParams.slotTime u)
     (hhi : Q.params.toParams.slotTime u ≤ bf) :
     m - 1 ≤ ((Q.trace.state z (k + 1)).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
     intro hf
     apply hp.honest

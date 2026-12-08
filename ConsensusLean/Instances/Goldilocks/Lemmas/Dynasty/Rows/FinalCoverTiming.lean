@@ -37,7 +37,7 @@ theorem final_drain_le_of_reset (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ := by
   obtain ⟨_, k, _, _, _, _, ht⟩ := ha.1
   have ha0 : 0 ≤ a := ht ▸ Simulation.projectedTrace_time_nonneg S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid k
+    cfg.epochOf Q.run.2 Q.hn Q.valid k
   exact Generic.selected_drain_le_of_admitted_reset A rfl A.six_le_δt Q.index.2
     Q.run.1.ΔAC_pos ha0 (final_reset_envelope Q ha)
 

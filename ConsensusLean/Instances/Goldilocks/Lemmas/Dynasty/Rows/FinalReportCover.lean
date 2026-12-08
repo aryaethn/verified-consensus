@@ -61,7 +61,7 @@ theorem final_finalized_compatible_before_update (Q : HealthyQueryAt S A V cfg M
     (ha : a ≤ Q.trace.time k) (ht : Q.trace.time k ≤ Q.params.ts u + 6 * Q.params.Δ) :
     Compatible (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
       (Q.trace.state y k).fg.F P := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hΔ := Q.params.toParams.hΔ
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
@@ -156,7 +156,7 @@ theorem final_finalized_compatible_before_update (Q : HealthyQueryAt S A V cfg M
     (final_reset_quarantine Q hcover ha0 had)
   have hr₀b := hr₀a.trans had
   exact (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-    (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
       Q.observationBudget _) (hrun.time_nonneg k) (hkb.trans hbh) (fun _ hq => hm hq.le) hy
       hlow hS (hr₀b.trans hbh)).trans
     (final_high_origin_below_unanimous Q hcover hP hun hgu hub hS

@@ -51,8 +51,8 @@ private theorem final_row_origin_label_le (Q : HealthyQueryAt S A V cfg M cap)
     {C : Blk Q.params} {l : Nat}
     (ho : Compose.Growing.OriginBefore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) C l k) : l ≤ s := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  have facts := native_sleepy_facts S (cfg.policies M) Q.run Q.hn Q.valid
+  let policy := fun n => cfg.epochOf
+  have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
   apply native_vote_origin_label_le S policy Q.run.2 Q.hn Q.valid _ _ _
@@ -75,7 +75,7 @@ private theorem final_sleepy_service (Q : HealthyQueryAt S A V cfg M cap) {b : T
     Compose.Growing.SleepyServiceFrom Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.params.Δ (AC.gbar Q.gst)
       (2 * Q.params.Δ) b := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   obtain ⟨_, hnet, hboot, _⟩ := final_native_regime Q hb
@@ -122,8 +122,8 @@ theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
     (hz : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts σ₀) :
     Compose.Growing.CommitteeBoundsFrom Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
-      (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2) σ₀ b := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+      (voteK S cfg.epochOf Q.run.2) σ₀ b := by
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have calendar := Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn
@@ -154,7 +154,7 @@ private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg M cap) {T : 
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hc : AC.CastAt Q.trace.projAC y i ell e) (hs : σ < e.msg.slot) :
     ∀ l ∈ AC.liveLocks Q.params e.readPoint.locks ell.frame (Q.trace.time i), r ≤ l.slot := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -184,7 +184,7 @@ private theorem final_high_origin_label_lt (Q : HealthyQueryAt S A V cfg M cap) 
     (ho : Healing.Growing.HighOrigin Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r m O)
     (hra : Q.trace.time r ≤ a) (had : a ≤ Q.deadline) (hs : Q.params.slot a < s) : m < s := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hΔ := Q.params.toParams.hΔ
@@ -236,7 +236,7 @@ private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Tim
     B ∈ ell.frame.viableTree (AC.voterBlockTree Q.params e.readPoint ell.frame (s + 1)) ∨
       Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B ell.frame.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -321,7 +321,7 @@ private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Tim
   have hfr := Compose.Growing.SleepyKernel.frame_of_projAC_at hrun hy hc.1
   have hFi : ell.frame.F = (Q.trace.state y i).fg.F := by
     rw [hfr, Goldilocks.Node.frame_eq, Store.toFrame_F]
-  apply native_seeded_vote_frame_of_writers S (cfg.policies M) Q.run Q.hn Q.valid
+  apply native_seeded_vote_frame_of_writers S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst hnet hboot _ hK hpos hsync
     (fun x q D hx hq hqt y i ell hy hc hgt hF =>
       Simulation.projectedTrace_historical_ac_catch S policy Q.run.2 Q.hn Q.valid
@@ -354,7 +354,7 @@ private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Tim
       (.of_high ((hr'.trans haT).trans hTd) ho) hBm⟩
     · rw [hFi]
       exact Generic.selected_low_finalized_below_origin_geometry G src hrun.toLocalRun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) (hrun.time_nonneg i) hib (fun q hq => hrun.time_mono hq.le)
         hy hlow ho ((hr'.trans haT).trans hTd)
     · have := final_high_origin_label_lt Q ho hr' (haT.trans hTd)
@@ -364,7 +364,7 @@ private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Tim
     obtain ⟨x, k, e', hv, hes', hext⟩ := hw
     obtain ⟨hxk, ellx, hcx⟩ := Compose.Growing.hVoteAt_iff.1 hv
     have hcx : AC.CastAt Q.trace.projAC x k ellx e' := hcx
-    obtain ⟨W, hWt, hBW, hrec⟩ := native_supported_vote_receipt S (cfg.policies M) Q.run Q.hn
+    obtain ⟨W, hWt, hBW, hrec⟩ := native_supported_vote_receipt S cfg.epochOf Q.run Q.hn
       _ _ _ _ _ _ hrun.toLocalRun _ hac x k s ellx e' B hxk hcx hes'.le hext
     have hFW := hFB.trans hBW
     have hWU := (Compose.Growing.SleepyKernel.frameIn_at hrun hac hxk hcx.1).2 hWt
@@ -408,8 +408,8 @@ theorem final_high_source_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline) :
     Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  have facts := native_sleepy_facts S (cfg.policies M) Q.run Q.hn Q.valid
+  let policy := fun n => cfg.epochOf
+  have facts := native_sleepy_facts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hΔ := Q.params.toParams.hΔ

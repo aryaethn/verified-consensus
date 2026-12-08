@@ -15,15 +15,15 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (S : Setup) (epochOf : Nat → Nat)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 /-- Source agreement and justified-root safety give the fields of the exact
 historical row used by placement. These safety suppliers remain explicit;
 neither a replacement row nor a reset-dependent compatibility fact is used. -/
 theorem selected_reset_row_fields (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
-    let tr := projectedTrace S P rho hn
+    let tr := projectedTrace S epochOf rho hn
     let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
     ∀ {horizon : Time} {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
       {a : FG.Att (Fintype.card V)} {C T : Blk (S.params (pubOf E) hn)},
@@ -58,10 +58,10 @@ theorem selected_reset_row_fields (hv : rho.ExecutionValid) (hcol : ¬ rho.HashC
   intro tr H horizon z y j m t a C T hz hjb hc ht htb hm hy hT hTe hah hCT
     hsources hjust hprev hpairs
   have fields := Healing.Growing.selected_row_of_sign
-    (heldStoreGeometry S P rho hn horizon hv hcol)
-    (projectedTrace_sourceCalls S P rho hn H horizon)
-    (projectedTrace_honest_blocks_coherent S P rho hn hv hcol)
-    (projectedTrace_localRun S P rho hn hv hcol)
+    (heldStoreGeometry S epochOf rho hn horizon hv hcol)
+    (projectedTrace_sourceCalls S epochOf rho hn H horizon)
+    (projectedTrace_honest_blocks_coherent S epochOf rho hn hv hcol)
+    (projectedTrace_localRun S epochOf rho hn hv hcol)
     hz hjb hc ht htb hm hy hT hTe hah hCT hsources hjust hprev hpairs
   exact ⟨fields.2.2.1, fun hprev _ => fields.2.2.2 hprev⟩
 
@@ -85,15 +85,15 @@ theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg M cap)
     (he : ((Q.trace.state z j).fg.σ W.root).hj =
       ((Q.trace.state z j).fg.σ D.root).hj) :
     ((Q.trace.state z j).fg.σ W.root).J = ((Q.trace.state z j).fg.σ D.root).J := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+  let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root k
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+        exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root k))
   have hhorizon : ∀ horizon ∈ Q.trace.observationHorizon, Q.trace.time j ≤ horizon := by
     intro horizon hh

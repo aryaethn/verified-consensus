@@ -73,7 +73,7 @@ theorem final_entry_compatible_before (Q : HealthyQueryAt S A V cfg M cap) {a : 
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E O := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   classical
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
   have hbh := Q.deadline_bounded
@@ -90,7 +90,7 @@ theorem final_entry_compatible_before (Q : HealthyQueryAt S A V cfg M cap) {a : 
   have pairing := Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn Q.trace
     (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
     (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
-  obtain ⟨X, hX, att, ha, hav, hah, haT⟩ := native_left_honest_row S (cfg.policies M) Q.run
+  obtain ⟨X, hX, att, ha, hav, hah, haT⟩ := native_left_honest_row S cfg.epochOf Q.run
     Q.hn Q.valid Q.observationBudget.1 y k t ht
     (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hy hW hEW hlt
   have havt : Q.run.2.key att.val ∉ Q.run.2.faultyAt t :=
@@ -119,7 +119,7 @@ theorem final_entry_compatible_before (Q : HealthyQueryAt S A V cfg M cap) {a : 
       linarith [not_le.mp hDt]
     obtain ⟨m, hmk, -, k', hk'm, -, D', ⟨q, hqk', hD', hD'T⟩, w, hwk', C, l', O', OV, hC,
         ⟨zw, -, hzw, hwit⟩, hD'C, hCO'⟩ :=
-      native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+      native_high_row_member S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
         Q.observationBudget.1 Q.gst _ _ _ _ _ _ hrun pairing _ hac.localRun hac.vstart a
         (Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ) t c ht (htb.trans hbh)
         hzt hz0 hsnap
@@ -214,7 +214,7 @@ theorem final_finalized_compatible_before (Q : HealthyQueryAt S A V cfg M cap) {
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F O) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F O := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -274,9 +274,9 @@ theorem final_finalized_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F O :=
   final_finalized_compatible_before Q hcover hz hcb
     (fun z r l O' ho hr => hO1 z r l O' ho (Simulation.projectedTrace_time_mono S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hr.le))
+      cfg.epochOf Q.run.2 Q.hn Q.valid hr.le))
     (fun hc C l _ _ _ _ hw _ hC _ _ hl => hO2 hc C l
-      (hC.mono ((Simulation.projectedTrace_time_mono S (fun n => (cfg.policies M n).toFGPolicy)
+      (hC.mono ((Simulation.projectedTrace_time_mono S cfg.epochOf
         Q.run.2 Q.hn Q.valid hw.le).trans hcb)) hl) hlow
 
 set_option backward.isDefEq.respectTransparency false in
@@ -309,7 +309,7 @@ theorem final_held_viable_descendant_at_upTo (Q : HealthyQueryAt S A V cfg M cap
     (hBs : B ∈ (Q.trace.state p c).fg.tree) :
     ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
       (Q.trace.state p c).fg.IsViable W := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
@@ -433,9 +433,9 @@ theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : T
     ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
       (Q.trace.state p c).fg.IsViable W :=
   final_held_viable_descendant_at Q hcover
-    ((Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2
+    ((Simulation.projectedTrace_goldilocksRun S cfg.epochOf Q.run.2
       Q.hn Q.valid Q.noCollision).toLocalRun.time_nonneg c) hcb
-    (fun _ hq => (Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy)
+    (fun _ hq => (Simulation.projectedTrace_goldilocksRun S cfg.epochOf
       Q.run.2 Q.hn Q.valid Q.noCollision).toLocalRun.time_mono hq.le) hpH hO1 hO2 hhigh hBs
 
 set_option backward.isDefEq.respectTransparency false in
@@ -467,9 +467,9 @@ theorem final_held_viable_descendant_upTo (Q : HealthyQueryAt S A V cfg M cap) {
     ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
       (Q.trace.state p c).fg.IsViable W :=
   final_held_viable_descendant_at_upTo Q hcover
-    ((Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2
+    ((Simulation.projectedTrace_goldilocksRun S cfg.epochOf Q.run.2
       Q.hn Q.valid Q.noCollision).toLocalRun.time_nonneg c) hcb
-    (fun _ hq => (Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy)
+    (fun _ hq => (Simulation.projectedTrace_goldilocksRun S cfg.epochOf
       Q.run.2 Q.hn Q.valid Q.noCollision).toLocalRun.time_mono hq.le) hpH hcT hO1 hO2 hhigh hBs
 
 set_option backward.isDefEq.respectTransparency false in
@@ -502,7 +502,7 @@ theorem final_held_origin_viable_at_upTo (Q : HealthyQueryAt S A V cfg M cap) {a
     (hBt : B ∈ (Node.frame (Q.trace.state p c)).tree) :
     B ∈ (Node.frame (Q.trace.state p c)).viableTree (Node.frame (Q.trace.state p c)).tree ∨
       (Node.frame (Q.trace.state p c)).Anc B (Node.frame (Q.trace.state p c)).F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hbh := Q.deadline_bounded
   have hU := Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
@@ -583,7 +583,7 @@ theorem final_held_origin_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
       ((Q.trace.state p c).fg.σ B.root).h)
     (hBt : B ∈ ell.frame.tree) :
     B ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc B ell.frame.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have srcAll := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
@@ -624,7 +624,7 @@ theorem final_held_origin_viable_upTo (Q : HealthyQueryAt S A V cfg M cap) {a : 
       ((Q.trace.state p c).fg.σ B.root).h)
     (hBt : B ∈ ell.frame.tree) :
     B ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc B ell.frame.F := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
   have srcAll := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
@@ -654,7 +654,7 @@ private theorem final_optimistic_high_locks (Q : HealthyQueryAt S A V cfg M cap)
     AC.HighLocksCompatible (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
       (Q.trace.projAC.state p i) (Q.trace.time i) s O := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let policy := fun n => cfg.epochOf
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hm := hac.localRun.time_mono
   have hU := hac.localRun.coherent
@@ -962,7 +962,7 @@ theorem final_high_origin_below_proposal_head_of_cover
         (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
         (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
       Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-        (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+        (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow ho
           (hrb.trans hbh)
   · exact final_held_origin_viable Q hcover hpH hci hib hO1 hO2 fun hOs =>
@@ -1083,7 +1083,7 @@ theorem final_healed_member_below_proposal_head (Q : HealthyQueryAt S A V cfg M 
         (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
         (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
         (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
-          (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+          (nativeChainAccountabilityFacts S cfg.epochOf Q.run Q.hn Q.valid Q.noCollision
             Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow hS
             (hS₀b.trans hbh)).trans hSC
     · exact final_held_origin_viable Q (Or.inr hcover) hpH hci hib hO1 hO2 fun hCs =>

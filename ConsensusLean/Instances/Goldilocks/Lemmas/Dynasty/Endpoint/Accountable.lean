@@ -15,25 +15,25 @@ theorem stored_source_bound {V : Type} [Fintype V] [DecidableEq V]
     (A : ContractAssumptions S) (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
     (run : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ run.2.events.length)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
     (root : Nat)
     (p : Snapshot (Fin (Fintype.card V)))
     (hp : Captured { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (cfg.policies M _).toFGPolicy }
-      (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
+      registry := canonicalRegistry _ cfg.epochOf }
+      (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
         root).map
           (Store.blockView AsChainShape.encodeAC)) p) :
-    Valset.Bound M (AsChainShape.interface S (cfg.policies M)) run
+    Valset.Bound (AsChainShape.interface S cfg.epochOf) run
       (AsChainShape.reindexSource run.2.key
         (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-          (cfg.policies M _).toFGPolicy
-          (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
+          cfg.epochOf
+          (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
             root).map
               (Store.blockView AsChainShape.encodeAC)) p)) := by
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let P := fun n => cfg.epochOf
   let st := (stateAt S P run.2 hn v i).fg
   let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
   have hs := Simulation.engine_reachable S P run.2 hn v i
@@ -68,15 +68,15 @@ theorem stored_source_bound {V : Type} [Fintype V] [DecidableEq V]
     omega
   obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
   have heq := cfg.policy_eq M
-  let Q : (cfg.policies M (Fintype.card V)).policy.Serves := heq.symm ▸ C.serves M hM
-  have bind : Valset.ServiceBinding (cfg.policies M (Fintype.card V)).policy Q K.service := by
+  let Q : (cfg.epochOf (Fintype.card V)).policy.Serves := heq.symm ▸ C.serves M hM
+  have bind : Valset.ServiceBinding (cfg.epochOf (Fintype.card V)).policy Q K.service := by
     have transport : ∀ (N : Valset.Policy (Valset.Slot V)) (h : N = M),
         Valset.ServiceBinding N (h.symm ▸ C.serves M hM) K.service := by
       intro N h
       subst N
       exact binding
     exact transport _ heq
-  have result := Binding.source_bound S (cfg.policies M) run hn hv hcol v i hi hh
+  have result := Binding.source_bound S cfg.epochOf run hn hv hcol v i hi hh
     Q K.service bind (heq.symm ▸ C.admissible M hM) hr hl hg hu held p hp (by
       simp only [AsChainShape.interface, AsChainShape.authentic, dite_eq_left hn]
       exact ⟨chain, ⟨v, i, hi, hh, Or.inl ⟨root, rfl⟩⟩,
@@ -89,30 +89,30 @@ theorem final_read_opening_event {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
     (M : Valset.Policy (Valset.Slot V))
     (run : (WSys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).Run)
+      cfg.epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ run.2.events.length)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
-    {j : Nat} {s : ChainState (Fintype.card V) (PolicyApp (cfg.policies M _).toFGPolicy)}
+    {j : Nat} {s : ChainState (Fintype.card V) (PolicyApp cfg.epochOf)}
     {votes : Finset (Fin (Fintype.card V))} {candidate}
     (p : Snapshot (Fin (Fintype.card V)))
     (hc : CountedAt { (S.params (Model.pubOf run.1) hn).toParams.fg with
-      registry := policyRegistry (cfg.policies M _).toFGPolicy }
-      (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-        (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+      registry := canonicalRegistry _ cfg.epochOf }
+      (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
+        (stateAt S cfg.epochOf run.2 hn v i).fg.F.root).map
           (Store.blockView AsChainShape.encodeAC)) j s.cfg votes candidate)
     (hp : Uses s.cfg p) :
     let src := AsChainShape.reindexSource run.2.key
       (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
-        (cfg.policies M _).toFGPolicy
-        (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-          (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+        cfg.epochOf
+        (((stateAt S cfg.epochOf run.2 hn v i).fg.chains
+          (stateAt S cfg.epochOf run.2 hn v i).fg.F.root).map
             (Store.blockView AsChainShape.encodeAC)) p)
-    ∃ c e, c ≤ i ∧ e ∈ (AsChainShape.interface S (cfg.policies M)).events run v c ∧
+    ∃ c e, c ≤ i ∧ e ∈ (AsChainShape.interface S cfg.epochOf).events run v c ∧
       e.passed = true ∧ e.candidate = candidate.map (·.root) ∧
       ((e.previous.snapshot = src.snapshot ∧ e.previous.log = src.log) ∨
        (e.current.snapshot = src.snapshot ∧ e.current.log = src.log)) := by
-  let P := fun n => (cfg.policies M n).toFGPolicy
+  let P := fun n => cfg.epochOf
   let st := (stateAt S P run.2 hn v i).fg
   let chain := (st.chains st.F.root).map (Store.blockView AsChainShape.encodeAC)
   have hs := Simulation.engine_reachable S P run.2 hn v i
@@ -184,7 +184,7 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
     (C : Valset.Advertisement V) (K : DynamicContract S A)
     (roles : K.advertisement V = some C → ∀ M ∈ C.supports,
       ∀ (r : (WSys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).Run) v i e,
+        cfg.epochOf) V).Run) v i e,
       (AsChainShape.execution S cfg M).eligibleTest r v i e →
       e.previous.log = (M.installedPair e.preState).previous ∧
       e.current.log = (M.installedPair e.preState).current) :
@@ -197,8 +197,8 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   left
   have hg' : g = .finalized := (Option.some.inj hg).symm
   subst g
-  let P := fun n => (cfg.policies M n).toFGPolicy
-  let I := AsChainShape.interface (V := V) S (cfg.policies M)
+  let P := fun n => cfg.epochOf
+  let I := AsChainShape.interface (V := V) S cfg.epochOf
   change Valset.AccountablySafe (WSys (AsChainShape.goldilocks S P) V) M I run
     (1 / 3) .finalized
   intro u i v k hi hk hu hv
@@ -213,7 +213,7 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   let left := (a.chains a.F.root).map (Store.blockView AsChainShape.encodeAC)
   let right := (b.chains b.F.root).map (Store.blockView AsChainShape.encodeAC)
   let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
-    registry := policyRegistry (P _) }
+    registry := canonicalRegistry _ epochOf }
   have ha := Simulation.engine_reachable S P run.2 hn u i
   have hb := Simulation.engine_reachable S P run.2 hn v k
   have lu := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked ha a.F.root)
@@ -257,8 +257,8 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   have incompatible : ¬ Consensus.Compatible left right := by
     intro h
     apply compatible
-    rw [Binding.read_transactions_all S (cfg.policies M) run valid collision .finalized u i hi,
-      Binding.read_transactions_all S (cfg.policies M) run valid collision .finalized v k hk,
+    rw [Binding.read_transactions_all S cfg.epochOf run valid collision .finalized u i hi,
+      Binding.read_transactions_all S cfg.epochOf run valid collision .finalized v k hk,
       rootsA, rootsB]
     exact ledger left right h
   have gu : a.F.root ≠ S.genesisRoot := by
