@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedCore
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
@@ -116,7 +117,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native committee counts from any slot starting after the reset cut:
 healthy committee members are awake and joined, and the actual selection keeps
 the faulty members below half. -/
-private theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
+theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
     (hb : b ≤ Q.deadline) {σ₀ : Nat}
     (hz : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts σ₀) :
     Compose.Growing.CommitteeBoundsFrom Q.trace

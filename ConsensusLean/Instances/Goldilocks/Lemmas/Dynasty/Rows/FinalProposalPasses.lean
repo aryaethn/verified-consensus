@@ -280,16 +280,16 @@ theorem final_finalized_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
         Q.run.2 Q.hn Q.valid hw.le).trans hcb)) hl) hlow
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Store-level viability of a held high target.** At a bounded honest cut, a held high target
+/-- **Store-level viability of a held high target.** At a state of a reader honest at
+`t ≤` deadline, every earlier cut at a time `≤ t`, a held high target
 compatible with every bounded high origin and healed member has a
 viable descendant in the store. No call or frame is involved. -/
-theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+theorem final_held_viable_descendant_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
-    {p : Fin (Fintype.card V)} {c : Nat}
-    (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c))
-    (hcb : Q.trace.time c ≤ Q.deadline)
+    {p : Fin (Fintype.card V)} {c : Nat} {t : Time} (ht : 0 ≤ t) (hcb : t ≤ Q.deadline)
+    (hle : ∀ q < c, Q.trace.time q ≤ t) (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt t)
     {B : Blk Q.params}
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
@@ -316,12 +316,10 @@ theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : T
   have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
     heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
-  have ht := hrun.time_nonneg c
-  have hle : ∀ q < c, Q.trace.time q ≤ Q.trace.time c := fun _ hq => hrun.time_mono hq.le
   have hcb' := hcb.trans hbh
   have hsub : (Q.trace.state p c).fg.tree ⊆ Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
-    fun _ h => ⟨p, c, Q.trace.time c, ht, hle, hpH, h⟩
+    fun _ h => ⟨p, c, t, ht, hle, hpH, h⟩
   have hanc : ∀ {X Y : Blk Q.params}, Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) X Y →
       Y ∈ (Q.trace.state p c).fg.tree → (Q.trace.state p c).fg.Anc X Y :=
@@ -375,6 +373,89 @@ theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : T
   · exact ⟨(Q.trace.state p c).fg.J, hJm, hanc h hJm, Or.inr ⟨by omega, Or.inr .refl⟩⟩
 
 set_option backward.isDefEq.respectTransparency false in
+/-- `final_held_viable_descendant_at` at the time of the cut itself. -/
+theorem final_held_viable_descendant (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {p : Fin (Fintype.card V)} {c : Nat}
+    (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c))
+    (hcb : Q.trace.time c ≤ Q.deadline)
+    {B : Blk Q.params}
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state p c).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p c).fg.σ B.root).h)
+    (hBs : B ∈ (Q.trace.state p c).fg.tree) :
+    ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
+      (Q.trace.state p c).fg.IsViable W :=
+  final_held_viable_descendant_at Q hcover
+    ((Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2
+      Q.hn Q.valid Q.noCollision).toLocalRun.time_nonneg c) hcb
+    (fun _ hq => (Simulation.projectedTrace_goldilocksRun S (fun n => (cfg.policies M n).toFGPolicy)
+      Q.run.2 Q.hn Q.valid Q.noCollision).toLocalRun.time_mono hq.le) hpH hO1 hO2 hhigh hBs
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A held high target, compatible with every bounded high origin and healed member, is
+viable at a state of a reader honest at `t ≤` deadline, every earlier cut at a time `≤ t`,
+or below its finalized root. Held left entries above it are compared by the entry lemma;
+no call is involved. -/
+theorem final_held_origin_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {p : Fin (Fintype.card V)} {c : Nat} {t : Time} (ht : 0 ≤ t) (hcb : t ≤ Q.deadline)
+    (hle : ∀ q < c, Q.trace.time q ≤ t) (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt t)
+    {B : Blk Q.params}
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state p c).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p c).fg.σ B.root).h)
+    (hBt : B ∈ (Node.frame (Q.trace.state p c)).tree) :
+    B ∈ (Node.frame (Q.trace.state p c)).viableTree (Node.frame (Q.trace.state p c)).tree ∨
+      (Node.frame (Q.trace.state p c)).Anc B (Node.frame (Q.trace.state p c)).F := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hbh := Q.deadline_bounded
+  have hU := Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision
+  have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
+  have hcb' := hcb.trans hbh
+  have hsub : (Q.trace.state p c).fg.tree ⊆ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
+    fun _ h => ⟨p, c, t, ht, hle, hpH, h⟩
+  have hPhi := Gall.frameOK p c t ht hcb' hle hpH
+  have hPhiU : (Node.frame (Q.trace.state p c)).tree ⊆ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) := fun _ h => hsub h.1
+  have hBs : B ∈ (Q.trace.state p c).fg.tree := hBt.1
+  have hFB : (Q.trace.state p c).fg.Anc (Q.trace.state p c).fg.F B := hBt.2
+  obtain ⟨W, hW, hBW, hvW⟩ :=
+    final_held_viable_descendant_at Q hcover ht hcb hle hpH hO1 hO2 hhigh hBs
+  have hWf : W ∈ (Node.frame (Q.trace.state p c)).tree := ⟨hW, hFB.trans hBW⟩
+  have hWv : W ∈ (Node.frame (Q.trace.state p c)).viableHeads := ⟨hW, hWf.2, hvW⟩
+  exact Or.inl (Frame.mem_viableTree_iff.mpr ⟨hBt, hPhi.rooted.2 B hBt, W, hWf, hWv,
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWf⟩)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- A held high target, compatible with every bounded high origin and healed member, is
 viable at a bounded honest call, or below its finalized root. Held left entries above it
 are compared by the entry lemma. -/
@@ -403,47 +484,15 @@ theorem final_held_origin_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hBt : B ∈ ell.frame.tree) :
     B ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc B ell.frame.F := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
-  have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
-  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
-  have hU := Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn Q.valid
-    Q.noCollision
-  have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
-    heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
   have srcAll := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
     (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.run.2.horizon
-  have ht := hrun.time_nonneg c
-  have hle : ∀ q < c, Q.trace.time q ≤ Q.trace.time c := fun _ hq => hrun.time_mono hq.le
-  have hcb' := hcb.trans hbh
-  have hsub : (Q.trace.state p c).fg.tree ⊆ Q.trace.HonestBlocksAt
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
-    fun _ h => ⟨p, c, Q.trace.time c, ht, hle, hpH, h⟩
-  have hanc : ∀ {X Y : Blk Q.params}, Anc (Q.trace.HonestBlocksAt
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) X Y →
-      Y ∈ (Q.trace.state p c).fg.tree → (Q.trace.state p c).fg.Anc X Y :=
-    fun h hY => Gall.lift_anc p c _ ht hcb' hle hpH _ _ h hY
-  have hfr := srcAll.frame p c ell hpH hcb' (Compose.projAC_callAt.mp hc)
-  have hBf : B ∈ (Node.frame (Q.trace.state p c)).tree := hfr ▸ hBt
-  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt (hac.upTo ht).localRun hpH
-    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
-  have hBs : B ∈ (Q.trace.state p c).fg.tree := hBf.1
-  have hFB : (Q.trace.state p c).fg.Anc (Q.trace.state p c).fg.F B := hBf.2
-  have hdesc := final_held_viable_descendant Q hcover hpH hcb hO1 hO2 hhigh hBs
-  obtain ⟨W, hW, hBW, hvW⟩ := hdesc
-  have hfB : Anc (Q.trace.HonestBlocksAt
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) ell.frame.F B := by
-    rw [hfr]
-    exact hFB.mono hsub
-  have hfB' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hfB hBt
-  have hWf : W ∈ (Node.frame (Q.trace.state p c)).tree := ⟨hW, hFB.trans hBW⟩
-  have hWt : W ∈ ell.frame.tree := hfr ▸ hWf
-  have hWv : W ∈ ell.frame.viableHeads := by
-    rw [hfr]
-    exact ⟨hW, hWf.2, hvW⟩
-  exact Or.inl (Frame.mem_viableTree_iff.mpr ⟨hBt, hfB', W, hWt, hWv,
-    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩)
+  have hfr := srcAll.frame p c ell hpH (hcb.trans Q.deadline_bounded)
+    (Compose.projAC_callAt.mp hc)
+  rw [hfr] at hBt ⊢
+  exact final_held_origin_viable_at Q hcover (hrun.time_nonneg c) hcb
+    (fun _ hq => hrun.time_mono hq.le) hpH hO1 hO2 hhigh hBt
 
 set_option backward.isDefEq.respectTransparency false in
 /-- At an honest proposal of slot `s + 1`, every stored high lock is the proposer's

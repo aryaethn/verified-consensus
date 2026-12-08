@@ -166,34 +166,37 @@ theorem final_healed_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   exact Or.inr ⟨C, l, hC.mono hwd, hFJ.trans ((hED.mono fun _ h => hDU _ h).trans hDC)⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **A healed member held at an honest call after the reset's service is viable
-or below the call's finalized block.** Above the reset seed it is high and
-compatible with every bounded high origin and member; below the seed it inherits
-the seed's viability, the finalized block being on the healed chain. -/
-theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+/-- **A healed member held at an honest state after the reset's service is viable
+or below the state's finalized block.** The reader is honest at `t ≤` deadline, every
+cut before `i` is at a time `≤ t`, and it made a call `c ≤ i` at a time in `[a + Δ, t]`.
+Above the reset seed the member is high and compatible with every bounded high origin
+and member; below the seed it inherits the seed's viability. The seed is held at the
+call `c` and so at `i`, the finalized block being on the healed chain. No call at `i`
+is needed. -/
+theorem final_healed_member_viable_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (hab : a ≤ Q.deadline)
-    {p : Fin (Fintype.card V)} {c : Nat}
-    (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c))
-    {ell : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt p c ell)
-    (hac : a + Q.params.Δ ≤ Q.trace.time c) (hcb : Q.trace.time c ≤ Q.deadline)
+    {p : Fin (Fintype.card V)} {i : Nat} {t : Time} (ht0 : 0 ≤ t) (htb : t ≤ Q.deadline)
+    (hpre : ∀ q < i, Q.trace.time q ≤ t) (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt t)
+    {c : Nat} (hci : c ≤ i) {ell : ACLabel (goldilocksNode Q.params)}
+    (hcall : Q.trace.projAC.CallAt p c ell)
+    (hac : a + Q.params.Δ ≤ Q.trace.time c) (hct : Q.trace.time c ≤ t)
     {C : Blk Q.params} {s : Nat}
     (hC : Compose.Growing.HealedOrigin Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
       (Healing.Growing.healedLockFloor Q.params a)
       (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline)
-    (hCt : C ∈ ell.frame.tree) :
-    C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F := by
+    (hCt : C ∈ (Node.frame (Q.trace.state p i)).tree) :
+    C ∈ (Node.frame (Q.trace.state p i)).viableTree (Node.frame (Q.trace.state p i)).tree ∨
+      (Node.frame (Q.trace.state p i)).Anc C (Node.frame (Q.trace.state p i)).F := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
   have hbh := Q.deadline_bounded
   have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision).toLocalRun
-  have hm := hrun.time_mono
-  have ht0 := hrun.time_nonneg c
   have hac' := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hU := hac'.localRun.coherent
   obtain ⟨hpos, hz0, hzd, c₀, hsnap⟩ := final_cutZ_snapshot Q
@@ -215,16 +218,10 @@ theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
   have cmp := fun {B C : Blk Q.params} {l l' : Nat} =>
     final_healed_compatible_of_cover (B := B) (C := C) (s := l) (u := l') Q hz0 hzd hsnap
       ha hab hqa hfloor hcover
-  have hpre : ∀ q < c, Q.trace.time q ≤ Q.trace.time c := fun _ hq => hm hq.le
-  have hfr := src.frame p c ell hpH hcb (Compose.projAC_callAt.mp hci)
-  have hPhi : FrameOK ell.frame := hfr ▸ G.frameOK p c _ ht0 hcb hpre hpH
-  have sub : ell.frame.tree ⊆ Q.trace.HonestBlocksAt
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) := by
-    intro W hW
-    rw [hfr] at hW
-    exact ⟨p, c, _, ht0, hpre, hpH, hW.1⟩
-  have hFeq : ell.frame.F = (Q.trace.state p c).fg.F := by
-    rw [hfr, Goldilocks.Node.frame_eq, Store.toFrame_F]
+  have hPhi : FrameOK (Node.frame (Q.trace.state p i)) := G.frameOK p i t ht0 htb hpre hpH
+  have sub : (Node.frame (Q.trace.state p i)).tree ⊆ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
+    fun W hW => ⟨p, i, t, ht0, hpre, hpH, hW.1⟩
   -- the reset seed
   obtain ⟨x, r, m, S₀, hS, hra, -, held⟩ := final_seed_held Q ha hab le_rfl
   have hS₀b : Q.trace.time r ≤ Q.deadline := hra.trans hab
@@ -238,43 +235,53 @@ theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
         (Healing.Growing.healedOriginFloor Q.params a) B l Q.deadline)
       (hSB : Anc (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) S₀ B)
-      (hBt : B ∈ ell.frame.tree) :
-      B ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc B ell.frame.F :=
-    final_held_origin_viable Q hcover hpH hci hcb
+      (hBt : B ∈ (Node.frame (Q.trace.state p i)).tree) :
+      B ∈ (Node.frame (Q.trace.state p i)).viableTree (Node.frame (Q.trace.state p i)).tree ∨
+        (Node.frame (Q.trace.state p i)).Anc B (Node.frame (Q.trace.state p i)).F :=
+    final_held_origin_viable_at Q hcover ht0 htb hpre hpH
       (fun _ _ _ _ hO' hr' => cmp (Compose.Growing.HealedOrigin.of_high hr' hO') hB)
       (fun _ _ _ hC' => cmp hC' hB)
       (fun hBs => Generic.selected_high_of_ancestor_geometry Gall srcAll hrun hS
-        (hS₀b.trans hbh) ht0 (hcb.trans hbh) hpre hpH hBs hSB) hBt
+        (hS₀b.trans hbh) ht0 (htb.trans hbh) hpre hpH hBs hSB) hBt
   rcases cmp hS₀ hC with hSC | hCS
   · exact viable_of_above hC hSC hCt
   -- below the seed: the finalized block is on the healed chain, so comparable with the seed
-  have hzc : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time c := by
-    have := Healing.lt_cutZ Q.params Q.gst
+  have hzt : Healing.cutZ Q.params.toParams Q.gst ≤ t := by
     have hca := Generic.selected_cutZ_lt_reset_of_geometry G src hrun hz0 hzd hsnap ha hab
     change Healing.cutZ Q.params.toParams Q.gst < a at hca
     linarith
   have hFS : Anc (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state p c).fg.F S₀ ∨
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state p i).fg.F S₀ ∨
       Anc (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) S₀ (Q.trace.state p c).fg.F := by
-    have hFU := sub (hFeq ▸ hPhi.rooted.1)
-    rcases final_healed_floor Q ha hab ht0 hcb hzc hpre hpH with hg | ⟨D, l, hD, hFD⟩
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) S₀ (Q.trace.state p i).fg.F := by
+    have hFU := sub hPhi.rooted.1
+    rcases final_healed_floor Q ha hab ht0 htb hzt hpre hpH with hg | ⟨D, l, hD, hFD⟩
     · left
-      have hgen := G.genesis p c _ ht0 hcb hpre hpH
-      have hFg : (Q.trace.state p c).fg.F = Q.params.toParams.genesisBlock
+      have hgen := G.genesis p i t ht0 htb hpre hpH
+      have hFg : (Q.trace.state p i).fg.F = Q.params.toParams.genesisBlock
           (goldilocksNode Q.params).genesisPayload :=
-        hU.1 hFU ⟨p, c, _, ht0, hpre, hpH, hgen.1⟩ hg
-      have hCs : C ∈ (Q.trace.state p c).fg.tree := by
-        have h := hCt
-        rw [hfr, Goldilocks.Node.frame_eq, Store.toFrame_tree] at h
-        exact h.1
+        hU.1 hFU ⟨p, i, t, ht0, hpre, hpH, hgen.1⟩ hg
       rw [hFg]
-      exact (Compose.Growing.SleepyKernel.genesis_anc_at G ht0 hcb hpre hpH hCs).2.trans hCS
+      exact (Compose.Growing.SleepyKernel.genesis_anc_at G ht0 htb hpre hpH hCt.1).2.trans hCS
     · rcases cmp hD hS₀ with hDS | hSD
       · exact Or.inl (hFD.trans hDS)
       · exact Anc.total hU hFD hSD
   rcases hFS with hFS | hSF
-  · have hS₀t := held p c ell hpH hci hac hcb (hFeq ▸ hFS)
+  · -- the seed is held at the call `c`, hence at `i`
+    have hcpre : ∀ q < c, Q.trace.time q ≤ Q.trace.time c :=
+      fun _ hq => hrun.time_mono hq.le
+    have hpc : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c) :=
+      fun h => hpH (Q.run.2.faultyAt_mono hct h)
+    have hfr := src.frame p c ell hpc (hct.trans htb) (Compose.projAC_callAt.mp hcall)
+    have hFc : Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) ell.frame.F S₀ := by
+      rw [hfr, Goldilocks.Node.frame_eq, Store.toFrame_F]
+      exact (G.F_mono p i t ht0 htb hpre hpH c hci).trans hFS
+    have hS₀c := held p c ell hpc hcall hac (hct.trans htb) hFc
+    rw [hfr] at hS₀c
+    have hS₀i := G.tree_mono p i t ht0 htb hpre hpH c hci hS₀c.1
+    have hS₀t : S₀ ∈ (Node.frame (Q.trace.state p i)).tree :=
+      ⟨hS₀i, G.lift_anc p i t ht0 htb hpre hpH _ _ hFS hS₀i⟩
     have hCS' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi sub hCt hCS hS₀t
     rcases viable_of_above hS₀ .refl hS₀t with hv | hSF'
     · obtain ⟨W, hW, hWv, hSW⟩ := Frame.viableTree_witness hv
@@ -282,7 +289,38 @@ theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Tim
         ⟨hCt, hPhi.rooted.2 C hCt, W, hW, hWv, hCS'.trans hSW⟩)
     · exact Or.inr (hCS'.trans hSF')
   · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi sub hCt
-      (hCS.trans (hFeq ▸ hSF)) hPhi.rooted.1)
+      (hCS.trans hSF) hPhi.rooted.1)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A healed member held at an honest call after the reset's service is viable
+or below the call's finalized block**: `final_healed_member_viable_at` at the call. -/
+theorem final_healed_member_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (hab : a ≤ Q.deadline)
+    {p : Fin (Fintype.card V)} {c : Nat}
+    (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c))
+    {ell : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt p c ell)
+    (hac : a + Q.params.Δ ≤ Q.trace.time c) (hcb : Q.trace.time c ≤ Q.deadline)
+    {C : Blk Q.params} {s : Nat}
+    (hC : Compose.Growing.HealedOrigin Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+      (Healing.Growing.healedLockFloor Q.params a)
+      (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline)
+    (hCt : C ∈ ell.frame.tree) :
+    C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hfr := (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline).frame p c ell hpH hcb
+    (Compose.projAC_callAt.mp hci)
+  rw [hfr] at hCt ⊢
+  exact final_healed_member_viable_at Q ha hcover hab (hrun.time_nonneg c) hcb
+    (fun _ hq => hrun.time_mono hq.le) hpH le_rfl hci hac le_rfl hC hCt
 
 /-- A reset time `a ≥ 0` is at least `Δ` before its drain time. -/
 private theorem add_delta_le_drainTime (sp : AC.ACParams) {a : Time} (ha0 : 0 ≤ a) :
@@ -568,15 +606,14 @@ private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a 
       hrt.trans htb, horig⟩), hXD⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Both record source arms after an honest post-drain update** (HS-3). At a cut
-`i` of a reader after its own honest slot-`u` update at cut `j`, every earlier cut at
-a time `≤ t ≤` deadline, and with the reader's state at `i` that of its next call
-`i'` by the deadline (no call of the reader in `[i, i')`; `i' = i` at a
-call), the record is compared with every live lock and the finalized
-block, and is below the anchor or a viable healed member extended by every honest
-vote of the latest view. The family is the reset's healed family through the
-deadline; its six source callbacks come from the post-drain update, the healed
-compatibility and votes, the healed finalized floor and the drained live locks. -/
+/-- **Both record source arms after an honest post-drain update** (HS-3). At any
+cut `i` of a reader after its own honest slot-`u` update at cut `j`, every earlier cut
+at a time `≤ t ≤` deadline (a read point; no call at `i` is needed), the record is
+compared with every live lock and the finalized block, and is below the anchor or a
+viable healed member extended by every honest vote of the latest view. The family is
+the reset's healed family through the deadline; its six source callbacks come from the
+post-drain update, the healed compatibility and votes, the healed finalized floor and
+the drained live locks; viability at `i` holds by `final_healed_member_viable_at`. -/
 theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
@@ -596,10 +633,6 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell)
     {i : Nat} (hji : j < i) {t : Time} (hi : ∀ m < i, Q.trace.time m ≤ t) (htb : t ≤ Q.deadline)
     (hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t)
-    {i' : Nat} (hii : i ≤ i') (hnc : ∀ m, i ≤ m → m < i' → ∀ ell, ¬ Q.trace.CallAt y m ell)
-    {elli : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt y i' elli)
-    (hi'b : Q.trace.time i' ≤ Q.deadline)
-    (hyi' : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i'))
     {L : Nat} (hL : (L : Int) = (AC.latestView Q.params (Q.trace.state y i).ac
       (Node.frame (Q.trace.state y i)) t).2)
     {R : Blk Q.params}
@@ -660,33 +693,10 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     (final_healed_live_locks Q hdr ht0 hi htb hyt)
     (fun C s hO z q e hv hqt hs => final_healed_votes_of_cover Q hz0 hzd hsnap hreset hab hqa
       hfloor hcover hO z q e hv (hqt.trans htb) hs) hL hRl
-  · intro m h₁ h₂ hcall C s hO hC
-    rcases Nat.lt_or_ge m i with h | h
-    · have hmt : Q.trace.time m ≤ t := hi m h
-      obtain ⟨ellm, hcm⟩ := hcall h
-      have hfr := src.frame y m ellm (honest m hmt) (hmt.trans htb)
-        (Compose.projAC_callAt.mp hcm)
-      rw [← hfr] at hC ⊢
-      exact (final_healed_member_viable Q hreset hcover hab (honest m hmt) hcm
-        (haΔ.trans (hjts.trans (hmono (by omega)))) (hmt.trans htb) hO hC).symm
-    obtain rfl : m = i := by omega
-    -- no call of the reader between the read cut and its next call
-    have hsame : ∀ d, m + d ≤ i' → Q.trace.state y (m + d) = Q.trace.state y m := by
-      intro d
-      induction d with
-      | zero => exact fun _ => rfl
-      | succ d ih =>
-        intro hd
-        rw [← Nat.add_assoc, Q.trace.state_succ_of_not (hnc (m + d) (by omega) (by omega)),
-          ih (by omega)]
-    have heq : Q.trace.state y m = Q.trace.state y i' := by
-      have := hsame (i' - m) (by omega)
-      rw [Nat.add_sub_cancel' hii] at this
-      exact this.symm
-    have hfr := src.frame y i' elli hyi' hi'b (Compose.projAC_callAt.mp hci)
-    rw [heq, ← hfr] at hC ⊢
-    exact (final_healed_member_viable Q hreset hcover hab hyi' hci
-      (haΔ.trans (hjts.trans (hmono (by omega)))) hi'b hO hC).symm
+  · intro m h₁ h₂ _ C s hO hC
+    exact (final_healed_member_viable_at Q hreset hcover hab ht0 htb
+      (fun q hq => hi q (by omega)) hyt (c := j) (by omega) hup.1 (haΔ.trans hjts) hjt
+      hO hC).symm
   · have hwi := final_healed_record_extend Q hreset hcover hR ht0 htb hyt hji
       (hjts.trans (hmono j.le_succ)) hi h₀
     have hst : (Q.trace.projAC.upTo t).state y i = (Q.trace.state y i).ac := by
