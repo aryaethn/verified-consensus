@@ -9,7 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
@@ -122,7 +122,7 @@ set_option backward.isDefEq.respectTransparency false in
 then, in a run drained by `z`, `⟨F, PENDING⟩` refines the target of a source of
 `ResetSources g z`: above the reset height, the justification's honest attestation is sourced by a
 high joint lock whose block is above `J ⪰ F` (`attSourcedByLock_of_drained`); at most the reset
-height, `F` is below every high block (`F_anc_of_hj_lt_h_of_safe`), in particular the reset seed
+height, `F` is below every high block (`F_anc_of_hj_lt_of_safe`), in particular the reset seed
 lock's (`highSeed_of_drained_held`). -/
 theorem floor_refinedSource (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
@@ -209,7 +209,7 @@ theorem floor_refinedSource (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     obtain ⟨x, i', hi', hx, X, hX, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
     have hR₂ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x i')).1
     have hFX := Goldilocks.Anc.mono (store_subset_honestBlocks hv hi' hx)
-      (ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR hR₂ hcoh (hheld v j) (hheld x i') hV
+      (ProtocolBlocks.F_anc_of_hj_lt_of_safe hR hR₂ hcoh (hheld v j) (hheld x i') hV
         (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv
           (S := HeldBlocks r) (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld v j hY, h⟩)
           (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i' hY, h⟩) hav) hX (by omega))

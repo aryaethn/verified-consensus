@@ -34,7 +34,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -258,7 +258,7 @@ private theorem deadline_finalized_source [Nonempty V] (hv : (epbsSystem ep V).V
     have hR' := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x e)).1
     change ¬ resetHeight r g + 1 ≤ (Reads.atCut r w i).node.fg.hj at hJ
     have hFault := horizon_faults_below_intersection hD.2.2.1.2.1.1
-    have hFX := ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR hR' hcoh (held w i) (held x e) hFault
+    have hFX := ProtocolBlocks.F_anc_of_hj_lt_of_safe hR hR' hcoh (held w i) (held x e) hFault
       (fun a b ha hb hab => held_atts_not_slashable r hv (S := HeldBlocks r) (fun _ h => h)
         (let ⟨Y, hY, h⟩ := ha; ⟨Y, held w i hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, held x e hY, h⟩) hab) hX (by omega)

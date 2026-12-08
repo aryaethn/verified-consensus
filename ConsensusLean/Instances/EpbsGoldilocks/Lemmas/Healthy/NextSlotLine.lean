@@ -9,7 +9,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -395,7 +395,7 @@ private theorem voterFinalized_comparable_before (hv : (epbsSystem ep V).Valid r
     · exact Or.inl (Goldilocks.Anc.mono hH₁ (store_anc_of_held_anc hcoh h hFm))
   · -- a low justification: `F` is finalized at most at `H`, below `P` (G1.2)
     refine Or.inr (Goldilocks.Anc.mono hH₂ ?_)
-    exact ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR₁ hR₂ hcoh (hheld y (j + 1)) (hheld x i) hV
+    exact ProtocolBlocks.F_anc_of_hj_lt_of_safe hR₁ hR₂ hcoh (hheld y (j + 1)) (hheld x i) hV
       (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv (S := HeldBlocks r)
         (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld y (j + 1) hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i hY, h⟩) hav) hPx (by omega)

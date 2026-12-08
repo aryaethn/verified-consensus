@@ -10,7 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
 /-! # The finalized case of a healed confirmation's status carry -/
 
@@ -126,7 +126,7 @@ theorem cast_floor_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
       fun _ h => mem_heldBlocks.mpr ⟨x, i, h⟩
     have hHon := store_subset_honestBlocks hv hi hx
     have hFX := Goldilocks.Anc.mono hHon
-      (ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR hR₂ hcoh hheld hheld₂ hV
+      (ProtocolBlocks.F_anc_of_hj_lt_of_safe hR hR₂ hcoh hheld hheld₂ hV
         (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv
           (S := HeldBlocks r) (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld Y hY, h⟩)
           (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld₂ hY, h⟩) hav) hX (by omega))

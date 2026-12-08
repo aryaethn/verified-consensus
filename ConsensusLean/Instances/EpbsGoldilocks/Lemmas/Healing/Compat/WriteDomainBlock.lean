@@ -15,7 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
@@ -46,7 +46,7 @@ before the call at `p`, with the honest FG targets released before cut `a + 1` c
 `C`, a later call frame that lost `x`'s block has it at or below its finalized block. The call
 store's finalized block is below the cut's (`fgBeforeCall_F_anc`), and the cut's is comparable
 with `C`: above the reset height its justification is honestly attested, on `C`'s line; at most
-the reset height it is below every high block (`F_anc_of_hj_lt_h_of_safe`), so below `x`'s.
+the reset height it is below every high block (`F_anc_of_hj_lt_of_safe`), so below `x`'s.
 Either way the call's finalized block and `x`'s block have a common descendant, so they are
 comparable, and `x`'s block is not above it. -/
 theorem writeFinalLine_of_lineTargets (hv : (epbsSystem ep V).Valid r)
@@ -135,7 +135,7 @@ theorem writeFinalLine_of_lineTargets (hv : (epbsSystem ep V).Valid r)
       have hR₂ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i')).1
       have hheld₂ : (Reads.atCut r y i').node.fg.tree ⊆ HeldBlocks r :=
         fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, i', h⟩
-      have hFX := ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hRK hR₂ hcoh hheldK hheld₂ hV
+      have hFX := ProtocolBlocks.F_anc_of_hj_lt_of_safe hRK hR₂ hcoh hheldK hheld₂ hV
         (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv
           (S := HeldBlocks r) (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheldK hY, h⟩)
           (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld₂ hY, h⟩) hav) hX (by omega)

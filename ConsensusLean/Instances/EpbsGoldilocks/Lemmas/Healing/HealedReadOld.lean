@@ -17,7 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCutBou
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
@@ -357,7 +357,7 @@ and `X` as in `healedLine_row`, `X` above the reset height, and the reader's flo
 `x`: the floor is below `X`. A justification above the reset height is named by an honest row,
 so it is below `X` or above it through the child binding `x`'s status, and a floor strictly
 above `X` on that line would cover `x`; a lower justification puts the floor below `X` (G1.2,
-`F_anc_of_hj_lt_h_of_safe`). -/
+`F_anc_of_hj_lt_of_safe`). -/
 theorem healedLine_floor (hclean : CleanRun r) [Nonempty V] {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) (hSt : EffStatusCarried r (ResetSources r g z) z)
     {P : Node → Nat → Prop} (hCC : CarriedOn r g z b z P)
@@ -408,7 +408,7 @@ theorem healedLine_floor (hclean : CleanRun r) [Nonempty V] {g aR z b : Time} {u
     omega
   by_cases hhigh : resetHeight r g + 1 ≤ st.hj
   swap
-  · exact ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hr hr hcoh hheld hheld hV
+  · exact ProtocolBlocks.F_anc_of_hj_lt_of_safe hr hr hcoh hheld hheld hV
       (fun a b ha hb hav => held_atts_not_slashable r hv (S := HeldBlocks r)
         (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld hY, h⟩) hav) hX (show st.hj < (st.σ X.root).h by omega)

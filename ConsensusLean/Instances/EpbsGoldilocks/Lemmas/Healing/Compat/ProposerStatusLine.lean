@@ -26,7 +26,7 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
@@ -964,7 +964,7 @@ slot `s`, cast by `ts(C.slot)`, has its target held by the proposer above its fi
 Split on the proposer store's justified height:
 * above the reset height: the justification `J` carries an honest attestation above it, sourced
   by a high joint lock `l` with `F ⪯ J ⪯ l`'s block (`AttSourcedByLock`);
-* at most the reset height: `F` is below every high block (G1.2, `F_anc_of_hj_lt_h_of_safe`), in
+* at most the reset height: `F` is below every high block (G1.2, `F_anc_of_hj_lt_of_safe`), in
   particular below the block of the reset's seed lock `l` (`highSeed_of_drained_held`, of slot
   below `C.slot`).
 Either way a horizon-honest slot-`s` seat cast is above `l`'s block (`seatCast_above_lock`), and
@@ -1067,7 +1067,7 @@ theorem seatTarget_above_F (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     obtain ⟨l, n, hl, hn', hnz, -, hlu⟩ := highSeed_of_drained_held hv hnc hD hF3
     obtain ⟨x, i', hi', hx, X, hX, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
     have hR₂ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x i')).1
-    have hFX := ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR hR₂ hcoh (hheld y i) (hheld x i') hV
+    have hFX := ProtocolBlocks.F_anc_of_hj_lt_of_safe hR hR₂ hcoh (hheld y i) (hheld x i') hV
       (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv
         (S := HeldBlocks r) (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld y i hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i' hY, h⟩) hav) hX (by omega)

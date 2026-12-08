@@ -56,6 +56,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
+set_option linter.style.longFile 3100
+
 public section
 
 namespace Consensus.EpbsGoldilocks.Correct

@@ -4,7 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -67,7 +67,7 @@ above `H` be sourced by a lock of `Q`, and every lock of `Q` at a cut up to `j` 
   naming `J` (`ProtocolBlocks.J_honest_att`), sourced by a lock on `P`'s line, so `J`, and with it
   `F ⪯ J`, is comparable with `P` (stock's high case, VoteDomain.lean:138-176);
 * otherwise `F` is finalized at most at `H`, below `P` by G1.2
-  (`ProtocolBlocks.F_anc_of_hj_lt_h_of_safe`; stock's low case, LowFinalized.lean:136). -/
+  (`ProtocolBlocks.F_anc_of_hj_lt_of_safe`). -/
 theorem voterFinalized_comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
@@ -135,7 +135,7 @@ theorem voterFinalized_comparable (hv : (epbsSystem ep V).Valid r)
     · exact Or.inl (Goldilocks.Anc.mono hH₁ (store_anc_of_held_anc hcoh h hFm))
   · -- a low justification: `F` is finalized at most at `H`, below `P` (G1.2)
     refine Or.inr (Goldilocks.Anc.mono hH₂ ?_)
-    exact ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR₁ hR₂ hcoh (hheld y j) (hheld x i) hV
+    exact ProtocolBlocks.F_anc_of_hj_lt_of_safe hR₁ hR₂ hcoh (hheld y j) (hheld x i) hV
       (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv (S := HeldBlocks r)
         (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld y j hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i hY, h⟩) hav) hPx (by omega)

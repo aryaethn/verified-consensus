@@ -7,7 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
-import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The finalized case of a carried status, for high sources (`StatusFinalCase`)
@@ -170,7 +170,7 @@ theorem statusFinal_at_cast_of_attSources (hv : (epbsSystem ep V).Valid r)
   swap
   · -- a low justification: `F` is below `R` (G1.2), against `R ≺ F`
     exfalso
-    have hFX := ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hst hR₂ hcoh hheldS (hheld x i) hV
+    have hFX := ProtocolBlocks.F_anc_of_hj_lt_of_safe hst hR₂ hcoh hheldS (hheld x i) hV
       (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv (S := HeldBlocks r)
         (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheldS Y hY, h⟩)
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i hY, h⟩) hav) hX (by omega)
