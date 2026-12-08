@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.VoteDeadline
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Pool
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.OptimisticInclusion
 
 public section
 
@@ -9,8 +10,9 @@ public section
 The proofs of the statements of `Results/Statements/OptimisticInclusionForwardSecure`:
 
 * `Regimes.Growing.honest_votes_by_deadline : HonestVotesByDeadline` (`VoteDeadline`).
-* `Compose.Growing.pool_vote_cast_by_deadline` (`Pool`): a forward-secure pool vote was cast by its
-  validator by the deadline, the step toward `OptimisticInclusionForwardSecure`.
+* `Regimes.Growing.optimistic_inclusion_forward_secure : OptimisticInclusionForwardSecure`
+  (`OptimisticInclusion`), through `Compose.Growing.optimistic_record_extends_at_of_genuine`.
+* `Compose.Growing.pool_vote_cast_by_deadline`, `upTo_pool_vote_cast_by_deadline` (`Pool`): a
+  forward-secure pool vote was cast by its validator by the deadline.
 
-`OptimisticInclusionForwardSecure` is stated and not yet proved; this milestone stays out of
-`proved_milestone_modules` until it is. -/
+Pinned in `ConsensusLeanTest/MilestoneAxioms`. -/

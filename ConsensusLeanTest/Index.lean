@@ -707,6 +707,7 @@ example := ``Consensus.Goldilocks.Regimes.Growing.OptimisticInclusion
 example := ``Consensus.Goldilocks.Regimes.Growing.OptimisticInclusionForwardSecure
 example := ``Consensus.Goldilocks.Regimes.Growing.HonestVotesByDeadline
 example := ``Consensus.Goldilocks.Regimes.Growing.honest_votes_by_deadline
+example := ``Consensus.Goldilocks.Regimes.Growing.optimistic_inclusion_forward_secure
 example := ``Consensus.Goldilocks.Growing.ForwardSecureVotes
 example := ``Consensus.Goldilocks.Growing.voteDeadline
 example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_receipt

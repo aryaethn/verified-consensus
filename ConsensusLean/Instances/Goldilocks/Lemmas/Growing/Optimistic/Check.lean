@@ -115,17 +115,15 @@ theorem proposesAt_slot_eq {p₀ : Fin sp.n} {k : Nat} {P : AC.Blk sp.n (List (F
   have := AC.four_delta_pos sp
   exact_mod_cast (mul_left_cancel₀ this.ne' h).symm
 
-/-- **A3: the record of a node awake and joined through the optimistic window extends the
-proposal.** For the proposal `P` of slot `p > 0` of a proposer honest at `t_p + Δ`, backed by
-every slot-`p` vote of a node honest at `t_p + Δ`, with at least three quarters of the committee
-size among the members of slot `p`'s committee awake and joined at `t_p + Δ` and honest through
-`t_p + 2Δ` (which gives their votes' timely delivery and uniqueness), and with the optimistic
-confirmation on: the record of a node honest at `t ≥ t_p + 2Δ` and awake and joined throughout
-`[t_p, t_p + 2Δ]`, after all events at `t`, names a descendant of `P`. The finite inputs hold
-through a proof horizon `b ≥ max t (t_p + 6Δ)`; `t_p + 6Δ` is only the horizon the proposal's
-origin facts are read through (`proposal_point_at`, `proposal_not_conflicts_point_at`), not a
-premise on honesty or delivery. -/
-theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+/-- **The record after the optimistic check, from a genuine quorum.** As
+`optimistic_record_extends_at`, for any quorum `Q` of slot `p`'s committee, of three quarters of
+the committee size, honest at `t_p + Δ` and awake and joined then, whose members' honest slot-`p`
+votes are each the only vote of their member in the reader's pools through `t_p + 2Δ`
+(`huniq`), and whose slot-`p` votes in the pools of the reader's optimistic points before
+`t_p + 2Δ` are their own casts (`hgen`). Under ordinary keys honesty through `t_p + 2Δ` supplies
+both (`optimistic_record_extends_at`); under forward-secure vote keys honesty at `t_p + Δ` does. -/
+theorem optimistic_record_extends_at_of_genuine {ini}
+    (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {b : Time} (hb0 : 0 ≤ b) (hsync : SleepyServiceBefore tr H ΔF b)
     (hB : SleepyBoundsFrom tr H 0 b) (hinv : SleepyInvariantUpTo tr H b)
     {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
@@ -134,21 +132,24 @@ theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun propose
     {P : AC.Blk sp.n (List (FG.Att sp.n))} {p : Nat} (hp₀ : p₀ ∈ H (sp.ts p + sp.Δ))
     (hP : tr.ProposesAt p₀ kP P) (hPs : P.slot = p) (hpos : 0 < p)
     (hsb : sp.ts p + 6 * sp.Δ ≤ b) (hU : Healing.Unanimous tr (H (sp.ts p + sp.Δ)) p P)
-    (hQ : 3 * sp.committeeSize ≤
-      4 * {x | x ∈ K.committee p ∧ x ∈ H (sp.ts p + 2 * sp.Δ) ∧
-        tr.awake x (sp.ts p + sp.Δ) ∧ tr.JoinedAt x (sp.ts p + sp.Δ)}.ncard)
+    {Q : Set (Fin sp.n)} (hQK : Q ⊆ K.committee p) (hQH : Q ⊆ H (sp.ts p + sp.Δ))
+    (hQaw : ∀ x ∈ Q, tr.awake x (sp.ts p + sp.Δ) ∧ tr.JoinedAt x (sp.ts p + sp.Δ))
+    (hQ : 3 * sp.committeeSize ≤ 4 * Q.ncard)
     {y : Fin sp.n} {t : Time} {j : Nat} (ht : sp.ts p + 2 * sp.Δ ≤ t) (htb : t ≤ b)
     (hyt : y ∈ H t)
     (hw : ∀ d, sp.ts p ≤ d → d ≤ sp.ts p + 2 * sp.Δ → tr.awake y d ∧ tr.JoinedAt y d)
+    (huniq : ∀ x ∈ Q, ∀ jx e, HVoteAt tr H x jx e → e.msg.slot = p →
+      ∀ c, ∀ w ∈ ((tr.projAC.upTo (sp.ts p + 2 * sp.Δ)).state y c).pool p, w.val = x →
+        w = e.msg)
+    (hgen : ∀ i ℓ A, y ∈ H (tr.time i) → tr.time i < sp.ts p + 2 * sp.Δ →
+      AC.OptimisticPoint tr.projAC y i ℓ A → ∀ v ∈ A.pool p, v.val ∈ Q →
+        v.slot = p ∧ ∃ j ≤ i, ∃ e, AC.VoteAt tr.projAC v.val j e ∧ e.msg = v)
     (hj : Regimes.CutAfter tr j t) :
     ∃ E ∈ tr.HonestBlocksAt H, E.root = (tr.state y j).ac.latestConfirmed ∧
       Anc (tr.HonestBlocksAt H) P E := by
   classical
   have hΔ := sp.toParams.hΔ
   obtain ⟨q, rfl⟩ : ∃ q, p = q + 1 := ⟨p - 1, by omega⟩
-  set Q := {x | x ∈ K.committee (q + 1) ∧ x ∈ H (sp.ts (q + 1 : Nat) + 2 * sp.Δ) ∧
-    tr.awake x (sp.ts (q + 1 : Nat) + sp.Δ) ∧ tr.JoinedAt x (sp.ts (q + 1 : Nat) + sp.Δ)}
-    with hQdef
   have hpb : sp.ts (q + 1 : Nat) + 2 * sp.Δ ≤ b := by linarith
   have hyd : y ∈ H (sp.ts (q + 1 : Nat) + 2 * sp.Δ) := hrun.antitone ht hyt
   -- each member of `Q` has a vote for `P` that reaches `y` in time
@@ -157,11 +158,14 @@ theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun propose
         tr.time k < sp.ts (q + 1 : Nat) + 2 * sp.Δ ∧ v ∈ A.pool (q + 1)) ∧
       ∀ m, k < m → tr.time m < sp.ts (q + 1 : Nat) + 2 * sp.Δ →
         v ∈ (tr.state y m).ac.pool (q + 1) := by
-    rintro x ⟨hxK, hxd, hxw, hxj⟩
-    have hx1 : x ∈ H (sp.ts (q + 1 : Nat) + sp.Δ) := hrun.antitone (by linarith) hxd
+    intro x hxQ
+    have hxK := hQK hxQ
+    have hx1 := hQH hxQ
+    obtain ⟨hxw, hxj⟩ := hQaw x hxQ
     obtain ⟨jx, e, he, hes, heh, -⟩ := committee_votes_proposal_at hrun hnc hsync hB hinv hp₀ hP
       hPs hsb hKB hBK hx1 hxK hxw hxj
-    obtain ⟨k, ℓ, A, hpt, h1, h2, hv, hper⟩ := vote_point_at hrun hnc hsync hpb hyd hw hxd he hes
+    obtain ⟨k, ℓ, A, hpt, h1, h2, hv, hper⟩ :=
+      vote_point_at_of_unique hrun hnc hsync hpb hyd hw he hes (huniq x hxQ jx e he hes)
     obtain ⟨hxj', ℓv, hcv⟩ := hVoteAt_iff.1 he
     exact ⟨k, e.msg, (castAt_spec_at hrun hnc hxj' hcv).1, heh,
       ⟨ℓ, A, hpt, h1, h2, hv⟩, hper⟩
@@ -235,22 +239,21 @@ theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun propose
       exact hall Ax hptx _ hvA
   have hPass : 3 * sp.committeeSize ≤ 4 * (AC.optimisticVoters sp A ℓ.frame (q + 1) P).ncard :=
     hQ.trans (Nat.mul_le_mul_left 4 (Set.ncard_le_ncard hQsub (Set.toFinite _)))
-  have hQK : Q ⊆ K.committee (q + 1) := fun x hx => hx.1
-  have hQH : Q ⊆ H (sp.ts (q + 1 : Nat) + 2 * sp.Δ) := fun x hx => hx.2.1
   have hbelow : ∀ A' B, AC.OptimisticPoint tr.projAC y js ℓ A' →
       AC.optimisticSelect sp A' ℓ.frame (tr.time js) = some B → ℓ.frame.Anc B P := by
     intro A' B hA' hB
     have h3 := AC.optimisticSelect_pass hB
     rw [hsl] at h3
-    exact optimistic_pass_anc hrun hnc hKB hcs hU hQK hQH hQ hyj hjs2.le hA' hPt h3
+    exact optimistic_pass_anc_of_genuine hrun hnc hKB hcs hU hQK hQH hQ hyj hA'
+      (hgen js ℓ A' hyj hjs2 hA') hPt h3
   obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hyj hc
   have hlock := proposal_not_conflicts_point_at hrun hnc hb0 hsync hB hinv hp₀ hP hPs hsb hKB hBK
     hyj hA (by linarith) hPt (by rw [hsl]; omega)
     (fun D CV ⟨ℓ', A', hA', _, hsel', _⟩ => by
       obtain rfl := huniq ℓ' hA'.1
       exact Or.inl ((hbelow A' D hA' hsel').mono hΦU)) (tr.time js)
-  have hsel := optimisticSelect_eq_proposal hrun hnc hopt hKB hcs (Nat.succ_pos q) hU hQK hQH hQ
-    hyj hjs1 hjs2 hA hjA hPt hPass hlock
+  have hsel := optimisticSelect_eq_proposal_of_genuine hrun hnc hopt hKB hcs (Nat.succ_pos q) hU
+    hQK hQH hQ hyj hjs1 hjs2 hA (hgen js ℓ A hyj hjs2 hA) hjA hPt hPass hlock
   obtain ⟨E, hE, hEr, hPE⟩ := record_after_check_at hrun hnc hyj hc hbelow hA hsel
   -- the record only extends from the check cut to `j`
   have hjj : js + 1 ≤ j := by
@@ -270,6 +273,47 @@ theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun propose
         (fun k hk => (hj.1 k (by omega)).trans htb) E₁ hE₁ hE₁r
       exact ⟨E', hE', hE'r, hPE₁.trans hEE'⟩
   exact key j hjj le_rfl
+
+/-- **A3: the record of a node awake and joined through the optimistic window extends the
+proposal.** For the proposal `P` of slot `p > 0` of a proposer honest at `t_p + Δ`, backed by
+every slot-`p` vote of a node honest at `t_p + Δ`, with at least three quarters of the committee
+size among the members of slot `p`'s committee awake and joined at `t_p + Δ` and honest through
+`t_p + 2Δ` (which gives their votes' timely delivery and uniqueness), and with the optimistic
+confirmation on: the record of a node honest at `t ≥ t_p + 2Δ` and awake and joined throughout
+`[t_p, t_p + 2Δ]`, after all events at `t`, names a descendant of `P`. The finite inputs hold
+through a proof horizon `b ≥ max t (t_p + 6Δ)`; `t_p + 6Δ` is only the horizon the proposal's
+origin facts are read through (`proposal_point_at`, `proposal_not_conflicts_point_at`), not a
+premise on honesty or delivery. -/
+theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {b : Time} (hb0 : 0 ≤ b) (hsync : SleepyServiceBefore tr H ΔF b)
+    (hB : SleepyBoundsFrom tr H 0 b) (hinv : SleepyInvariantUpTo tr H b)
+    {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
+    (hBK : CommitteeBoundsFrom tr H K 0 b) (hopt : sp.optimistic = true)
+    (hcs : 0 < sp.committeeSize) {p₀ : Fin sp.n} {kP : Nat}
+    {P : AC.Blk sp.n (List (FG.Att sp.n))} {p : Nat} (hp₀ : p₀ ∈ H (sp.ts p + sp.Δ))
+    (hP : tr.ProposesAt p₀ kP P) (hPs : P.slot = p) (hpos : 0 < p)
+    (hsb : sp.ts p + 6 * sp.Δ ≤ b) (hU : Healing.Unanimous tr (H (sp.ts p + sp.Δ)) p P)
+    (hQ : 3 * sp.committeeSize ≤
+      4 * {x | x ∈ K.committee p ∧ x ∈ H (sp.ts p + 2 * sp.Δ) ∧
+        tr.awake x (sp.ts p + sp.Δ) ∧ tr.JoinedAt x (sp.ts p + sp.Δ)}.ncard)
+    {y : Fin sp.n} {t : Time} {j : Nat} (ht : sp.ts p + 2 * sp.Δ ≤ t) (htb : t ≤ b)
+    (hyt : y ∈ H t)
+    (hw : ∀ d, sp.ts p ≤ d → d ≤ sp.ts p + 2 * sp.Δ → tr.awake y d ∧ tr.JoinedAt y d)
+    (hj : Regimes.CutAfter tr j t) :
+    ∃ E ∈ tr.HonestBlocksAt H, E.root = (tr.state y j).ac.latestConfirmed ∧
+      Anc (tr.HonestBlocksAt H) P E := by
+  have hΔ := sp.toParams.hΔ
+  have hd0 : (0 : Time) ≤ sp.ts p + 2 * sp.Δ := by
+    have := ts_natCast_nonneg (sp := sp) p
+    linarith
+  have hyd : y ∈ H (sp.ts p + 2 * sp.Δ) := hrun.antitone ht hyt
+  exact optimistic_record_extends_at_of_genuine hrun hnc hb0 hsync hB hinv hKB hBK hopt hcs hp₀ hP
+    hPs hpos hsb hU (fun x hx => hx.1) (fun x hx => hrun.antitone (by linarith) hx.2.1)
+    (fun x hx => ⟨hx.2.2.1, hx.2.2.2⟩) hQ ht htb hyt hw
+    (fun x hx _ _ he hes c w hw' hwx => pool_vote_unique hrun hnc hd0 hyd hw' hx.2.1 hwx he hes)
+    (fun i ℓ A hyi hti hpt v hv hvQ =>
+      optimisticPoint_pool_vote_at hrun hnc hyi hpt hv (hrun.antitone hti.le hvQ.2.1))
+    hj
 
 end Consensus.Goldilocks.Compose.Growing
 

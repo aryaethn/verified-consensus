@@ -11,10 +11,11 @@ public section
 
 `pool_vote_cast_by_deadline`: on a growing-fault Goldilocks run with forward-secure vote keys, a
 vote in the slot-`σ` pool of a node honest at `T`, before a cut whose earlier cuts are at times
-`≤ T`, whose validator is honest at the vote's deadline `t_σ + Δ`, was cast by that validator at an
-earlier cut by the deadline. Under ordinary keys the same holds for a validator honest at `T`
-(`Compose.pool_vote_emitted`, through the prefix run); here the validator need only be honest at
-the deadline, which may be long before `T`.
+`≤ T`, whose validator is honest at the slot's deadline `t_σ + Δ`, is of slot `σ` and was cast by
+that validator at an earlier cut by the deadline. `upTo_pool_vote_cast_by_deadline` is the same for
+the states of the prefix through `T` (`Trace.upTo_state_exists`). Under ordinary keys the same
+holds for a validator honest at `T` (`Compose.pool_vote_emitted`, through the prefix run); here the
+validator need only be honest at the deadline, which may be long before `T`.
 
 The proof follows `pool_vote_emitted`: by induction over the node's calls, a vote enters the pool
 only fresh, as the call's message or the node's own emission (`step_pool_insertion_source`; a
@@ -38,8 +39,8 @@ theorem pool_vote_cast_by_deadline {ini}
     {T : Time} (hT : 0 ≤ T) {y : Fin sp.n} (hy : y ∈ H T) {c : Nat}
     (hcT : ∀ k < c, tr.time k ≤ T) {σ : Nat} {v : Vote sp.n}
     (hv : v ∈ (tr.projAC.state y c).pool σ)
-    (hval : v.val ∈ H (Goldilocks.Growing.voteDeadline sp v.slot)) :
-    ∃ j < c, tr.time j ≤ Goldilocks.Growing.voteDeadline sp v.slot ∧
+    (hval : v.val ∈ H (Goldilocks.Growing.voteDeadline sp σ)) :
+    v.slot = σ ∧ ∃ j < c, tr.time j ≤ Goldilocks.Growing.voteDeadline sp σ ∧
       ∃ e, AC.VoteAt tr.projAC v.val j e ∧ e.msg = v := by
   -- the pool holds only votes of its slot (the prefix run through `T`)
   have hslot : v.slot = σ := by
@@ -47,6 +48,7 @@ theorem pool_vote_cast_by_deadline {ini}
     have hv' : v ∈ ((tr.projAC.upTo T).state y c).pool σ := by
       rwa [Trace.upTo_state tr.projAC y hcT]
     exact AC.state_pool_slotU sp hac.localRun.toU hrun.vstart hy c σ v hv'
+  refine ⟨hslot, ?_⟩
   subst hslot
   induction c using Nat.strong_induction_on with
   | h c ih =>
@@ -90,6 +92,21 @@ theorem pool_vote_cast_by_deadline {ini}
             have hdl := Regimes.Growing.step_emits_by_deadline y _ _ _ _ e he
             rw [hev] at hdl
             exact ⟨k, hk, hdl, e, hvy.symm ▸ ⟨ℓ, hc, hes ▸ he⟩, hev⟩
+
+/-- **A forward-secure pool vote was cast by its validator by the deadline**, for the states of
+the prefix through `d ≥ 0` of a node honest at `d`. -/
+theorem upTo_pool_vote_cast_by_deadline {ini}
+    (hrun : Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) (hfs : Goldilocks.Growing.ForwardSecureVotes tr H)
+    {d : Time} (hd : 0 ≤ d) {y : Fin sp.n} (hy : y ∈ H d) (c : Nat) {σ : Nat} {v : Vote sp.n}
+    (hv : v ∈ ((tr.projAC.upTo d).state y c).pool σ)
+    (hval : v.val ∈ H (Goldilocks.Growing.voteDeadline sp σ)) :
+    v.slot = σ ∧ ∃ j < c, tr.time j ≤ Goldilocks.Growing.voteDeadline sp σ ∧
+      ∃ e, AC.VoteAt tr.projAC v.val j e ∧ e.msg = v := by
+  obtain ⟨c₀, hc₀, hb, hs⟩ := Trace.upTo_state_exists tr.projAC hrun.time_mono y c
+  rw [hs] at hv
+  obtain ⟨hsl, j, hj, hjt, e, he, hev⟩ := pool_vote_cast_by_deadline hrun hnc hfs hd hy hb hv hval
+  exact ⟨hsl, j, lt_of_lt_of_le hj hc₀, hjt, e, he, hev⟩
 
 end Consensus.Goldilocks.Compose.Growing
 

@@ -52,7 +52,7 @@ private theorem no_restart_after_call {ini} (hrun : Growing.GoldilocksRun propos
 /-- **An honest validator's vote is the only pool vote of its validator and slot**, in the pool of
 a node honest at `d` in the prefix through `d`, when the validator is honest
 at `d`. -/
-private theorem pool_vote_unique {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+theorem pool_vote_unique {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {d : Time} (hd : 0 ≤ d) {y : Fin sp.n} (hy : y ∈ H d) {c : Nat}
     {σ : Nat} {w : Vote sp.n}
     (hw : w ∈ ((tr.projAC.upTo d).state y c).pool σ) {x : Fin sp.n} (hxd : x ∈ H d)
@@ -67,16 +67,21 @@ private theorem pool_vote_unique {ini} (hrun : Growing.GoldilocksRun proposer dg
     (hs.trans hes.symm)
   rfl
 
-/-- **B2v: a vote reaches the optimistic check before `t_p + 2Δ`.** For `y` honest at
-`t_p + 2Δ ≤ b` and awake on `[t_p, t_p + 2Δ]`, a slot-`p` vote of a validator honest at
-`t_p + 2Δ` is in the slot-`p` pool of an optimistic check point of `y` at a time in
-`[t_p, t_p + 2Δ)`, and in `y`'s slot-`p` pool at every later cut before `t_p + 2Δ`. -/
-theorem vote_point_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+/-- **B2v, from the uniqueness of the vote in the reader's pools.** For `y` honest at
+`t_p + 2Δ ≤ b` and awake on `[t_p, t_p + 2Δ]`, an honest slot-`p` vote of `x` that is the only
+vote of `x` in `y`'s slot-`p` pools through `t_p + 2Δ` is in the slot-`p` pool of an optimistic
+check point of `y` at a time in `[t_p, t_p + 2Δ)`, and in `y`'s slot-`p` pool at every later cut
+before `t_p + 2Δ`. The uniqueness is what the validator's honesty supplies: through
+`t_p + 2Δ` under ordinary keys (`vote_point_at`), at the vote's deadline `t_p + Δ` under
+forward-secure keys. -/
+theorem vote_point_at_of_unique {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {b : Time} (hsync : SleepyServiceBefore tr H ΔF b) {p : Nat}
     (hpb : sp.ts p + 2 * sp.Δ ≤ b) {y : Fin sp.n} (hy : y ∈ H (sp.ts p + 2 * sp.Δ))
     (hw : ∀ d, sp.ts p ≤ d → d ≤ sp.ts p + 2 * sp.Δ → tr.awake y d ∧ tr.JoinedAt y d)
-    {x : Fin sp.n} (hx : x ∈ H (sp.ts p + 2 * sp.Δ)) {j : Nat}
-    {e : AC.Em sp (List (FG.Att sp.n))} (he : HVoteAt tr H x j e) (hes : e.msg.slot = p) :
+    {x : Fin sp.n} {j : Nat}
+    {e : AC.Em sp (List (FG.Att sp.n))} (he : HVoteAt tr H x j e) (hes : e.msg.slot = p)
+    (huniq : ∀ c, ∀ w ∈ ((tr.projAC.upTo (sp.ts p + 2 * sp.Δ)).state y c).pool p, w.val = x →
+      w = e.msg) :
     ∃ k ℓ A, AC.OptimisticPoint tr.projAC y k ℓ A ∧ sp.ts p ≤ tr.time k ∧
       tr.time k < sp.ts p + 2 * sp.Δ ∧ e.msg ∈ A.pool p ∧
       ∀ m, k < m → tr.time m < sp.ts p + 2 * sp.Δ → e.msg ∈ (tr.state y m).ac.pool p := by
@@ -106,11 +111,8 @@ theorem vote_point_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     have := max_eq_left htj0
     linarith
   have hyc : y ∈ H (tr.time jc) := hjc ▸ hy
-  have hserv := hsync.message x j e.msg (hrun.antitone (by linarith) hx) hsend
+  have hserv := hsync.message x j e.msg hxj hsend
     (hrun.time_nonneg j) y jc ℓc hyc hcc ((hdl jc le_rfl).trans hpb) (hjc ▸ hdl jc le_rfl)
-  -- the uniqueness of `x`'s slot-`p` pool vote
-  have huniq : ∀ c, ∀ w ∈ ((tr.projAC.upTo d).state y c).pool p, w.val = x → w = e.msg :=
-    fun c w hw hwx => pool_vote_unique hrun hnc hd0 hy hw hx hwx he hes
   have hx' : e.msg.val = x := (castAt_spec_at hrun hnc hxj ⟨hcx, hex⟩).1
   -- a processing of the vote by `y` in `[t_p, d)`
   obtain ⟨k, hkp, hk0, hk1⟩ : ∃ k, ACTrace.ProcessAt (tr.projAC.upTo d) y k e.msg ∧
@@ -173,6 +175,29 @@ theorem vote_point_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
   have hv := AC.pool_mono hr hy (Nat.succ_le_of_lt hkm) hnr p (hpost hvA)
   have hmt : ∀ k' < m, tr.time k' ≤ d := fun k' hk' => (hm hk'.le).trans hmd.le
   rwa [Trace.upTo_state tr.projAC y hmt, projAC_state_at hrun (hrun.antitone hmd.le hy)] at hv
+
+
+/-- **B2v: a vote reaches the optimistic check before `t_p + 2Δ`.** For `y` honest at
+`t_p + 2Δ ≤ b` and awake on `[t_p, t_p + 2Δ]`, a slot-`p` vote of a validator honest at
+`t_p + 2Δ` is in the slot-`p` pool of an optimistic check point of `y` at a time in
+`[t_p, t_p + 2Δ)`, and in `y`'s slot-`p` pool at every later cut before `t_p + 2Δ`: the vote is
+the only one of its validator in `y`'s pools (`pool_vote_unique`), so `vote_point_at_of_unique`
+applies. -/
+theorem vote_point_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {b : Time} (hsync : SleepyServiceBefore tr H ΔF b) {p : Nat}
+    (hpb : sp.ts p + 2 * sp.Δ ≤ b) {y : Fin sp.n} (hy : y ∈ H (sp.ts p + 2 * sp.Δ))
+    (hw : ∀ d, sp.ts p ≤ d → d ≤ sp.ts p + 2 * sp.Δ → tr.awake y d ∧ tr.JoinedAt y d)
+    {x : Fin sp.n} (hx : x ∈ H (sp.ts p + 2 * sp.Δ)) {j : Nat}
+    {e : AC.Em sp (List (FG.Att sp.n))} (he : HVoteAt tr H x j e) (hes : e.msg.slot = p) :
+    ∃ k ℓ A, AC.OptimisticPoint tr.projAC y k ℓ A ∧ sp.ts p ≤ tr.time k ∧
+      tr.time k < sp.ts p + 2 * sp.Δ ∧ e.msg ∈ A.pool p ∧
+      ∀ m, k < m → tr.time m < sp.ts p + 2 * sp.Δ → e.msg ∈ (tr.state y m).ac.pool p := by
+  have hd0 : (0 : Time) ≤ sp.ts p + 2 * sp.Δ := by
+    have := ts_natCast_nonneg (sp := sp) p
+    have := sp.toParams.hΔ
+    linarith
+  exact vote_point_at_of_unique hrun hnc hsync hpb hy hw he hes
+    fun c w hw' hwx => pool_vote_unique hrun hnc hd0 hy hw' hx hwx he hes
 
 /-- **`Σ.F` of a call is at or below the proposal**: at a call of a node honest then, at a cut
 through the horizon `b ≥ t_s + 6Δ` of the proposal's origin, at a slot at most `s`, `Σ.F` is on

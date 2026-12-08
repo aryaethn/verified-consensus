@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Inductio
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Main
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
@@ -118,6 +119,19 @@ theorem Consensus.Goldilocks.Obligations.Growing.sleepyGrowFinite :
 theorem Consensus.Goldilocks.Regimes.Growing.optimisticInclusion :
     Consensus.Goldilocks.Regimes.Growing.OptimisticInclusion :=
   Consensus.Goldilocks.Regimes.Growing.optimistic_inclusion
+
+/-! Goldilocks Regimes: forward-secure vote keys
+(`Results/Statements/OptimisticInclusionForwardSecure`), internal results. -/
+
+/-- Goldilocks Regimes: `Growing.OptimisticInclusionForwardSecure`. -/
+theorem Consensus.Goldilocks.Regimes.Growing.optimisticInclusionForwardSecure :
+    Consensus.Goldilocks.Regimes.Growing.OptimisticInclusionForwardSecure :=
+  Consensus.Goldilocks.Regimes.Growing.optimistic_inclusion_forward_secure
+
+/-- Goldilocks Regimes: `Growing.HonestVotesByDeadline`. -/
+theorem Consensus.Goldilocks.Regimes.Growing.honestVotesByDeadline :
+    Consensus.Goldilocks.Regimes.Growing.HonestVotesByDeadline :=
+  Consensus.Goldilocks.Regimes.Growing.honest_votes_by_deadline
 
 /-! Goldilocks Healing: G1.9 (b), cache acceptance, under growing faults
 (`Healing/Growing/Run`, the growing form of HR.5). -/
