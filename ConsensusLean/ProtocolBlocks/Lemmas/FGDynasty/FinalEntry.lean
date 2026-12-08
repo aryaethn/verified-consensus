@@ -1,12 +1,13 @@
 module
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Markers
 
 /-! # Finalized blocks are height entries
 
 Every block that enters a height is the chain's `Th` from then on, and a non-genesis `Th`
 is the block of the transition that entered its height (`replay_entry_block`). The
 replay's finalized block is the entry of its finalized height, so it is a height-advancing
-block of the chain (`replay_finalized_entry`). A height advance either justifies the
+block of the chain (`replay_finalized_entry`), and never the block just appended
+(`replay_finalized_ne_last`). A height advance either justifies the
 current height, setting `hj` to the old height, or times out and keeps `hj`
 (`stateTransition_advance_cases`). Under the loose-BJ guard, a justifying advance whose
 previous height was justified finalizes that previous height first, so the new state's
@@ -49,6 +50,34 @@ theorem replay_finalized_entry (gp : FGParams) {c : List (FGBlock gp.n)}
   obtain ⟨pre', suf', rfl, hp, -⟩ := entryState_prefix gp he
   obtain ⟨pre, B, suf, u, w, rfl, hu, hw, huw, hB⟩ := replay_entry_block gp hp (hTh ▸ hg)
   exact ⟨pre, B, suf ++ suf', u, w, by simp, hu, hw, huw, hB.trans hTh⟩
+
+/-- The replay's finalized block after a block is never that block itself: it is the entry of
+a height below the chain's height, opened by an earlier block or genesis. -/
+theorem replay_finalized_ne_last (gp : FGParams) {pre : List (FGBlock gp.n)}
+    {B : FGBlock gp.n} {w : ChainState gp.n gp.registry.App}
+    (hw : replay gp (pre ++ [B]) = some w) (hf : FreshRoots gp (pre ++ [B])) :
+    w.F ≠ B.root := by
+  intro hF
+  obtain ⟨hnd, hng⟩ := (freshRoots_iff gp _).mp hf
+  have hBg : B.root ≠ gp.genesis := hng B (by simp)
+  have ho := replay_ordered gp hw
+  by_cases h0 : w.hF = 0
+  · exact hBg (hF ▸ ho.final_zero h0)
+  obtain ⟨e, he, hTh⟩ :=
+    (origin_iff gp _ w.hF w.F).mp (replay_finalized_origin gp hw (by omega))
+  obtain ⟨hm, heh⟩ := entryState_mem gp he
+  rw [history_append, hw, Option.toList_some, List.mem_append, List.mem_singleton] at hm
+  rcases hm with hm | rfl
+  · obtain ⟨j, -, hj⟩ := history_prefix gp hm
+    rcases replay_entry_mem gp hj with hg | ⟨X, hX, hXr⟩
+    · exact hBg (hF ▸ hTh ▸ hg)
+    · have hn : (pre.map (·.root) ++ [B.root]).Nodup := by
+        simpa only [List.map_append, List.map_cons, List.map_nil] using hnd
+      exact (List.nodup_append.mp hn).2.2 _ (List.mem_map_of_mem (List.mem_of_mem_take hX))
+        _ (List.mem_singleton_self _) (hXr.trans (hTh.trans hF))
+  · have := ho.hF_le_hj
+    have := ho.hj_lt_h
+    omega
 
 /-- **The two kinds of height advance.** A justifying advance sets the justified height to
 the old height and, when the previous height was justified, keeps the finalized height at
