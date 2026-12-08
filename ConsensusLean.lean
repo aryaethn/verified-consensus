@@ -295,6 +295,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RequestProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Stamps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Accountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchConsumed
@@ -584,6 +585,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Selec
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SignedRowService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.StoredClock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAdmissionTags
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAttestationOrder
