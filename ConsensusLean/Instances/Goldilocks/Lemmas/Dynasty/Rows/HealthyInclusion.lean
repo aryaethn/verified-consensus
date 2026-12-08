@@ -25,7 +25,8 @@ On a healthy query, the own proposal `B` of a drained slot `u` is below the conf
 of every reader ready at a time `t ≥ t_u + 6Δ` within the query's deadline, at the cut
 after `t` (`healthy_include_at`). The reader's own slot-`u` update puts `B` below its
 effective record (`final_healed_record_interval`), and the read equals that record
-(`read_eq_record_at_with`, with the healed record arms `final_healed_record_sources`). -/
+(`final_healed_read_eq_record`: `read_eq_record_at_with` with the healed record arms
+`final_healed_record_sources`). -/
 
 public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
@@ -69,6 +70,89 @@ theorem healthy_drain_le_query (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   nlinarith
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **Healed read equality.** After the reader's own honest slot-`u` update at cut `j₀`, its
+read at a later read point `(i, t)` with `t_u + 6Δ ≤ t ≤ deadline`, where it is ready with
+catch-up `c ≥ 8Δ − 1`, is its effective record. -/
+theorem final_healed_read_eq_record (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j₀ : Nat} {ell : ACLabel (goldilocksNode Q.params)}
+    (hup : AC.UpdateAt Q.trace.projAC y j₀ u ell) {i : Nat} (hj₀i : j₀ < i) {t c : Time}
+    (hrp : Regimes.ReadPoint Q.trace i t)
+    (hmargin : Q.params.ts u + 6 * Q.params.Δ ≤ t) (htb : t ≤ Q.deadline)
+    (hc : 8 * Q.params.Δ ≤ c + 1) (hready : Q.run.2.point.Ready c (Q.run.2.key y) t) :
+    Regimes.readAfter Q.trace y i t =
+      (AC.lookup (Node.frame (Q.trace.state y i)) (Q.trace.state y i).ac.latestConfirmed).getD
+        (Q.trace.state y i).fg.F := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision
+  have hmono := hrun0.toLocalRun.time_mono
+  have hΔ := Q.params.toParams.hΔ
+  have hg0 := AC.gbar_nonneg Q.gst
+  have htsu0 : 0 ≤ Q.params.ts u := by linarith
+  have ht0 : 0 ≤ t := by linarith
+  have hth : t ≤ Q.run.2.horizon := htb.trans Q.deadline_bounded
+  have hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t := hready.1
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
+  obtain ⟨_, hnet, hboot, -⟩ := final_native_regime Q htb
+  obtain ⟨-, hz0, hzd, c₀, hsnap⟩ := final_cutZ_snapshot Q
+  have ha0 : 0 ≤ a := by
+    obtain ⟨_, k', _, _, _, _, hk'⟩ := hreset.1
+    exact hk' ▸ hrun0.toLocalRun.time_nonneg k'
+  have hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u := by
+    have hca := Generic.selected_cutZ_lt_reset_of_geometry G src hrun0.toLocalRun hz0 hzd hsnap
+      hreset (by linarith [Healing.lt_drainTime (sp := Q.params) ha0])
+    have := Healing.lt_drainTime (sp := Q.params) ha0
+    change Healing.cutZ Q.params.toParams Q.gst < a at hca
+    linarith
+  obtain ⟨hw, hjoin⟩ := native_ready_joined S policy Q.run.2 Q.hn Q.valid Q.noCollision ht0 hth
+    hc hready
+  have hsync := Simulation.projectedTrace_sync_window_before S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision hnet ht0 hth
+  have hcatch := Simulation.projectedTrace_catch_window_before S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision hnet hboot ht0
+  -- the latest-view slot is at least `u`
+  set Lz := (AC.latestView Q.params (Q.trace.state y i).ac (Node.frame (Q.trace.state y i)) t).2
+    with hLz
+  have hslot : ((u : Int) + 1) ≤ Q.params.slot t := by
+    apply (AC.ts_le_iff_le_slot Q.params ht0 ((u : Int) + 1)).1
+    simp only [AC.ACParams.ts] at hmargin ⊢
+    linarith
+  have huL : (u : Int) ≤ Lz := by
+    rw [hLz]
+    simp only [AC.latestView]
+    split_ifs <;> omega
+  have hL : ((Lz.toNat : Nat) : Int) = Lz := Int.toNat_of_nonneg (by omega)
+  exact Compose.Growing.SleepyKernel.read_eq_record_at_with hrun0
+    (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _) hac G src
+    ht0 htb hyt hrp hw hjoin
+    (fun j' ⟨x, due, hg⟩ => Simulation.projectedTrace_tick_first_call S policy Q.run.2 Q.hn
+      Q.valid _ _ hg ((projectedTrace_joined_iff S policy Q.run.2 Q.hn Q.valid y t).mp hjoin))
+    hsync hcatch hL (by
+      have h := (AC.ts_le_iff Q.params).2 (show (u : Int) ≤ (Lz.toNat : Nat) by omega)
+      linarith)
+    (fun R hRl => final_healed_record_sources Q hreset hcover hR hgu hBs ho hta hdes hz hup hj₀i
+      hrp.1 htb hyt hL hRl)
+    (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision)
+    (show u ≤ Lz.toNat by omega) (final_committee_bounds Q le_rfl hzu)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **Healthy inclusion.** The own proposal `B` of a drained slot `u` is below the read, at
 the cut after `t`, of every reader ready at `t` with `t_u + 6Δ ≤ t ≤ deadline`. -/
 theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
@@ -96,17 +180,13 @@ theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
   have hrun0 := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
   have hmono := hrun0.toLocalRun.time_mono
-  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
-  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
-  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
-    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
   have hΔ := Q.params.toParams.hΔ
   have hg0 := AC.gbar_nonneg Q.gst
   have htsu0 : 0 ≤ Q.params.ts u := by linarith
   have ht0 : 0 ≤ t := by linarith
   have hth : t ≤ Q.run.2.horizon := htb.trans Q.deadline_bounded
-  obtain ⟨_, hnet, hboot, hawake, _⟩ := final_native_regime Q htb
   have hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t := hready.1
+  obtain ⟨_, -, -, hawake, _⟩ := final_native_regime Q htb
   -- the reader's own update of slot `u`
   have hyu : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.params.ts u + 6 * Q.params.Δ) :=
     fun hf => hyt (Q.run.2.faultyAt_mono hmargin hf)
@@ -118,55 +198,13 @@ theorem healthy_include_at (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     by_contra hh
     have := hmono (Nat.le_of_not_lt hh)
     linarith [hj.2]
-  -- `B` is below the record at the read cut
-  have hBrec := final_healed_record_interval Q hreset hcover hR hgu hBs ho hta hdes hz hup hj₀j
-    hj.1 htb hyt
-  -- the read is the record
-  obtain ⟨-, hz0, hzd, c₀, hsnap⟩ := final_cutZ_snapshot Q
-  have ha0 : 0 ≤ a := by
-    obtain ⟨_, k', _, _, _, _, hk'⟩ := hreset.1
-    exact hk' ▸ hrun0.toLocalRun.time_nonneg k'
-  have hzu : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts u := by
-    have hca := Generic.selected_cutZ_lt_reset_of_geometry G src hrun0.toLocalRun hz0 hzd hsnap
-      hreset (by linarith [Healing.lt_drainTime (sp := Q.params) ha0])
-    have := Healing.lt_drainTime (sp := Q.params) ha0
-    change Healing.cutZ Q.params.toParams Q.gst < a at hca
-    linarith
   have hc8 : 8 * Q.params.Δ ≤ Q.duration + 1 := by
     change 8 * Q.run.1.ΔAC ≤ 19 * Q.run.1.ΔAC + 1
     linarith [Q.run.1.ΔAC_pos]
-  obtain ⟨hw, hjoin⟩ := native_ready_joined S policy Q.run.2 Q.hn Q.valid Q.noCollision ht0 hth
-    hc8 hready
-  have hsync := Simulation.projectedTrace_sync_window_before S policy Q.run.2 Q.hn Q.valid
-    Q.noCollision hnet ht0 hth
-  have hcatch := Simulation.projectedTrace_catch_window_before S policy Q.run.2 Q.hn Q.valid
-    Q.noCollision hnet hboot ht0
-  -- the latest-view slot is at least `u`
-  set Lz := (AC.latestView Q.params (Q.trace.state y j).ac (Node.frame (Q.trace.state y j)) t).2
-    with hLz
-  have hslot : ((u : Int) + 1) ≤ Q.params.slot t := by
-    apply (AC.ts_le_iff_le_slot Q.params ht0 ((u : Int) + 1)).1
-    simp only [AC.ACParams.ts] at hmargin ⊢
-    linarith
-  have huL : (u : Int) ≤ Lz := by
-    rw [hLz]
-    simp only [AC.latestView]
-    split_ifs <;> omega
-  have hL : ((Lz.toNat : Nat) : Int) = Lz := Int.toNat_of_nonneg (by omega)
-  have hrec := Compose.Growing.SleepyKernel.read_eq_record_at_with hrun0
-    (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _) hac G src
-    ht0 htb hyt ⟨hj.1, hj.2.le⟩ hw hjoin
-    (fun j' ⟨x, due, hg⟩ => Simulation.projectedTrace_tick_first_call S policy Q.run.2 Q.hn
-      Q.valid _ _ hg ((projectedTrace_joined_iff S policy Q.run.2 Q.hn Q.valid y t).mp hjoin))
-    hsync hcatch hL (by
-      have h := (AC.ts_le_iff Q.params).2 (show (u : Int) ≤ (Lz.toNat : Nat) by omega)
-      linarith)
-    (fun R hRl => final_healed_record_sources Q hreset hcover hR hgu hBs ho hta hdes hz hup hj₀j
-      hj.1 htb hyt hL hRl)
-    (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision)
-    (show u ≤ Lz.toNat by omega) (final_committee_bounds Q le_rfl hzu)
-  rw [hrec]
-  exact hBrec
+  rw [final_healed_read_eq_record Q hreset hcover hR hgu hBs ho hta hdes hz hup hj₀j
+    ⟨hj.1, hj.2.le⟩ hmargin htb hc8 hready]
+  exact final_healed_record_interval Q hreset hcover hR hgu hBs ho hta hdes hz hup hj₀j
+    hj.1 htb hyt
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
