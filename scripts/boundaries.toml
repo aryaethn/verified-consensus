@@ -186,6 +186,12 @@ to = ["ConsensusLean.Dynamic.Spec.Shape",
 reason = "The dynamic proof vocabulary is isolated from the static problem through exact module imports."
 
 [[exception]]
+from = ["ConsensusLean.Lemmas.Problem.Valset.Markers"]
+to = ["ConsensusLean.Dynamic.Spec.Shape", "ConsensusLean.Dynamic.Statements"]
+reason = """The Valset adoption marker lemma reads the dynamic policy service; dynasty-side like
+Valset.Basic and Valset.Targets. Exact source and target modules only."""
+
+[[exception]]
 from = ["ConsensusLean.Lemmas.Problem.Valset.Targets"]
 to = ["ConsensusLean.Dynamic.Statements"]
 reason = "The dynamic Review obligation endpoints are stated over the dynamic statements;\ndynasty-side like Valset.Basic. Exact source and target modules only."
