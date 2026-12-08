@@ -290,6 +290,56 @@ noncomputable def outageLockPremisesWith_of_arming {ini}
     cacheSigned := cacheSigned
     crossing := crossing }
 
+/-- The outage stop, origin and committee dictionary of the selected lock package built from an
+armed source, and the source's confirmed read below the origin. -/
+theorem outageLockPremisesWith_of_arming_spec {ini}
+    (run : Consensus.Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (pairing : Compose.EventPairing labels) (calendar : Compose.TickCalendar labels)
+    (eventLaws : Compose.SelectedEventLaws tr H labels)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (coherent : Coherent (tr.HonestBlocksAt H))
+    {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
+    {T b₀ b₁ hor a z : Time} {A₀ W : Set (Fin sp.n)} {r : Nat}
+    (hT0 : 0 ≤ T) (hlag : T + (4 * sp.k + 6) * sp.Δ ≤ b₀)
+    (hcall : ∀ x k, tr.IsCall x k → tr.time k ≤ hor)
+    (geometry : Generic.HeldStoreGeometry hor tr H)
+    (signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d))
+    (cacheSigned : ∀ y i t, 0 ≤ t → t ≤ hor → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+      ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
+        Set (AC.Blk sp.n (List (FG.Att sp.n)))),
+        X.root = sp.genesisRoot ∨ ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
+          a.T = X.root ∧ ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k))
+    (crossing : ∀ y i t, 0 ≤ t → t ≤ hor → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+      let st := (tr.state y i).fg
+      ∀ W ∈ st.tree, ∀ j, 1 ≤ j → j < (st.σ W.root).h →
+        ∃ E ∈ st.tree, st.Anc E W ∧ (st.σ E.root).h = j ∧ (st.σ E.root).Th = E.root ∧
+          ∃ X ∈ st.tree, ∃ a ∈ X.fgPayload, a.T = E.root ∧
+            ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k))
+    (service : SleepyServiceBefore tr H sp.Δ b₀) (hpre : SleepyInvariantUpTo tr H b₀)
+    (hpost : Generic.PostStopService tr H b₁)
+    (hB : ∀ b ≤ hor, SleepyBoundsFrom tr H 0 b) (hBK : ∀ b ≤ hor, CommitteeBoundsFrom tr H K 0 b)
+    (hnum : sp.ts (coverLabel sp b₀) + 2 * sp.Δ ≤ b₀ ∧
+      b₀ < sp.ts (coverLabel sp b₀ + 1 : Nat) + 2 * sp.Δ ∧
+      b₁ - b₀ ≤ (4 * (sp.k : Time) - 5) * sp.Δ ∧ b₀ ≤ b₁ ∧
+      b₁ ≤ sp.ts (coverLabel sp b₀ + sp.k : Nat) + sp.Δ ∧
+      sp.ts (coverLabel sp b₀ : Nat) + sp.Δ < b₁ ∧
+      ∀ t, t ≤ sp.ts (coverLabel sp b₀ + sp.k : Nat) + 6 * sp.Δ → t ≤ hor → t ≤ z)
+    (hr : b₁ ≤ sp.ts r + sp.Δ ∧ ∀ s : Nat, b₁ ≤ sp.ts s + sp.Δ → r ≤ s)
+    (ha0 : 0 ≤ a) (haj : a ≤ sp.ts ((coverLabel sp b₀ : Int) - sp.k))
+    (hA₀ : A₀ ⊆ H z) (hW : W ⊆ H z) (hdisj : Disjoint A₀ W)
+    (hawake : ∀ x ∈ A₀, ∀ u, a ≤ u → u ≤ z → tr.awake x u)
+    (hclass : ∀ x u, a ≤ u → u ≤ z → x ∈ H z → tr.awake x u → x ∈ A₀ ∪ W)
+    (hopp : ∀ m, coverLabel sp b₀ ≤ m → m ≤ coverLabel sp b₀ + sp.k → sp.ts m ≤ hor →
+      (K.committee m ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee m ∩ A₀).ncard)
+    {y : Fin sp.n} {i : Nat} (ar : OutageArming tr H (coverLabel sp b₀) hor A₀ y i T) :
+    let D :=
+      (outageLockPremisesWith_of_arming run pairing calendar eventLaws acRun coherent hKB hT0 hlag
+        hcall geometry signingSources cacheSigned crossing service hpre hpost hB hBK hnum hr ha0 haj
+        hA₀ hW hdisj hawake hclass hopp ar)
+    D.b₁ = b₁ ∧ D.P = ar.origin ∧ D.K = K ∧
+      Anc (tr.HonestBlocksAt H) (Regimes.readAfter tr y i T) D.P :=
+  ⟨rfl, rfl, rfl, ar.tip_eq ▸ ar.tip_anc⟩
+
 section NodeProjections
 
 variable {ini : Fin sp.n → (goldilocksNode sp).State}
