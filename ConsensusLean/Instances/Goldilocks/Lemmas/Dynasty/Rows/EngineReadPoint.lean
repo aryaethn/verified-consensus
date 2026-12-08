@@ -34,6 +34,12 @@ private theorem lastOwn_spec (v : V) (i : Nat) :
     (m := 0) (Nat.zero_le i) (Or.inl rfl)⟩
 
 open Classical in
+private theorem lastOwn_mono (v : V) {i j : Nat} (hij : i ≤ j) :
+    lastOwn S P rho v i ≤ lastOwn S P rho v j := by
+  unfold lastOwn
+  exact Nat.findGreatest_mono_right _ hij
+
+open Classical in
 private theorem stateAt_lastOwn (v : V) (i : Nat) :
     stateAt S P rho hn v i = stateAt S P rho hn v (lastOwn S P rho v i) := by
   have hq := (lastOwn_spec S P rho v i).1
@@ -125,11 +131,10 @@ theorem projectedTrace_engine_boundary (y : Fin (Fintype.card V)) (i : Nat) :
   rw [projectedTrace_pos, hk, (nativeTrace_at S P rho hn he hg).2.2.2.1, hj,
     nativeSegmentStart_zero]
 
-/-- Native engine reads are observed after the reader's last own event, at
-its stored clock, not after unrelated events at a later clock. -/
-theorem native_engine_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
+private theorem native_engine_read_point_lastOwn (hv : rho.ExecutionValid) {v : V} {i : Nat}
     (hi : i ≤ rho.events.length) :
-    ∃ q ≤ i, Regimes.ReadPoint (projectedTrace S P rho hn)
+    let q := lastOwn S P rho v i
+    Regimes.ReadPoint (projectedTrace S P rho hn)
         (nativeCutMap S P rho hn q) (stateAt S P rho hn v i).envelope.now ∧
       Regimes.Boundary (projectedTrace S P rho hn) (rho.ownKey v)
         (nativeCutMap S P rho hn q) ∧
@@ -138,7 +143,7 @@ theorem native_engine_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
       ∀ g : Out, (chainTrace rho).read g v i =
         outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
           (nativeCutMap S P rho hn q)) (stateAt S P rho hn v i).envelope.now g := by
-  let q := lastOwn S P rho v i
+  intro q
   have hq := (lastOwn_spec S P rho v i).1
   have hs := stateAt_lastOwn S P rho hn v i
   have ht : rho.cutTime q = (stateAt S P rho hn v i).envelope.now := by
@@ -157,7 +162,7 @@ theorem native_engine_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
   have hstate : (projectedTrace S P rho hn).state (rho.ownKey v)
       (nativeCutMap S P rho hn q) = project (stateAt S P rho hn v i).node := by
     rw [projectedTrace_state_boundary, Model.Run.ownKey, rho.key.apply_symm_apply, hs]
-  refine ⟨q, hq, ⟨?_, ?_⟩, projectedTrace_engine_boundary S P rho hn _ q, hstate, ?_⟩
+  refine ⟨⟨?_, ?_⟩, projectedTrace_engine_boundary S P rho hn _ q, hstate, ?_⟩
   · intro k hk
     rw [projectedTrace_time, ← ht]
     exact time_before_boundary S P rho hn hv (hq.trans hi) hk
@@ -166,6 +171,21 @@ theorem native_engine_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
   · intro g
     rw [hstate, read_eq_out S P rho hn, project_eq]
     rfl
+
+/-- Native engine reads are observed after the reader's last own event, at
+its stored clock, not after unrelated events at a later clock. -/
+theorem native_engine_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
+    (hi : i ≤ rho.events.length) :
+    ∃ q ≤ i, Regimes.ReadPoint (projectedTrace S P rho hn)
+        (nativeCutMap S P rho hn q) (stateAt S P rho hn v i).envelope.now ∧
+      Regimes.Boundary (projectedTrace S P rho hn) (rho.ownKey v)
+        (nativeCutMap S P rho hn q) ∧
+      (projectedTrace S P rho hn).state (rho.ownKey v) (nativeCutMap S P rho hn q) =
+        project (stateAt S P rho hn v i).node ∧
+      ∀ g : Out, (chainTrace rho).read g v i =
+        outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
+          (nativeCutMap S P rho hn q)) (stateAt S P rho hn v i).envelope.now g :=
+  ⟨_, (lastOwn_spec S P rho v i).1, native_engine_read_point_lastOwn S P rho hn hv hi⟩
 
 /-- At the end of an observation time, all native micro-cuts through that
 time have executed, and the next cut is a top-level boundary. -/
@@ -208,6 +228,38 @@ theorem projectedTrace_endCut_read_point (hv : rho.ExecutionValid) {t : Time}
         (show rho.cutTime (a + 1) ≤ t by simpa only [Model.Run.cutTime, he] using het)
       omega
 
+private theorem native_engine_ready_read_point_lastOwn (hv : rho.ExecutionValid) {v : V} {i : Nat}
+    (hi : i ≤ rho.events.length) {c : Time} (hc : 0 ≤ c)
+    (hr : rho.point.Ready (c + 1) v (rho.cutTime i)) :
+    let q := lastOwn S P rho v i
+    Regimes.ReadPoint (projectedTrace S P rho hn)
+        (nativeCutMap S P rho hn q) (stateAt S P rho hn v i).envelope.now ∧
+      Regimes.Boundary (projectedTrace S P rho hn) (rho.ownKey v)
+        (nativeCutMap S P rho hn q) ∧
+      0 ≤ (stateAt S P rho hn v i).envelope.now ∧
+      (stateAt S P rho hn v i).envelope.now ≤ rho.horizon ∧
+      Regimes.Growing.ReadyAt (projectedTrace S P rho hn)
+        (fun t => {y | rho.key y ∉ rho.faultyAt t}) c (rho.ownKey v)
+        (stateAt S P rho hn v i).envelope.now ∧
+      ∀ g : Out, (chainTrace rho).read g v i =
+        outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
+          (nativeCutMap S P rho hn q)) (stateAt S P rho hn v i).envelope.now g := by
+  intro q
+  obtain ⟨hrp, hb, _, hread⟩ := native_engine_read_point_lastOwn S P rho hn hv hi
+  obtain ⟨ht0, hti⟩ := now_bounds_cut S P rho hn hv v hi
+  have hih := ((Model.sysOf_laws schema
+    (compiled (AsChainShape.goldilocks S P)) V).trace ⟨E, rho⟩ hv).cutTime_le_horizon i hi
+  have hth : (stateAt S P rho hn v i).envelope.now ≤ rho.horizon := hti.trans hih
+  have hready := ready_at_stored_now S P rho hn hv hi hc hr
+  refine ⟨hrp, hb, ht0, hth, ⟨?_, ?_⟩, hread⟩
+  · change rho.key (rho.ownKey v) ∉ rho.faultyAt _
+    rw [Model.Run.ownKey, rho.key.apply_symm_apply]
+    exact hready.1
+  · intro τ hlo hhi
+    rw [projectedTrace_awake, nativeTrace_awake_iff]
+    rw [Model.Run.ownKey, rho.key.apply_symm_apply]
+    exact ⟨hready.2 τ hlo hhi, (le_max_left _ _).trans hlo, hhi.trans hth⟩
+
 /-- The native reader retains the stock one-unit readiness slack at an
 arbitrary engine cut, while interpreting every output on the native state. -/
 theorem native_engine_ready_read_point (hv : rho.ExecutionValid) {v : V} {i : Nat}
@@ -224,22 +276,44 @@ theorem native_engine_ready_read_point (hv : rho.ExecutionValid) {v : V} {i : Na
         (stateAt S P rho hn v i).envelope.now ∧
       ∀ g : Out, (chainTrace rho).read g v i =
         outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
-          (nativeCutMap S P rho hn q)) (stateAt S P rho hn v i).envelope.now g := by
-  obtain ⟨q, hq, hrp, hb, _, hread⟩ := native_engine_read_point S P rho hn hv hi
-  obtain ⟨ht0, hti⟩ := now_bounds_cut S P rho hn hv v hi
-  have hih := ((Model.sysOf_laws schema
-    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩
-        hv).cutTime_le_horizon i hi
-  have hth : (stateAt S P rho hn v i).envelope.now ≤ rho.horizon := hti.trans hih
-  have hready := ready_at_stored_now S P rho hn hv hi hc hr
-  refine ⟨q, hq, hrp, hb, ht0, hth, ⟨?_, ?_⟩, hread⟩
-  · change rho.key (rho.ownKey v) ∉ rho.faultyAt _
-    rw [Model.Run.ownKey, rho.key.apply_symm_apply]
-    exact hready.1
-  · intro τ hlo hhi
-    rw [projectedTrace_awake, nativeTrace_awake_iff]
-    rw [Model.Run.ownKey, rho.key.apply_symm_apply]
-    exact ⟨hready.2 τ hlo hhi, (le_max_left _ _).trans hlo, hhi.trans hth⟩
+          (nativeCutMap S P rho hn q)) (stateAt S P rho hn v i).envelope.now g :=
+  ⟨_, (lastOwn_spec S P rho v i).1,
+    native_engine_ready_read_point_lastOwn S P rho hn hv hi hc hr⟩
+
+/-- Two ready engine reads of one reader at cuts `i ≤ j` are observed at native
+read points in the same order, so cut-indexed native monotonicity applies. -/
+theorem native_engine_ready_read_points_mono (hv : rho.ExecutionValid) {v : V} {i j : Nat}
+    (hij : i ≤ j) (hj : j ≤ rho.events.length) {c : Time} (hc : 0 ≤ c)
+    (hri : rho.point.Ready (c + 1) v (rho.cutTime i))
+    (hrj : rho.point.Ready (c + 1) v (rho.cutTime j)) :
+    ∃ qi qj, qi ≤ qj ∧
+      (Regimes.ReadPoint (projectedTrace S P rho hn)
+          (nativeCutMap S P rho hn qi) (stateAt S P rho hn v i).envelope.now ∧
+        Regimes.Boundary (projectedTrace S P rho hn) (rho.ownKey v)
+          (nativeCutMap S P rho hn qi) ∧
+        0 ≤ (stateAt S P rho hn v i).envelope.now ∧
+        (stateAt S P rho hn v i).envelope.now ≤ rho.horizon ∧
+        Regimes.Growing.ReadyAt (projectedTrace S P rho hn)
+          (fun t => {y | rho.key y ∉ rho.faultyAt t}) c (rho.ownKey v)
+          (stateAt S P rho hn v i).envelope.now ∧
+        ∀ g : Out, (chainTrace rho).read g v i =
+          outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
+            (nativeCutMap S P rho hn qi)) (stateAt S P rho hn v i).envelope.now g) ∧
+      (Regimes.ReadPoint (projectedTrace S P rho hn)
+          (nativeCutMap S P rho hn qj) (stateAt S P rho hn v j).envelope.now ∧
+        Regimes.Boundary (projectedTrace S P rho hn) (rho.ownKey v)
+          (nativeCutMap S P rho hn qj) ∧
+        0 ≤ (stateAt S P rho hn v j).envelope.now ∧
+        (stateAt S P rho hn v j).envelope.now ≤ rho.horizon ∧
+        Regimes.Growing.ReadyAt (projectedTrace S P rho hn)
+          (fun t => {y | rho.key y ∉ rho.faultyAt t}) c (rho.ownKey v)
+          (stateAt S P rho hn v j).envelope.now ∧
+        ∀ g : Out, (chainTrace rho).read g v j =
+          outOf ((projectedTrace S P rho hn).state (rho.ownKey v)
+            (nativeCutMap S P rho hn qj)) (stateAt S P rho hn v j).envelope.now g) :=
+  ⟨_, _, lastOwn_mono S P rho v hij,
+    native_engine_ready_read_point_lastOwn S P rho hn hv (hij.trans hj) hc hri,
+    native_engine_ready_read_point_lastOwn S P rho hn hv hj hc hrj⟩
 
 /-- A ready end-of-time reader has clock exactly equal to the observation
 time, so its native engine output uses the strict end-cut read point. -/
