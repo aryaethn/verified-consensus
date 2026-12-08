@@ -8,11 +8,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 /-- A ready selected duty constructs an actual native proposal, with no
 assumed successful return or propagation premise. -/
-theorem final_ready_proposes (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_ready_proposes (Q : HealthyQueryAt S A V cfg cap)
     {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
     (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
     (hsel : y ∈ Q.run.2.sel (.proposer s))
@@ -50,7 +50,7 @@ theorem final_ready_proposes (Q : HealthyQueryAt S A V cfg M cap)
 /-- Pattern recurrence supplies actual proposals on every bounded slot window.
 The pattern-span reserve is explicit, rather than silently treating four-anchor
 recurrence as single-duty recurrence at the observation horizon. -/
-theorem final_proposal_gap (Q : HealthyQueryAt S A V cfg M cap) {s₀ N : Nat}
+theorem final_proposal_gap (Q : HealthyQueryAt S A V cfg cap) {s₀ N : Nat}
     (hs : max Q.start 0 + Q.grid.slotLen ≤ Q.grid.slotTime s₀)
     (hN : Q.grid.slotTime N + ((finalWindow A).span : Time) * Q.grid.slotLen +
       Q.params.Δ ≤ Q.stop) :
@@ -140,7 +140,7 @@ theorem final_proposal_gap (Q : HealthyQueryAt S A V cfg M cap) {s₀ N : Nat}
 /-- Every interval read by the native timed reset has an actual designated
 proposal. Query maturity pays the final pattern's unused tail and the honest
 hold, so the resulting honesty predicate is not horizon-clamped. -/
-theorem final_reset_proposal_gap (Q : HealthyQueryAt S A V cfg M cap) {s₀ N : Nat}
+theorem final_reset_proposal_gap (Q : HealthyQueryAt S A V cfg cap) {s₀ N : Nat}
     (hs : Q.start + 4 * Q.params.Δ ≤ Q.params.toParams.slotTime s₀)
     (hN : Q.params.toParams.slotTime N + 2 * Q.params.Δ +
       (A.signGap : Time) * Q.params.Δ <

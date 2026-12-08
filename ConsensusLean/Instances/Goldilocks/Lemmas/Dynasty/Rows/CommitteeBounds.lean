@@ -25,7 +25,8 @@ theorem native_ready_joined (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollisi
     {c t : Time} {y : Fin (Fintype.card V)} (ht : 0 ≤ t) (hth : t ≤ rho.horizon)
     (hc : 8 * (S.params (Model.pubOf E) hn).Δ ≤ c + 1)
     (hr : rho.point.Ready c (rho.key y) t) :
-    (projectedTrace S epochOf rho hn).awake y t ∧ (projectedTrace S epochOf rho hn).JoinedAt y t := by
+    (projectedTrace S epochOf rho hn).awake y t ∧
+      (projectedTrace S epochOf rho hn).JoinedAt y t := by
   have hl := Simulation.projectedTrace_localRun S epochOf rho hn hv hcol
   have hy : ∀ u, u ≤ t → rho.key y ∉ rho.faultyAt u :=
     fun _ hu hf => hr.1 (rho.faultyAt_mono hu hf)

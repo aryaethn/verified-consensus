@@ -98,7 +98,7 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
     (run : (Shape.WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
     (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
@@ -151,7 +151,7 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
   simp only [Store.chainState] at eqA eqB
   have lt' := hlt
   rw [congrArg (·.hF) eqA, congrArg (·.h) eqB] at lt'
-  have cover := selected_finalized_cover S P run hn (run.2.key y) (run.2.key z) m n
+  have cover := selected_finalized_cover S epochOf run hn (run.2.key y) (run.2.key z) m n
     hm hn' hv hcol hym hzn hb (subA hB) (subA hX) (subB hW)
     (hroot.trans (congrArg (·.F) eqA))
     lt'
@@ -159,24 +159,24 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
 
 private theorem native_accept_update {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (S : Setup) (epochOf : Nat → Nat)
-    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
     (hn : 1 ≤ Fintype.card V) {y : Fin (Fintype.card V)} {k : Nat}
     {B : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
-    (hc : (Simulation.nativeTrace S P rho hn).CallAt y k (.fg (.block B true))) :
-    ((Simulation.nativeTrace S P rho hn).state y k).fg.onBlock AsChainShape.encodeAC B =
-      some ((Simulation.nativeTrace S P rho hn).state y (k + 1)).fg := by
+    (hc : (Simulation.nativeTrace S epochOf rho hn).CallAt y k (.fg (.block B true))) :
+    ((Simulation.nativeTrace S epochOf rho hn).state y k).fg.onBlock AsChainShape.encodeAC B =
+      some ((Simulation.nativeTrace S epochOf rho hn).state y (k + 1)).fg := by
   classical
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S P rho hn hc.2
-  obtain ⟨next, ha, _, _⟩ := Simulation.timedMicroState_accept_next S P rho hn e.node i j _ B hg
-  have ht := Simulation.nativeTrace_at S P rho hn he hg
-  have hs : (Simulation.nativeTrace S P rho hn).state y k =
-      Simulation.timedMicroState S P rho hn e.node i j := by
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S epochOf rho hn hc.2
+  obtain ⟨next, ha, _, _⟩ := Simulation.timedMicroState_accept_next S epochOf rho hn e.node i j _ B hg
+  have ht := Simulation.nativeTrace_at S epochOf rho hn he hg
+  have hs : (Simulation.nativeTrace S epochOf rho hn).state y k =
+      Simulation.timedMicroState S epochOf rho hn e.node i j := by
     rw [← hc.1, hnode, hk]
-    exact Simulation.nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hg).1.le
+    exact Simulation.nativeTrace_state_at S epochOf rho hn he (List.getElem?_eq_some_iff.mp hg).1.le
   rw [hs]
   conv_rhs => rw [Trace.state,
     ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩, hk, ht.2.2.2.2.2,
-    Simulation.timedMicroState_succ S P rho hn e.node i j hg, Node.cutPost_fg_store]
+    Simulation.timedMicroState_succ S epochOf rho hn e.node i j hg, Node.cutPost_fg_store]
   simp only [ha, Option.getD_some]
 
 /-- Actual selected admission caches its replay finalization. Strict-height
@@ -185,7 +185,7 @@ theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
     (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     {y : Fin (Fintype.card V)} {k : Nat} {t : Time}
     (ht : 0 ≤ t)
     (hi : ∀ q < k + 1,
@@ -211,7 +211,7 @@ theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
     (Simulation.nativeTrace_store_reachable S policy run.2 hn y k)
     (native_accept_update S policy run.2 hn hc) hX hroot hFX
   intro W hW hlt
-  exact native_finalized_cover S P run hn hv hcol hb y y (k + 1) (k + 1) t t
+  exact native_finalized_cover S epochOf run hn hv hcol hb y y (k + 1) (k + 1) t t
     ht hi hy ht hi hy (Simulation.nativeTrace_accept_mem S policy run.2 hn hc)
     hX hW hroot hlt
 
@@ -221,7 +221,7 @@ theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
     (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
     (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
@@ -274,12 +274,12 @@ theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
   by_cases le : (a.σ B.root).hF ≤ (b.σ D.root).hF
   · have height : (a.σ B.root).hF < (b.σ D.root).h :=
       lt_of_le_of_lt (le.trans dOrder.hF_le_hj) dOrder.hj_lt_h
-    have cover := native_finalized_cover S P run hn hv hcol hb y z i k t u
+    have cover := native_finalized_cover S epochOf run hn hv hcol hb y z i k t u
       ht hi hy hu hk hz hB hX hD hXF height
     exact (cover.mono subB).total coh (by'.mono subB)
   · have height : (b.σ D.root).hF < (a.σ B.root).h :=
       lt_of_le_of_lt ((Nat.le_of_not_ge le).trans bOrder.hF_le_hj) bOrder.hj_lt_h
-    have cover := native_finalized_cover S P run hn hv hcol hb z y k i u t
+    have cover := native_finalized_cover S epochOf run hn hv hcol hb z y k i u t
       hu hk hz ht hi hy hD hY hB hYF height
     exact ((cover.mono subA).total coh (ax.mono subA)).symm
 
@@ -289,7 +289,7 @@ theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
     (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
     (ht : 0 ≤ t)
     (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
@@ -312,7 +312,7 @@ theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
   have hr := Simulation.nativeTrace_store_reachable S
     epochOf run.2 hn z k
   obtain ⟨hF, _, _, _, _, _, D, hD, he⟩ := Store.cache_invariants hr
-  exact native_finalized_pair_compatible S P run hn hv hcol hb y z i k t u
+  exact native_finalized_pair_compatible S epochOf run hn hv hcol hb y z i k t u
     ht hi hy hu hk hz hB hX hD hF hXF he.symm
 
 /-- An actually admitted covering carrier reaches a later honest reader cache.
@@ -322,7 +322,7 @@ theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (epochOf : Nat → Nat)
     (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
-    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S epochOf) run)
     (x y : Fin (Fintype.card V)) (i j : Nat) (t : Time)
     (ht : 0 ≤ t)
     (hi : ∀ q < i, (projectedTrace S epochOf run.2 hn).time q ≤ t)
@@ -368,7 +368,7 @@ theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
     obtain ⟨X', hX', he, ha⟩ := (Store.checkpoint_anc hr hB).2.2
     have eq := (Store.tree_coherent hr).2.1.1 hX' hX (he.trans hXF.symm)
     exact (eq ▸ ha).mono subX
-  rcases native_finalized_cache_compatible S P run hn hv hcol hb x y i j t t
+  rcases native_finalized_cache_compatible S epochOf run hn hv hcol hb x y i j t t
       ht hi hx ht hj hy hB hX hXF with hXF' | hFX
   · exact hAX.trans hXF'
   obtain ⟨k, hkj, hc⟩ := hacc (hFX.trans hXB)
@@ -391,7 +391,7 @@ theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
     exact (nativeTrace_finalized_mono S policy run.2 hn y hl).mono (subY j le_rfl)
   have pre : (tr.state y (k + 1)).fg.toStore.Anc (tr.state y k).fg.F X :=
     store_lift_ancestry post (subY _ hkp) coh.1 ((grow k hkj.le).trans hFX) hXp
-  have adopted := native_accepted_finality_cached S P run hn hv hcol hb ht
+  have adopted := native_accepted_finality_cached S epochOf run hn hv hcol hb ht
     (fun q hq => hj q (lt_of_lt_of_le hq hkp)) hy hc hXp root pre
   exact hAX.trans ((adopted.mono (subY _ hkp)).trans (grow _ hkp))
 

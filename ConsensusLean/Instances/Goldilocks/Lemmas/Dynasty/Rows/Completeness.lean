@@ -161,12 +161,12 @@ private theorem cutPost_pool_mono {sp : AC.ACParams} {R : Registry sp.n}
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (epochOf : Nat → Nat)
-  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+  (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S epochOf))) E)
   (hn : 1 ≤ Fintype.card V)
 
 private theorem native_pool_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :
-    ∀ a ∈ ((nativeTrace S P rho hn).state y i).fg.atts,
-      a ∈ ((nativeTrace S P rho hn).state y j).fg.atts := by
+    ∀ a ∈ ((nativeTrace S epochOf rho hn).state y i).fg.atts,
+      a ∈ ((nativeTrace S epochOf rho hn).state y j).fg.atts := by
   induction hij with
   | refl => exact fun _ ha => ha
   | @step j hij ih =>
@@ -177,26 +177,26 @@ private theorem native_pool_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i
     · rename_i h
       obtain ⟨hy, hl⟩ := h
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hl
-      rw [nativeTrace_post_cut S P rho hn hc, hy]
+      rw [nativeTrace_post_cut S epochOf rho hn hc, hy]
       exact cutPost_pool_mono _ _ _ c a ha
     · exact ha
 
 private theorem processed_native_pool {y : Fin (Fintype.card V)} {i k : Nat}
     {a : FG.Att (Fintype.card V)} (hik : i < k)
-    (ha : (projectedTrace S P rho hn).ProcessAttAt y i a) :
-    a ∈ ((nativeTrace S P rho hn).state y k).fg.atts := by
-  apply native_pool_mono S P rho hn y (Nat.succ_le_of_lt hik) a
+    (ha : (projectedTrace S epochOf rho hn).ProcessAttAt y i a) :
+    a ∈ ((nativeTrace S epochOf rho hn).state y k).fg.atts := by
+  apply native_pool_mono S epochOf rho hn y (Nat.succ_le_of_lt hik) a
   rcases ha with ha | ⟨B, hc, ha⟩
-  · have hc := (projectedTrace_callAt S P rho hn _ _ _).mp ha
+  · have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp ha
     rw [Trace.state, ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩,
-      nativeTrace_post_cut S P rho hn hc.2, hc.1, Node.cutPost_fg_store]
+      nativeTrace_post_cut S epochOf rho hn hc.2, hc.1, Node.cutPost_fg_store]
     exact Goldilocks.Store.mem_onAttestation (Or.inr rfl)
-  · have hc := (projectedTrace_callAt S P rho hn _ _ _).mp hc
-    obtain ⟨ie, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
-    obtain ⟨next, haccept, _, _⟩ := timedMicroState_accept_next S P rho hn e.node ie j _ B hg
-    have ht := nativeTrace_at S P rho hn he hg
+  · have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc
+    obtain ⟨ie, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2
+    obtain ⟨next, haccept, _, _⟩ := timedMicroState_accept_next S epochOf rho hn e.node ie j _ B hg
+    have ht := nativeTrace_at S epochOf rho hn he hg
     rw [Trace.state, ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩, hk, ht.2.2.2.2.2,
-      timedMicroState_succ S P rho hn e.node ie j hg, Node.cutPost_fg_store]
+      timedMicroState_succ S epochOf rho hn e.node ie j hg, Node.cutPost_fg_store]
     simp only [haccept, Option.getD_some]
     exact (onBlock_pool_mono haccept).2 a ha
 
@@ -205,18 +205,18 @@ proposal or already occurs on its parent's chain, independently of timeout age. 
 theorem own_proposal_placement {y : Fin (Fintype.card V)} {q k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B) :
+      (projectedTrace S epochOf rho hn) y q k B) :
     ∃ H : Blk (S.params (pubOf E) hn), B.parent = some H.root ∧
-      ∀ a, (∃ i < k, (projectedTrace S P rho hn).ProcessAttAt y i a) →
-        a.h = (((nativeTrace S P rho hn).state y k).fg.σ H.root).h →
-        a.T = (((nativeTrace S P rho hn).state y k).fg.σ H.root).Th →
+      ∀ a, (∃ i < k, (projectedTrace S epochOf rho hn).ProcessAttAt y i a) →
+        a.h = (((nativeTrace S epochOf rho hn).state y k).fg.σ H.root).h →
+        a.T = (((nativeTrace S epochOf rho hn).state y k).fg.σ H.root).Th →
         a ∈ B.fgPayload ∨
-          ((nativeTrace S P rho hn).state y k).fg.toStore.OnChain H a := by
+          ((nativeTrace S epochOf rho hn).state y k).fg.toStore.OnChain H a := by
   classical
   obtain ⟨l, _, _, _, _, _, _, hfg, d, p, _, hb⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hpayload : B.fgPayload =
-      ((projectedTrace S P rho hn).state y k).fg.proposalAttestations d.head := by
+      ((projectedTrace S epochOf rho hn).state y k).fg.proposalAttestations d.head := by
     rw [hfg, hb]
     rfl
   have hparent : B.parent = some d.head.root := by rw [hb]; rfl
@@ -224,8 +224,8 @@ theorem own_proposal_placement {y : Fin (Fintype.card V)} {q k : Nat}
   refine ⟨d.head, hparent, ?_⟩
   intro a hi hah haT
   obtain ⟨i, hik, hi⟩ := hi
-  have hpool := processed_native_pool S P rho hn hik hi
-  by_cases hon : ((nativeTrace S P rho hn).state y k).fg.toStore.OnChain d.head a
+  have hpool := processed_native_pool S epochOf rho hn hik hi
+  by_cases hon : ((nativeTrace S epochOf rho hn).state y k).fg.toStore.OnChain d.head a
   · exact Or.inr hon
   · left
     rw [hpayload]
@@ -233,13 +233,13 @@ theorem own_proposal_placement {y : Fin (Fintype.card V)} {q k : Nat}
 
 private theorem native_accept_step {y : Fin (Fintype.card V)} {k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
-    (hc : (projectedTrace S P rho hn).CallAt y k (.fg (.block B true))) :
-    ∃ next, (((nativeTrace S P rho hn).state y k).fg).onBlock
+    (hc : (projectedTrace S epochOf rho hn).CallAt y k (.fg (.block B true))) :
+    ∃ next, (((nativeTrace S epochOf rho hn).state y k).fg).onBlock
       AsChainShape.encodeAC B = some next := by
-  have hc := (projectedTrace_callAt S P rho hn _ _ _).mp hc
-  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
-  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S P rho hn e.node i j _ B hg
-  rw [← hc.1, hnode, hk, nativeTrace_state_at S P rho hn he
+  have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S epochOf rho hn hc.2
+  obtain ⟨next, ha, _, _⟩ := timedMicroState_accept_next S epochOf rho hn e.node i j _ B hg
+  rw [← hc.1, hnode, hk, nativeTrace_state_at S epochOf rho hn he
     (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1)]
   exact ⟨next, ha⟩
 
@@ -249,8 +249,8 @@ installed pre-step configuration, independently of timeout maturity. -/
 theorem own_proposal_complete {y : Fin (Fintype.card V)} {q k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) y q k B) :
-    let st := ((nativeTrace S P rho hn).state y k).fg
+      (projectedTrace S epochOf rho hn) y q k B) :
+    let st := ((nativeTrace S epochOf rho hn).state y k).fg
     ∃ pr t, B.parent = some pr ∧
       replay { (S.params (pubOf E) hn).toParams.fg with
         registry := canonicalRegistry (Fintype.card V) epochOf }
@@ -260,20 +260,20 @@ theorem own_proposal_complete {y : Fin (Fintype.card V)} {q k : Nat}
         { (S.params (pubOf E) hn).toParams.fg with
           registry := canonicalRegistry (Fintype.card V) epochOf }
         (st.chainState pr) (Store.blockView AsChainShape.encodeAC B) = some t ∧
-      ∀ a, (∃ i < k, (projectedTrace S P rho hn).ProcessAttAt y i a) →
+      ∀ a, (∃ i < k, (projectedTrace S epochOf rho hn).ProcessAttAt y i a) →
         a.h = (st.chainState pr).h → a.T = (st.chainState pr).Th →
         a ∈ B.fgPayload ∨ a.val ∈ (st.chainState pr).prog := by
-  obtain ⟨H, hp, hrows⟩ := own_proposal_placement S P rho hn ho
+  obtain ⟨H, hp, hrows⟩ := own_proposal_placement S epochOf rho hn ho
   have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
-  obtain ⟨next, hnxt⟩ := native_accept_step S P rho hn hcall
+  obtain ⟨next, hnxt⟩ := native_accept_step S epochOf rho hn hcall
   obtain ⟨pr, t, hpar, _, _, _, hstep, _⟩ := Store.onBlock_eq_some hnxt
   have he := Option.some.inj (hpar.symm.trans hp)
   subst pr
   refine ⟨H.root, t, hp, Store.chains_replay
-    (nativeTrace_store_reachable S P rho hn y k) _, hstep, ?_⟩
+    (nativeTrace_store_reachable S epochOf rho hn y k) _, hstep, ?_⟩
   intro a hi hah haT
   exact (hrows a hi hah haT).imp_right fun hon =>
-    onChain_prog (nativeTrace_store_reachable S P rho hn y k) hon hah
+    onChain_prog (nativeTrace_store_reachable S epochOf rho hn y k) hon hah
 
 end Consensus.Goldilocks.Dynasty
 

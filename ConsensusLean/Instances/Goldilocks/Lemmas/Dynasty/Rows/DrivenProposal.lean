@@ -22,7 +22,8 @@ theorem projected_accept_ac_next {y : Fin (Fintype.card V)} {k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
     (hc : (projectedTrace S epochOf rho hn).CallAt y k (.fg (.block B true))) :
     (projectedTrace S epochOf rho hn).projAC.AcceptAt y (k + 1) B ∧
-      (projectedTrace S epochOf rho hn).time (k + 1) = (projectedTrace S epochOf rho hn).time k := by
+      (projectedTrace S epochOf rho hn).time (k + 1) =
+        (projectedTrace S epochOf rho hn).time k := by
   have hc := (projectedTrace_callAt S epochOf rho hn _ _ _).mp hc
   obtain ⟨l, hl, hb⟩ := nativeTrace_accept_next S epochOf rho hn hc
   refine ⟨⟨l, Compose.projAC_callAt.mpr

@@ -85,7 +85,8 @@ theorem native_sleepy_invariant_at {V : Type} [Fintype V] [DecidableEq V]
     SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon := by
   have hF := native_frontier_at S epochOf run hn hv hb law proposer dg ini facts hKB hsync hBK 0
-  refine native_sleepy_invariant_of_frontier S epochOf run hn hv hb law _ proposer dg ini facts ?_ ?_
+  refine native_sleepy_invariant_of_frontier S epochOf run hn hv hb law _ proposer dg ini facts
+    ?_ ?_
   · intro C s C' s' hC hC'
     exact healedOriginsBelow_iff.1 (hF (max s s' + 1)).1 C s C' s' (by omega) (by omega)
       (.of_origin (Nat.zero_le _) hC) (.of_origin (Nat.zero_le _) hC')

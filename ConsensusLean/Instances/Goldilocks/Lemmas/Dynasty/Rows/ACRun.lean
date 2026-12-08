@@ -45,11 +45,13 @@ theorem projectedTrace_acRun (hv : rho.ExecutionValid)
     (projectedTrace S epochOf rho hn) (funext (projectedTrace_time S epochOf rho hn))
     (fun y k => by rw [projectedTrace_state, Simulation.project_eq])
     H ha hco (fun y t hy => hhon t y hy)
-    (fun _ _ _ _ hc b hb => Simulation.nativeACTrace_block_payload_valid S epochOf rho hn hv hc b hb)
+    (fun _ _ _ _ hc b hb =>
+      Simulation.nativeACTrace_block_payload_valid S epochOf rho hn hv hc b hb)
   have hmsg : ∀ y i l v, y ∈ H ((Simulation.nativeACTrace S epochOf rho hn).time i) →
       (Simulation.nativeACTrace S epochOf rho hn).CallAt y i l → l.call = .message v →
       v.val ∈ H ((Simulation.nativeACTrace S epochOf rho hn).time i) →
-      ∃ j < i, ∃ e, AC.VoteAt (Simulation.nativeACTrace S epochOf rho hn) v.val j e ∧ e.msg = v := by
+      ∃ j < i, ∃ e,
+        AC.VoteAt (Simulation.nativeACTrace S epochOf rho hn) v.val j e ∧ e.msg = v := by
     intro y i l v _ hc hm hh
     exact nativeACTrace_message_vote S epochOf rho hn hv y i l v hc hm (hhon _ _ hh)
   have hprop : ∀ B, AC.HonestFrameBlockAt (Simulation.nativeACTrace S epochOf rho hn) H B →

@@ -32,7 +32,7 @@ theorem native_historical_held_origin_viable_read {V : Type} [Fintype V] [Decida
     (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
     {y : Fin (Fintype.card V)} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ run.2.horizon)
     (hi : ∀ k < i, (projectedTrace S epochOf run.2 hn).time k ≤ t)
     (hy : run.2.key y ∉ run.2.faultyAt t)
@@ -47,7 +47,7 @@ theorem native_historical_held_origin_viable_read {V : Type} [Fintype V] [Decida
     let frame := Goldilocks.Node.frame
       ((projectedTrace S epochOf run.2 hn).state y i)
     frame.Anc B frame.F ∨ B ∈ frame.viableTree frame.tree := by
-  let facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
+  let facts := native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb
   let tr := projectedTrace S epochOf run.2 hn
   let H := fun u => {v | run.2.key v ∉ run.2.faultyAt u}
   have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
@@ -55,7 +55,7 @@ theorem native_historical_held_origin_viable_read {V : Type} [Fintype V] [Decida
   apply SleepyKernel.held_viable_of_left_entries facts.coherent facts.store ht htb hi hy ?_ hBt
   intro E hE W hW hEW hET hlt
   obtain ⟨Z, _, a, _, ⟨k, hki, hs, hav⟩, _, haT⟩ :=
-    native_left_signed_row S P run hn hv hcol ahead hahead hb y i t ht hi hy hW hEW hlt
+    native_left_signed_row S epochOf run hn hv hcol ahead hahead hb y i t ht hi hy hW hEW hlt
   obtain ⟨E', hE', hr, hbefore⟩ := SleepyKernel.Historical.signed_row_before facts
     ((hi k hki).trans htb) hav hs
   have heq : E' = E := facts.coherent.1 hE' (sub hE) (hr.trans (haT.trans hET))
@@ -116,7 +116,7 @@ variable {V : Type} [Fintype V] [DecidableEq V]
   (run : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
   (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
   (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
-  (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+  (hb : Valset.PairBudget _ (AsChainShape.interface S epochOf) ahead run)
 
 include hv hcol hahead hb
 
@@ -145,7 +145,7 @@ theorem native_historical_vote_frame_upTo
   dsimp only
   intro s y i ℓ e hy hc hs hib B hBc hw
   let facts := historicalFacts_mono
-    (native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb) hbh
+    (native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb) hbh
   apply SleepyKernel.Historical.vote_frame_of_rows facts hKB hsync hBK hy hc hs hib
     (fun a => ∃ j < i,
       (projectedTrace S epochOf run.2 hn).SignAt a.val j a ∧
@@ -157,7 +157,7 @@ theorem native_historical_vote_frame_upTo
       _ _ _ _ _ _ facts K hKB hBK.twoK hy hc hs hib) hBc hw
   intro E hE W hW hEW hlt
   obtain ⟨Z, hZ, a, ha, hsig, _, haT⟩ :=
-    native_left_signed_row S P run hn hv hcol ahead hahead hb y i _
+    native_left_signed_row S epochOf run hn hv hcol ahead hahead hb y i _
       (facts.run.time_nonneg i) (fun q hq => facts.run.time_mono hq.le) hy hW hEW hlt
   exact ⟨Z, hZ, a, ha, hsig, haT⟩
 
@@ -179,7 +179,7 @@ theorem native_historical_frontier_upTo
   dsimp only
   intro g
   let facts := historicalFacts_mono
-    (native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb) hbh
+    (native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb) hbh
   have svc : SleepyServiceFrom (projectedTrace S epochOf run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) ΔF 0 0 b :=
     ⟨hsync.deltaF, le_rfl,
@@ -196,7 +196,7 @@ theorem native_historical_frontier_upTo
     (fun s _ hP y i ℓ e hy hc hs hib B j hBm hj hw => ?_)
     ⟨healedOriginsBelow_iff.2 fun _ _ _ _ h => absurd h (Nat.not_lt_zero _),
       healedVotesBelow_iff.2 fun _ _ _ _ _ _ _ _ h₁ h₂ => by omega⟩
-  exact native_historical_vote_frame_upTo S P run hn hv hcol ahead hahead hb hbh hKB hsync hBK
+  exact native_historical_vote_frame_upTo S epochOf run hn hv hcol ahead hahead hb hbh hKB hsync hBK
     hy hc hs hib
     (fun C j' hC hj' => healedOriginsBelow_iff.1 hP B j C j' (by omega) (by omega)
       hBm (.of_origin (Nat.zero_le _) hC)) hw
@@ -215,10 +215,10 @@ theorem native_historical_sleepy_invariant_upTo
     SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) b := by
   let facts := historicalFacts_mono
-    (native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb) hbh
+    (native_sleepy_historicalFacts S epochOf run hn hv hcol ahead hahead hb) hbh
   let tr := projectedTrace S epochOf run.2 hn
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have hF := native_historical_frontier_upTo S P run hn hv hcol ahead hahead hb hbh hKB hsync hBK 0
+  have hF := native_historical_frontier_upTo S epochOf run hn hv hcol ahead hahead hb hbh hKB hsync hBK 0
   have hcomp : ∀ C s C' s', OriginWithin tr H C s b →
       OriginWithin tr H C' s' b → Compatible (tr.HonestBlocksAt H) C C' := by
     intro C s C' s' hC hC'
@@ -259,7 +259,7 @@ theorem native_historical_sleepy_invariant_upTo
     exact hbefore.imp_right fun ⟨D, s, hD, hCD⟩ =>
       ⟨D, s, hD.within hi, hCD⟩
   · intro y i t ht hi htb hy C s hC hCt
-    exact native_historical_held_origin_viable_read S P run hn hv hcol ahead hahead hb
+    exact native_historical_held_origin_viable_read S epochOf run hn hv hcol ahead hahead hb
       ht (htb.trans hbh) hi hy (fun C' s' hC' => hcomp C s C' s' hC
         (hC'.within fun k hk => (hi k hk).trans htb)) hCt
 
@@ -284,7 +284,7 @@ theorem native_historical_vote_frame_at
     B ∈ ℓ.frame.viableTree
       (AC.voterBlockTree (S.params (Model.pubOf run.1) hn) e.readPoint ℓ.frame (s + 1)) ∨
       Anc (tr.HonestBlocksAt H) B ℓ.frame.F :=
-  native_historical_vote_frame_upTo S P run hn hv hcol ahead hahead hb le_rfl hKB hsync hBK
+  native_historical_vote_frame_upTo S epochOf run hn hv hcol ahead hahead hb le_rfl hKB hsync hBK
 
 /-- `native_historical_frontier_upTo` at the horizon. -/
 theorem native_historical_frontier_at
@@ -300,7 +300,7 @@ theorem native_historical_frontier_at
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     ∀ g s, HealedOriginsBelow tr H g 0 0 s run.2.horizon ∧
       HealedVotesBelow tr H g 0 0 s run.2.horizon :=
-  native_historical_frontier_upTo S P run hn hv hcol ahead hahead hb le_rfl hKB hsync hBK
+  native_historical_frontier_upTo S epochOf run hn hv hcol ahead hahead hb le_rfl hKB hsync hBK
 
 /-- `native_historical_sleepy_invariant_upTo` at the horizon. -/
 theorem native_historical_sleepy_invariant_at
@@ -314,7 +314,7 @@ theorem native_historical_sleepy_invariant_at
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K 0 run.2.horizon) :
     SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon :=
-  native_historical_sleepy_invariant_upTo S P run hn hv hcol ahead hahead hb hv.horizon_nonneg
+  native_historical_sleepy_invariant_upTo S epochOf run hn hv hcol ahead hahead hb hv.horizon_nonneg
     le_rfl hKB hsync hBK
 
 /-- Native delivery and η-sleepy committee participation through `b` discharge all
@@ -338,7 +338,7 @@ theorem sleepy_invariant_of_native_pair_regime_upTo {b : Time} (hb0 : 0 ≤ b)
     have := (S.params (Model.pubOf run.1) hn).toParams.hΔ
     simp only [AC.ACParams.ts, mul_zero]
     linarith
-  exact native_historical_sleepy_invariant_upTo S P run hn hv hcol ahead hahead hb hb0 hbh
+  exact native_historical_sleepy_invariant_upTo S epochOf run hn hv hcol ahead hahead hb hb0 hbh
     (native_committeeFacts S epochOf run.2 hn hv hcol)
     (native_sleepyServiceBefore_upTo S epochOf run.2 hn hv hcol hbh hnet)
     (native_committee_bounds S epochOf run.2 hn hv hcol hθ hc hW hbh hsl
@@ -358,7 +358,7 @@ theorem sleepy_invariant_of_native_pair_regime
       θ 0 c W 0 run.2.horizon) :
     SleepyInvariantUpTo (projectedTrace S epochOf run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon :=
-  sleepy_invariant_of_native_pair_regime_upTo S P run hn hv hcol ahead hahead hb
+  sleepy_invariant_of_native_pair_regime_upTo S epochOf run hn hv hcol ahead hahead hb
     hv.horizon_nonneg le_rfl hnet hθ hc hW hsl
 
 end Native

@@ -117,7 +117,8 @@ theorem projectedTrace_honestAwakeJoined (hv : rho.ExecutionValid)
   congr 1
   ext y
   have ha : (projectedTrace S epochOf rho hn).awake y t ↔
-      (Simulation.nativeTrace S epochOf rho hn).awake y t := projectedTrace_awake S epochOf rho hn y t
+      (Simulation.nativeTrace S epochOf rho hn).awake y t :=
+    projectedTrace_awake S epochOf rho hn y t
   exact Iff.rfl.and ((ha.trans (Simulation.nativeACTrace_awake_iff S epochOf rho hn y t).symm).and
     (projectedTrace_joined_iff S epochOf rho hn hv y t))
 
