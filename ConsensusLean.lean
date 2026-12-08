@@ -406,6 +406,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins
