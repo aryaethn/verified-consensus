@@ -33,8 +33,8 @@ theorem final_monotone : FinalMonotone S V cfg C := by
 theorem healthy_live : HealthyLive S A V cfg C K := by
   sorry
 
-theorem sleepy_safe : SleepySafe S A V cfg C K := by
-  sorry
+theorem sleepy_safe : SleepySafe S A V cfg C K :=
+  native_sleepy_safe S A V cfg C K
 
 theorem sleepy_live : SleepyLive S A V cfg C K :=
   native_sleepy_live S A V cfg C K
