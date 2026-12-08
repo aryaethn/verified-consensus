@@ -53,6 +53,53 @@ theorem replay_consistent (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
   · exact cycle_consistent P _ (update_consistent P _ ih _ _) s.cfg.next.weights
   · exact update_consistent P _ ih _ _
 
+/-- Every committed request entry is a decoded input of a block of the replayed history. -/
+theorem replay_requests (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
+    (hr : replay ⟨gp, policyRegistry P⟩ chain = some s) :
+    ∀ x t, Valset.Entry.request x t ∈ s.cfg.app.log → ∃ b ∈ chain, x ∈ P.decode b.input := by
+  apply replay_induction ⟨gp, policyRegistry P⟩
+    (P := fun c s => ∀ x t, Valset.Entry.request x t ∈ s.cfg.app.log →
+      ∃ b ∈ c, x ∈ P.decode b.input) (fun _ _ h => by simp [initial, policyRegistry] at h) ?_ hr
+  intro c s B t hc ih ht
+  obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
+  have hnew : ∀ x t', Valset.Entry.request x t' ∈
+      (P.decode B.input).map (fun y => Valset.Entry.request y (P.epochOf B.slot)) →
+      ∃ b ∈ c ++ [B], x ∈ P.decode b.input := by
+    intro x t' hm
+    obtain ⟨y, hy, he⟩ := List.mem_map.mp hm
+    cases he
+    exact ⟨B, List.mem_append_right _ (List.mem_singleton_self _), hy⟩
+  have hold : ∀ x t', Valset.Entry.request x t' ∈ s.cfg.app.log →
+      ∃ b ∈ c ++ [B], x ∈ P.decode b.input := fun x t' hm => by
+    obtain ⟨b, hb, hx⟩ := ih x t' hm
+    exact ⟨b, List.mem_append_left _ hb, hx⟩
+  intro x t' hm
+  dsimp only at hm
+  unfold rotate at hm
+  split at hm
+  · simp only [policyRegistry, List.mem_append, List.mem_singleton] at hm
+    rcases hm with (hm | hm) | hm
+    · exact hold x t' hm
+    · exact hnew x t' hm
+    · cases hm
+  · simp only [policyRegistry, List.mem_append] at hm
+    rcases hm with hm | hm
+    · exact hold x t' hm
+    · exact hnew x t' hm
+
+/-- Every request entry of a committed log is a decoded input of a block of its chain. -/
+theorem committedLog_requests (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
+    (chain : List (FGBlock gp.n)) {x t : Nat}
+    (hm : Valset.Entry.request x t ∈ AsChainShape.committedLog gp P chain) :
+    ∃ b ∈ chain, x ∈ P.decode b.input := by
+  unfold AsChainShape.committedLog at hm
+  cases hr : replay ⟨gp, policyRegistry P⟩ chain with
+  | none => simp [hr] at hm
+  | some s =>
+    simp only [hr, Option.map_some, Option.getD_some] at hm
+    exact replay_requests gp P hr x t hm
+
 /-- The replay's dynasty counter counts committed handoff markers exactly. -/
 theorem replay_markers (gp : FG.FGParams) (P : Valset.FGPolicy gp.n)
     {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}

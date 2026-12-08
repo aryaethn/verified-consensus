@@ -57,6 +57,20 @@ theorem eagerRelay_mem {V : Type} [Fintype V] [DecidableEq V]
       · simp at hk
   · simp at hx
 
+/-- Under the eager relay, every mempool transaction was submitted. -/
+theorem mempool_submitted_of_eager {O : OutputSchema} {F : ProtocolFamily O} {V : Type}
+    [Fintype V] [DecidableEq V] {E : Env V} (rho : Run F E)
+    (hrel : rho.relay = eagerRelay E rho.faultyAt rho.submit) {u : V} {τ : Time} {x : Tx}
+    (hx : x ∈ mempool rho.inbox u τ) : ∃ w t, x ∈ rho.submit w t := by
+  rw [mempool] at hx
+  split at hx
+  · simp at hx
+  · obtain ⟨k, -, hk⟩ := List.mem_flatMap.mp hx
+    rcases List.mem_append.mp hk with hk | hk
+    · exact ⟨u, _, hk⟩
+    · rw [hrel] at hk
+      exact eagerRelay_mem hk
+
 /-- The eager relay serves every awake honest recipient at every time from
 the submission on, whatever the event list. -/
 theorem eagerRelay_txs {O : OutputSchema} {F : ProtocolFamily O} {V : Type} [Fintype V]
