@@ -175,58 +175,10 @@ theorem client_record_origin_with {P : Params} {A : NodeAC P}
     ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
       ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
     ((tr.state y i).record.lock h = some r →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) := by
-  induction i with
-  | zero =>
-    rw [Trace.state, hrun.init y (hrun.antitone ht hy)]
-    refine ⟨fun hx => ?_, fun hx => ?_⟩ <;>
-      simp [Node.initWith, FG.Record.empty] at hx
-  | succ i ih =>
-    obtain ⟨ih₁, ih₂⟩ := ih (fun q hq => hle q (by omega))
-    rcases record_step_with hrun i (hrun.antitone (hle i (by omega)) hy) with
-      he | ⟨a', hs, he⟩ <;> rw [he]
-    · exact ⟨fun hx => let ⟨k, hk, att, h'⟩ := ih₁ hx; ⟨k, by omega, att, h'⟩,
-        fun hx => let ⟨k, hk, att, h'⟩ := ih₂ hx; ⟨k, by omega, att, h'⟩⟩
-    · refine ⟨fun hx => ?_, fun hx => ?_⟩
-      · have key : (tr.state y i).record.target h = some r ∨
-            r ∈ (tr.state y i).record.timeout h ∨ (a'.h = h ∧ a'.T = r) := by
-          rcases hx with hx | hx
-          · dsimp only [FG.Record.recordAtt] at hx
-            split_ifs at hx
-            · rw [Function.update_apply] at hx
-              split_ifs at hx with hh
-              · exact Or.inr (Or.inr ⟨hh.symm, Option.some.inj hx⟩)
-              · exact Or.inl hx
-            · exact Or.inl hx
-          · dsimp only [FG.Record.recordAtt] at hx
-            split_ifs at hx
-            · rw [Function.update_apply] at hx
-              split_ifs at hx with hh
-              · rcases Finset.mem_insert.1 hx with rfl | hx
-                · exact Or.inr (Or.inr ⟨hh.symm, rfl⟩)
-                · exact Or.inr (Or.inl (by rw [hh]; exact hx))
-              · exact Or.inr (Or.inl hx)
-            · exact Or.inr (Or.inl hx)
-        rcases key with hx | hx | ⟨h₁, h₂⟩
-        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inl hx)
-          exact ⟨k, by omega, att, h'⟩
-        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inr hx)
-          exact ⟨k, by omega, att, h'⟩
-        · exact ⟨i, by omega, a', hs, h₁, h₂⟩
-      · dsimp only [FG.Record.recordAtt] at hx
-        rcases hf : a'.fin with _ | ⟨p₁, p₂⟩
-        · rw [hf] at hx
-          dsimp only at hx
-          obtain ⟨k, hk, att, h'⟩ := ih₂ hx
-          exact ⟨k, by omega, att, h'⟩
-        · rw [hf] at hx
-          dsimp only at hx
-          rw [Function.update_apply] at hx
-          split_ifs at hx with hh
-          · cases Option.some.inj hx
-            exact ⟨i, by omega, a', hs, by rw [hf, hh]⟩
-          · obtain ⟨k, hk, att, h'⟩ := ih₂ hx
-            exact ⟨k, by omega, att, h'⟩
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
+  Healing.client_record_origin_of_steps y h r
+    (by rw [Trace.state, hrun.init y (hrun.antitone ht hy)]; rfl) i
+    fun j hj => record_step_with hrun j (hrun.antitone (hle j hj) hy)
 
 /-- Selected-law store invariants are available at any honest observation
 horizon; concrete replay and cache invariants remain separate suppliers. -/
