@@ -596,6 +596,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutySignatures
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngine
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngineSigns
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEnvelope
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGDelivery

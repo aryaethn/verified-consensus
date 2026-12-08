@@ -12,7 +12,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
-private theorem deliveryTag_phase
+/-- A delivery tag has engine phase 2. -/
+theorem deliveryTag_phase
     {cs : List (Cut (goldilocksNode (S.params (pubOf E) hn)))}
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
     (h : deliveryTag cs = some tag) : tag.phase = 2 := by
