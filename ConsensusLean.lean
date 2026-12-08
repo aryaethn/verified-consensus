@@ -316,6 +316,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.CacheQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.QuorumFamily
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.QuorumStep
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.ReplayRoots
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.StoreExecution
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability
