@@ -29,14 +29,17 @@ private theorem createAtt_record {n : Nat} {Λ Λ' : FG.Record} {v : Fin n}
     Λ' = Λ.recordAtt a := by
   exact (FG.Record.createAtt_some h).2.1
 
-/-- An honest record changes only by recording an attestation signed at that cut. -/
-theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) (i : Nat) :
+/-- **A record step under the cut law**: when every call at `(y, i)` obeys the cut law, the
+record at `i + 1` is the record at `i` or records an attestation signed at `i`. -/
+theorem record_step_of_cutLaw {law : OnBlockLaw P A.Payload} (y : Fin P.n) (i : Nat)
+    (hlaw : ∀ c, tr.CallAt y i c →
+      Node.CutStepWith law y (tr.time i) (tr.state y i) c (tr.post i)) :
     (tr.state y (i + 1)).record = (tr.state y i).record ∨
       ∃ att, tr.SignAt y i att ∧
         (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att := by
   by_cases hc : ∃ c, tr.CallAt y i c
   · obtain ⟨c, hc⟩ := hc
-    have hlaw := hrun.cutLaw y hy i c hc
+    have hlaw := hlaw c hc
     have hsucc := tr.state_succ_of_call hc
     cases c with
     | ac ℓ => exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
@@ -48,6 +51,13 @@ theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H
       · exact Or.inl (by rw [hsucc, hlaw.2])
       · exact Or.inr ⟨a', ⟨C, hc⟩, hsucc ▸ createAtt_record hlaw.1⟩
   · exact Or.inl (by rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩])
+
+/-- An honest record changes only by recording an attestation signed at that cut. -/
+theorem record_step_from (hrun : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) (i : Nat) :
+    (tr.state y (i + 1)).record = (tr.state y i).record ∨
+      ∃ att, tr.SignAt y i att ∧
+        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att :=
+  record_step_of_cutLaw y i fun c hc => hrun.cutLaw y hy i c hc
 
 /-- **Client-record provenance from record steps**: a record that starts empty and changes at
 each cut before `n` only by recording an attestation signed at that cut has, at `n`, an earlier
