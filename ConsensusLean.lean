@@ -674,6 +674,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Keys
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Replay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Tree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.AdoptionReads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountableStock
