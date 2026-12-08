@@ -43,17 +43,17 @@ def RetainedBefore {n} (A : State n) (m : Message n) (d : Time) := match m with
   | .bid b => b ∈ A.offers
   | .observation _ => False
 
-/-- Processing is timely at the witness, not retroactively timely at use. Only a
-consuming entry needs stamped evidence in its current state, even after a restart. -/
+/-- Processing is timely at the witness, not retroactively timely at use. A refused ballot
+whose seat the witness pool already counts stays processed across a later restart. Only a
+consuming entry needs stamped evidence in its current state. -/
 def ServedBy (y : V) (j q : Nat) (sent effective : Time) (m : Message (Fintype.card V)) :=
   ∃ use, (eventLog r y j)[q]? = some use ∧
     ∃ k p e, Earlier k p j q ∧ (eventLog r y k)[p]? = some e ∧
       ((sent ≤ evtTime r k ∧ ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .message m) ∨
         (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg e.acPost m ∨
         ((match m with | .head _ | .ptc _ => True | _ => False) ∧
-          (∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .message m) ∧
-          RetainedBefore e.acPost m (deadline r y k effective r.1.ΔAC) ∧
-          ∀ n, k < n → n ≤ j → ¬ RestartAt r y n)) ∧
+          (∃ ℓ, e.cut = .ac ℓ ∧ (ℓ.call = .message m ∨ ∃ em ∈ ℓ.emits, em.msg = m)) ∧
+          RetainedBefore e.acPost m (deadline r y k effective r.1.ΔAC))) ∧
       let d := deadline r y k effective r.1.ΔAC
       evtTime r k < d ∧ (Consumes use (evtTime r j) m → RetainedBefore use.acPre m d)
 

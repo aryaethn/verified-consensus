@@ -151,7 +151,7 @@ theorem ptc_counts_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
   have hpost := entry_ptc_cut hv he'
   -- the ballot counts at the cut after `k'`
   have hcnt : (Reads.atCut r y (k' + 1)).node.ac.ptc.counts a := by
-    rcases hcase with ⟨-, ℓ', hℓ', hcall⟩ | ⟨u, hu⟩ | ⟨-, -, hret, -⟩
+    rcases hcase with ⟨-, ℓ', hℓ', hcall⟩ | ⟨u, hu⟩ | ⟨-, -, hret⟩
     · have hE : PtcEntry a e' := ptcEntry_iff.mpr ⟨ℓ', hℓ', Or.inl hcall⟩
       obtain ⟨t, hev⟩ := sends_iff.mp (sends_of_entry hmem fun hS => silent_ptc hS a hE)
       have ht : evtTime r k' = t := by

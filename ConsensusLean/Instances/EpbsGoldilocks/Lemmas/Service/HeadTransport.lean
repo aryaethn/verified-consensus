@@ -87,6 +87,16 @@ def HeadRelayAt (r : (epbsSystem ep V).Run) (g : Time) (y : V) (j : Nat) : Prop 
     0 ≤ evtTime r i → deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
     HeadRelayed r g y j i a
 
+theorem headRelayAt_iff {g : Time} {y : V} {j : Nat} : HeadRelayAt r g y j ↔
+    ∀ x i a, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i (.head a) →
+      0 ≤ evtTime r i → deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
+      HeadRelayed r g y j i a := Iff.rfl
+
+theorem headRelayed_iff {g : Time} {y : V} {j i : Nat} {a : HeadVote (Fintype.card V)} :
+    HeadRelayed r g y j i a ↔ ∃ k ≤ j, (MsgCallAt r y k (.head a) ∨ ∃ c ≤ k + 1,
+      ∃ u, (a, u) ∈ (Reads.atCut r y c).node.ac.heads) ∧
+      evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := Iff.rfl
+
 theorem HeadRelayAt.relay {g : Time} {y : V} {j : Nat} (h : HeadRelayAt r g y j)
     {x : V} {i : Nat} {a : HeadVote (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hs : SendOrAdmitAt r x i (.head a))
@@ -144,7 +154,7 @@ theorem headRelayRow_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
   · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
   · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
     exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
-  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, hcall⟩
 
 /-- **The post-stop service supplies the HEAD relay row from the stop time `g`**, through any
 `b`: the same serving argument as `headRelayRow_of_service`. -/
@@ -164,7 +174,7 @@ theorem headRelayRow_of_postStop (hv : (epbsSystem ep V).Valid r) {g : Time}
   · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
   · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
     exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
-  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, hcall⟩
 
 /-- **A relayed HEAD ballot is held at a later call** of a node that did not restart after the
 ballot's slot started: pooled, or capped by two other ballots of its signer, stamped before
