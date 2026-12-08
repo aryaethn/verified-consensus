@@ -30,7 +30,7 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The own proposal is accepted by its proposer at the next cut, at `t_u`, and is held. -/
-private theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
+theorem own_proposal_accepted (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
     {B : AsChainShape.Blk Q.params} {z : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace z q k B)
