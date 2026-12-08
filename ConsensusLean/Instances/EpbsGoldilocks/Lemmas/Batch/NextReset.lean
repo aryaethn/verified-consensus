@@ -46,7 +46,7 @@ theorem tryHead_target_extends_of_reset {st : Goldilocks.Store sp.toParams (Head
         ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨B.root, .full⟩ ⟨C.root, .pending⟩) ∧
       freshFullReady sp A Φ (sp.slot t) ⟨B.root, .full⟩)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats)
-    (hFault : 3 * (seats \ Hn).card < seats.card)
+    (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : (views sp A (eraseFrame st.toFrame) t false).participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A (eraseFrame st.toFrame) t false).held,
       a.signer = k ∧ a ∈ (views sp A (eraseFrame st.toFrame) t false).support ∧

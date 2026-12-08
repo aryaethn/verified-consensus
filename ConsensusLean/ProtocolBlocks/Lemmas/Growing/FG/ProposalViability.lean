@@ -76,6 +76,22 @@ theorem highEntriesBelow_iff {st : Store P ACP} {hz : Nat} {W : NodeBlock P ACP}
       hz + 1 ≤ (st.σ E.root).h → st.Anc E C → (st.σ E.root).h < (st.σ C.root).h →
         st.Anc E W := Iff.rfl
 
+/-- **(H2) from comparability at the top of the line.** If every high left entry is comparable
+with `W`, and no held block strictly above `W` has a strict descendant (at a store whose blocks
+are at most one slot past `W`'s), then every high left entry is below `W`. -/
+theorem highEntriesBelow_of_comparable {st : Store P ACP} {hz : Nat} {W : NodeBlock P ACP}
+    (hcmp : ∀ E ∈ st.tree, ∀ C, (st.σ E.root).Th = E.root → hz + 1 ≤ (st.σ E.root).h →
+      st.Anc E C → (st.σ E.root).h < (st.σ C.root).h → st.Anc E W ∨ st.Anc W E)
+    (htop : ∀ E C, st.Anc W E → E ≠ W → st.Anc E C → C = E) :
+    HighEntriesBelow st hz W := by
+  intro E hE C hT hh hEC hlt
+  rcases hcmp E hE C hT hh hEC hlt with h | h
+  · exact h
+  by_cases hEW : E = W
+  · exact hEW ▸ .refl
+  obtain rfl := htop E C h hEW hEC
+  exact absurd hlt (lt_irrefl _)
+
 /-- **Proposal-line viability after an FG reset.** At a reachable store, a held descendant `W`
 of `b` in the actual walk domain that satisfies (H1) and (H2) for the reset height `hz` puts
 every block of the domain between `F` and `b` in its viable tree. The obligations are those of
