@@ -13,9 +13,9 @@ are conditional economic milestones and are not correctness assumptions.
 | G5(a) | Every FULL on the honest confirmed prefix, including implicit parent bindings and carried locks, is available at the read time | `Consensus.EpbsGoldilocks.ConfirmedFullAncestorsAvailable` |
 | G5(b), next slot | Honest parent binding to FULL at s+1 implies availability there, via PTC for external proposals or direct HEAD votes for self-builds | `Consensus.EpbsGoldilocks.NextProposalFullAvailable` |
 | G5(b), later | Every FULL ancestor, in the honest proposer's frame, of a proposal at s+2 or later is available at proposal time | `Consensus.EpbsGoldilocks.LaterProposalRejectsUnavailableFull` |
-| G1 | The waiting builder releases for its first qualifying root. Under fast hop and retained viability, early FULL under next-slot optimism; persistent FULL and one debit from 10Δ | `Consensus.EpbsGoldilocks.WaitingRevealCanonicalFull` |
+| G1 | The waiting builder releases for its first qualifying root. Under fast hop and retained viability, early FULL under next-slot optimism; FULL and one debit at each ready read from 10Δ if the FG drain for s+1 holds through that read | `Consensus.EpbsGoldilocks.WaitingRevealCanonicalFull` |
 | G2 | Synchronous builder ingress below the release threshold and erased HEAD keys: no signed payload or debit on either ledger | `Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge` |
-| G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension and one proposer credit from 14Δ | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
+| G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension. Each honest read from 14Δ gives one proposer credit if the FG drain for s+1 (the slot after the original proposal) holds through that read | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
 
 The optimistic readers in G1 and G4(b) have Goldilocks `OptimisticInclusion`'s scope:
 ready at the cutoff and awake and AC-joined throughout the closed window ending there.
