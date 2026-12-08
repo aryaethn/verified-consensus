@@ -16,7 +16,13 @@ apply to it; the renaming touches only timeouts, so the target votes of the norm
 votes of the witnessed chain (`mem_chainAtts_of_normChain`).
 
 `mem_foldl_progW` records which attestations set a progress bit under the witnessed counting: a
-vote at the state's height that is a timeout or names the state's entry. -/
+vote at the state's height that is a timeout or names the state's entry.
+
+The bridge is an equality of chain states computed on synthetic FG data (`FGBlock` values with
+renamed attestations); it is not a signed or admitted trace equivalence. A normalized block is not
+a block any node signed, held or admitted: its timeouts name the entry instead of their witnesses,
+and signatures, digests and witnesses do not transport. Use it only to read chain-state facts of a
+witnessed chain (as `Witnessed/Geometry` does), never to move run or trace facts. -/
 
 namespace Consensus.Goldilocks.FG
 
@@ -123,7 +129,8 @@ namespace FGParams
 
 variable (gp : FGParams)
 
-/-- **A witnessed step is today's step on the normalized block.** -/
+/-- **A witnessed step is today's step on the normalized block** (equal chain states on synthetic
+FG data; see the module note). -/
 theorem stateTransitionW_eq_norm (σ : ChainState gp.n) (B : FGBlock gp.n) :
     gp.stateTransitionW σ B = gp.stateTransition σ (B.norm σ) := by
   have hval : ∀ a, (σ.normAtt a).WellFormed ∧ σ.validAtt (σ.normAtt a) ↔
@@ -182,7 +189,7 @@ theorem step_progW {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   · exact Or.inl ⟨rfl, rfl, rfl⟩
 
 /-- A witnessed chain, block by block normalized against the state before it: the states agree
-(`chainState_normChain`). -/
+(`chainState_normChain`). Synthetic FG data, not a chain anyone signed (see the module note). -/
 noncomputable def normChain (c : List (FGBlock gp.n)) : List (FGBlock gp.n) :=
   c.reverseRecOn [] fun c B nc =>
     nc ++ [B.norm ((chainStateBy gp.stateTransitionW (ChainState.init gp) c).getD
