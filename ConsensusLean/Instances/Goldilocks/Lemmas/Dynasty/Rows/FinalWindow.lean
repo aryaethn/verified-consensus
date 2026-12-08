@@ -70,9 +70,11 @@ theorem final_pattern_fits (Q : FinalQueryAt S A V cfg M) :
   nlinarith [Q.run.1.ΔAC_pos]
 
 /-- Actual-run recurrence supplies four positive-slot duties, strictly fresh
-at the query, with publication slack before the actual reader cut. -/
-theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
-    ∃ start : Nat, ∀ a : Fin 4,
+at the query and the first within the outer index of it, with publication slack
+before the actual reader cut. -/
+theorem final_window_duties_within (Q : FinalQueryAt S A V cfg M) :
+    ∃ start : Nat, Q.grid.slotTime start ≤ Q.query + ((Q.index : Nat) : Time) * Q.grid.slotLen ∧
+      ∀ a : Fin 4,
       let s := start + a.val * A.finalSlots
       0 < s ∧ Q.query < Q.grid.slotTime s ∧
       Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline ∧
@@ -103,7 +105,7 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
     rw [he] at hfit
     push_cast at hfit
     nlinarith
-  refine ⟨start, fun a => ?_⟩
+  refine ⟨start, hend, fun a => ?_⟩
   dsimp only
   have hoff : a.val * A.finalSlots ≤ (finalWindow A).span := by
     rw [hspan]
@@ -121,6 +123,18 @@ theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
   · have hh := hds _ (hslot a)
     change HonestReadyIn _ _ _ _ _ _ ((1 : Time) * Q.run.1.ΔAC) at hh
     simpa only [one_mul] using hh
+
+/-- Actual-run recurrence supplies four positive-slot duties, strictly fresh
+at the query, with publication slack before the actual reader cut. -/
+theorem final_window_duties (Q : FinalQueryAt S A V cfg M) :
+    ∃ start : Nat, ∀ a : Fin 4,
+      let s := start + a.val * A.finalSlots
+      0 < s ∧ Q.query < Q.grid.slotTime s ∧
+      Q.grid.slotTime s + Q.params.Δ ≤ Q.deadline ∧
+      HonestReadyIn Q.run.2.point Q.run.2.key (fun s => Q.run.2.sel (.proposer s)) s
+        Q.duration (Q.grid.slotTime s) Q.run.1.ΔAC :=
+  let ⟨start, _, h⟩ := final_window_duties_within Q
+  ⟨start, h⟩
 
 /-- Environmental readiness transports to the projected native history,
 including the finite observation horizon of every awake observation. -/
