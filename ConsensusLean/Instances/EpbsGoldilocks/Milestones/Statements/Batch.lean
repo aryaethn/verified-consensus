@@ -27,8 +27,11 @@ def BeaconAtSix (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop
   ∀ v, ReadyRead ep r v (t + 6*Δ) → ∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status
 
 /-- Conjunct 1, Healthy (B1–B3): a prompt batch with fewer than one third faulty seats
-puts the beacon on every ready reader's confirmed chain six delays after proposal. -/
-def HealthyBeacon : Prop := ForProposal (V := V) ep fun r b =>
+puts the beacon on every ready reader's confirmed chain six delays after proposal. It holds on
+every valid excuse-free run, with no availability predicate: the proof uses no part of
+`Admissible`. -/
+def HealthyBeacon : Prop := ∀ r, (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
+  ∀ i b, Proposed ep r i b → ReadyRead ep r (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot) →
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
   HealthyBatch ep r b.slot 3 ⟨b.root,.pending⟩ → FGDrained ep r b.slot (t+6*Δ) →

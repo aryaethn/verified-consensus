@@ -178,13 +178,19 @@ namespace Correct
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-theorem nested : Nested ep V := by
+/-- Nesting of the provided ledgers on every valid run of the unrestricted system. -/
+theorem nested_unrestricted : ∀ c₁ c₂ g₁ g₂, c₁.rank < c₂.rank →
+    (epbsSystem ep V).schema.output c₁ = some g₁ → (epbsSystem ep V).schema.output c₂ = some g₂ →
+    (epbsSystem ep V).HoldsAlways (fun r => ((epbsSystem ep V).trace r).Nested g₁ g₂) := by
   intro c₁ c₂ g₁ g₂ hlt h₁ h₂ r _ v i _ _
   change epbsSchema.output c₁ = some g₁ at h₁
   change epbsSchema.output c₂ = some g₂ at h₂
   cases c₁ <;> cases c₂ <;> simp [Capability.rank, epbsSchema] at hlt h₁ h₂
   all_goals cases h₁; cases h₂
   all_goals first | exact List.prefix_rfl | exact finalized_prefix r v i
+
+theorem nested : Nested ep V := fun c₁ c₂ g₁ g₂ hlt h₁ h₂ r hv =>
+  nested_unrestricted c₁ c₂ g₁ g₂ hlt h₁ h₂ r hv.1
 
 end Correct
 

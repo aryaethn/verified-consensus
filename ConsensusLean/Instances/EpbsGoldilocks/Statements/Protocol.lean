@@ -67,7 +67,9 @@ def OnChain (r : (epbsSystem ep V).Run) (o : Output) (v : V) (t : Time)
 
 variable {ep} {r : (epbsSystem ep V).Run}
 
-/-- Honest release implies availability, and availability persists to the horizon.
+/-- Honest release implies availability, and availability persists to the horizon. The sampling
+deadline below has no GST guard: data-availability sampling is assumed synchronous at all times,
+including before GST and during outages.
 Without receipt of the binding envelope this clause imposes no sample deadline.
 For each availability time t and nonnegative awake start w, set a=max(t,w).
 Under the horizon, honesty and wakefulness
@@ -235,12 +237,40 @@ def PromptRelease (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Pr
       P.Binds b id
 
 /-- G4(a). Restriction changes validity, not observations. In particular adequacy and active
-regime witnesses themselves must satisfy both sampling clauses and R. -/
+regime witnesses themselves must satisfy both sampling clauses and R.
+
+Admissibility is an assumption on data-availability sampling, not derived from the network model.
+Some predicate `avail` contains every payload an honest builder released, every payload an honest
+node holds a sample of, and every payload a HEAD or PTC majority backs in an honest node's tally.
+Let `t` be a time the payload is in `avail`, `w ≥ 0`, `a = max(t, w)`, and let a node first hold a
+binding envelope at `e₀`. Put `d = a + ΔAC` if `e₀ < a + ΔAC`, else `d = e₀ + ΔAC`. If `d` is within
+the horizon and the node is honest at `d` and awake on `[w, d]`, it holds the envelope and a sample
+at a cut in `[max(a, e₀), d)`. The deadline holds at all times, including before GST and inside
+outage windows. A run is outside every restricted row if some honest node's HEAD tally has a strict
+majority of its participants extending a FULL child, which for a partial optimistic tally can be a
+single Byzantine ballot, and some honest holder of that payload's binding envelope, under the guards
+above, does not hold its sample by the deadline. A PTC count adds no such constraint: it is recorded
+only when the tallying node holds the envelope and its own sample, which `SampleSound` already
+covers. -/
 def EpbsGoldilocksCorrect : Prop :=
   let ok := fun r => ∃ avail, Admissible ep r avail
-  2 ≤ ep.fgSlots → 3 * ep.fgSlots ≤ ep.timeout →
+  3 * ep.fgSlots ≤ ep.timeout →
     CorrectProtocol ((epbsSystem ep V).restrict ok) ((epbsProgress ep V).restrict ok)
       (epbsContract ep)
+
+/-- The always and any-network rows of `Behaviour` on every valid run of the direct family, with
+no availability restriction, as stock Goldilocks states them: the laws, non-framing, nesting of
+the provided outputs, final monotonicity from time zero, and accountable safety of the final output
+up to the L0 excuse. -/
+def EpbsSafetyUnrestricted : Prop :=
+  let S := epbsSystem ep V
+  S.Laws ∧
+  S.HoldsAlways S.NonFraming ∧
+  (∀ c₁ c₂ g₁ g₂, c₁.rank < c₂.rank → S.schema.output c₁ = some g₁ →
+    S.schema.output c₂ = some g₂ → S.HoldsAlways (fun r => (S.trace r).Nested g₁ g₂)) ∧
+  (∀ g, S.schema.output .final = some g → S.HoldsAlways (fun r => (S.trace r).Monotone g 0)) ∧
+  (∀ g, S.schema.output .final = some g →
+    S.Holds (fun _ => True) (fun r => S.AccountablySafe r (epbsContract ep).params.α g 0))
 
 /-- A slot-(s+1) optimistic HEAD batch confirms the status strictly before its 2Δ cut.
 The read is in that batch's slot, not a prior read of the same bid. -/

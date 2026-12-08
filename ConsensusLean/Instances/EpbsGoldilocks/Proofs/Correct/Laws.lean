@@ -11,8 +11,11 @@ namespace Consensus.EpbsGoldilocks.Correct
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
+/-- The laws hold on the unrestricted system. -/
+theorem laws_unrestricted : (epbsSystem ep V).Laws := Model.sysOf_laws epbsSchema (epbsFamily ep) V
+
 theorem laws : Laws ep V := by
-  have h := Model.sysOf_laws epbsSchema (epbsFamily ep) V
+  have h := laws_unrestricted (ep := ep) (V := V)
   exact ⟨fun r hv => h.trace r hv.1, h.convicts_mono, h.view_mono⟩
 
 theorem serves : Serves := by

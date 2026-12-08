@@ -93,7 +93,8 @@ theorem correct_of_rows (nonFraming : NonFraming ep V) (finalMonotone : FinalMon
     (finalAccountable : FinalAccountable ep V) (healthyLive : HealthyLive ep V)
     (sleepySafe : SleepySafe ep V) (sleepyLive : SleepyLive ep V) (healedSafe : HealedSafe ep V)
     (persists : Persists ep V) : EpbsGoldilocksCorrect (V := V) ep := by
-  intro hfg htimeout
+  intro htimeout
+  have hfg := ep.two_le_fgSlots
   exact ⟨⟨laws, contractAdmissible hfg htimeout, serves, nonFraming, nested, finalMonotone,
     finalAccountable, healthyLive, sleepySafe, sleepyLive, healedSafe, persists⟩,
     adequate, realizable hfg htimeout⟩
@@ -195,7 +196,7 @@ include nonFraming finalMonotone finalAccountable service localRead sleepy
 private theorem correct_of_readPoints_transfer
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
-  intro hfg htimeout
+  intro htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
     (acHealing_report_follow_of_earlySeed seed kept)
     (healthyService_of_regime service)
@@ -220,7 +221,7 @@ private theorem correct_of_readPoints_transfer
         sleepyDeadlineCast))
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
-    hfg htimeout
+    htimeout
 
 /-- Assemble the five AC rows using source HEAD unanimity for both parent-transfer gaps. -/
 theorem correct_of_readPoints
@@ -289,7 +290,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     fun _ clean y i hi => outputProvenance clean y i hi,
     fun _ clean y i p Φ B hy h => sourceProvenance clean y i p Φ B hy h,
     proposalCoverage_of_sleepy hr⟩
-  intro hfg htimeout
+  intro htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
     (acHealing_report_follow_of_window_warm_nodeFloor
       (fun r hn clean => FGProjection.RunCuts.fgLocalRun r hn clean.1 clean.2)
@@ -323,7 +324,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localReadPoint)
     (persists_of_outageReadPoint service (outageReadPoint_of_joint
       outage_post_window_carry_and_lines))
-    hfg htimeout
+    htimeout
 
 end ReadPointsWarm
 
@@ -331,6 +332,11 @@ end ReadPointsWarm
 premise, which holds of every valid run (`regimeService_of_valid`). -/
 theorem correct_of_valid : EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_warm regimeService_of_valid
+
+/-- The availability-free rows on the unrestricted system. -/
+theorem safety_unrestricted : EpbsSafetyUnrestricted (V := V) ep :=
+  ⟨laws_unrestricted, nonFraming_unrestricted, nested_unrestricted, finalMonotone_unrestricted,
+    finalAccountable_unrestricted⟩
 
 open Classical in
 private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
@@ -475,8 +481,8 @@ private theorem healthyPromptBallots {r : (epbsSystem ep V).Run} (hv : (epbsSyst
 
 /-- The Healthy six-delay beacon read. -/
 theorem healthyBeacon : Batch.HealthyBeacon (V := V) ep := by
-  dsimp only [Batch.HealthyBeacon, Batch.ForProposal, Batch.BeaconAtSix]
-  intro r avail hv hnc hadm i b hP hready hB hDr hprop v hread
+  dsimp only [Batch.HealthyBeacon, Batch.BeaconAtSix]
+  intro r hv hnc i b hP hready hB hDr hprop v hread
   classical
   obtain ⟨g, aR, hD⟩ := hDr
   have : Nonempty V := ⟨v⟩
