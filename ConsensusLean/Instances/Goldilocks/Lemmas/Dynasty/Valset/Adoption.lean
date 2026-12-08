@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Bind
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Epochs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Metadata
 public import ConsensusLean.Lemmas.Problem.Valset.Markers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.HandoffLive
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Stamps
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -15,7 +17,9 @@ public section
 with faithful stamps, gives Adoption. Three windows after the request's stable point give three
 distinct handoff entries in the ready reader's final log, all stamped past the request's delay;
 the final reads are comparable, so the request precedes them; every governing chain extends the
-final read, and `Valset.processed_of_markers` processes the request in both installed logs. -/
+final read, and `Valset.processed_of_markers` processes the request in both installed logs.
+`adoption_of_fresh_final` instantiates the window from on-chain fresh finality
+(`handoff_window_of_fresh_final`) and the stamps from `Binding.faithful_stamps`. -/
 
 namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape
@@ -416,6 +420,23 @@ theorem adoption_of_window (H : DynamicPremises S A V cfg C K) (hM : M ∈ C.sup
     (s.chain.flatMap (AsChainShape.decoder S (cfg.policies M) r).entries))
   rw [hLeq]
   exact hres
+
+/-- **Adoption from on-chain fresh finality**, the open input shared with handoff liveness:
+with the fresh-final lag `D` and reader latency `R` inside the handoff bound, Adoption holds
+at every supported policy. -/
+theorem adoption_of_fresh_final (D R : {X : ℕ+ // DeepAdmits S A X} → Nat)
+    (hF : OnChainFreshFinal S A V cfg C K D R)
+    (hD : ∀ idx, 2 * D idx < handoffBound S A idx)
+    (hb : ∀ idx, D idx + R idx ≤ handoffBound S A idx)
+    (H : DynamicPremises S A V cfg C K) (hM : M ∈ C.supports) :
+    Valset.Adoption (WSys ((AsChainShape.dynamicAdapter S cfg C).shape M) V) M (C.serves M hM)
+      ((AsChainShape.dynamicAdapter S cfg C).interface M)
+      (shapeProgress (Shape.unweighted ((AsChainShape.dynamicAdapter S cfg C).shape M)) V)
+      K.toCapabilityContract.base K.service :=
+  adoption_of_window S A cfg C K M H hM (fun idx => 2 * D idx) (fun idx => D idx + R idx)
+    (fun idx => (hD idx).trans_le (H.handoff idx)) (fun idx => (hb idx).trans (H.handoff idx))
+    (handoff_window_of_fresh_final D R hF H M hM)
+    (fun r hv hcol => Binding.faithful_stamps S A cfg C K H M hM r hv hcol)
 
 end Consensus.Goldilocks.Dynasty
 
