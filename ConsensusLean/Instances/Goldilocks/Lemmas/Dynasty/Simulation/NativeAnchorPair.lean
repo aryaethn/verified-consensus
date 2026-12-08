@@ -180,84 +180,88 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     le_rfl hpX ho ht hpar hB1 hBP1 heq (hhigh p (q + 1) _ h0 hpb hpk1 hp hB1) hbudget hrep
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Final progress from native anchor pairs.** Four designated anchors with the
-facts of `final_four_designated` give the final read once, for the run's reset,
-every later proposal call passes the earlier high origins, the first anchor is
-two heights above the snapshot, and each consecutive pair whose earlier anchor is
-two heights above it has a high origin above that anchor and a report cover by
-some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
-acquisition stays explicit. -/
-theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
-    (inputs : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
-      ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
-      (∀ {p : Fin (Fintype.card V)} {i u : Nat},
-        Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) →
-        Healing.drainTime Q.params a ≤ Q.params.ts u →
-        ∀ {ell : ACLabel (goldilocksNode Q.params)}
-          {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
-            (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)},
-        Q.trace.projAC.CallAt p i ell → ell.call = .proposal →
-        (AC.acProposal Q.params (Q.trace.projAC.state p i) ell.frame
-          (Q.trace.time i)).2 = some (d, pay) →
-        Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
-        ∀ O, (∃ x r l, Healing.Growing.HighOrigin Q.trace
-            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r l O ∧
-            Q.trace.time r < Q.params.ts u) →
-          Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
-            O d.head) ∧
-      ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
-      (∀ a, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
-          Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
-        (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
-        Q.query < Q.trace.time (q a + 1) ∧
-        Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
-        Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
-        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
-          (Q.trace.time (q a + 1)) ∧
-        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
-        Generic.HonestProposal Q.trace
-          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
-          (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
-          (B a).slot (B a).proposer (q a + 1) (B a)) ∧
+/-- **The anchor chain from native anchor pairs.** For the run's reset, a
+proposal-head passage `hpass`, four designated anchors with the facts of
+`final_four_designated`, the first anchor two heights above the snapshot, and
+per pair whose earlier anchor is two heights above it a high origin above that
+anchor and a report cover with delivery slack, the anchors form the chain that
+`final_progress_of_anchor_chain` reads. -/
+theorem final_anchor_chain_of_anchors (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hpass : ∀ {p : Fin (Fintype.card V)} {i u : Nat},
+      Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) →
+      Healing.drainTime Q.params a ≤ Q.params.ts u →
+      ∀ {ell : ACLabel (goldilocksNode Q.params)}
+        {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+          (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)},
+      Q.trace.projAC.CallAt p i ell → ell.call = .proposal →
+      (AC.acProposal Q.params (Q.trace.projAC.state p i) ell.frame
+        (Q.trace.time i)).2 = some (d, pay) →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
+      ∀ O, (∃ x r l, Healing.Growing.HighOrigin Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r l O ∧
+          Q.trace.time r < Q.params.ts u) →
+        Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+          O d.head)
+    {start : Nat} {B : Fin 4 → Blk Q.params} {q : Fin 4 → Nat}
+    (hd : ∀ a, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
+      (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
+      Q.query < Q.trace.time (q a + 1) ∧
+      Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
+      Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
+      Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+        (Q.trace.time (q a + 1)) ∧
+      Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
+      Generic.HonestProposal Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+        (B a).slot (B a).proposer (q a + 1) (B a))
+    (h0 : ∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+      Q.run.2.key y ∉ Q.run.2.faultyAt t → B 0 ∈ (Q.trace.state y j).fg.tree →
+      Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+        ((Q.trace.state y j).fg.σ (B 0).root).h)
+    (hsteps : ∀ i : Fin 3,
       (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
-        Q.run.2.key y ∉ Q.run.2.faultyAt t → B 0 ∈ (Q.trace.state y j).fg.tree →
+        Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.castSucc ∈ (Q.trace.state y j).fg.tree →
         Healing.Growing.HZ Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
-          ((Q.trace.state y j).fg.σ (B 0).root).h) ∧
-      ∀ i : Fin 3,
-        (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
-          Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.castSucc ∈ (Q.trace.state y j).fg.tree →
-          Healing.Growing.HZ Q.trace
-            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
-            ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) →
-        (∃ z r l O, Healing.Growing.HighOrigin Q.trace
-            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O ∧
-          Q.trace.time r < Q.params.ts (B i.succ).slot ∧
-          Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
-            (B i.castSucc) O) ∧
-        ∃ c, AC.gbar Q.gst ≤ c ∧
-          c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤
-            Q.params.ts (B i.succ).slot ∧
-          ((∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts (B i.succ).slot) →
-            ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
-              Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
-              R ∈ (Q.trace.state z r).fg.tree ∧
-              Anc (Q.trace.HonestBlocksAt
-                (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R) ∨
-          ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
-            Q.run.2.key z ∉ Q.run.2.faultyAt
-              (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+          ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) →
+      (∃ z r l O, Healing.Growing.HighOrigin Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O ∧
+        Q.trace.time r < Q.params.ts (B i.succ).slot ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+          (B i.castSucc) O) ∧
+      ∃ c, AC.gbar Q.gst ≤ c ∧
+        c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤
+          Q.params.ts (B i.succ).slot ∧
+        ((∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts (B i.succ).slot) →
+          ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+            Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
             R ∈ (Q.trace.state z r).fg.tree ∧
             Anc (Q.trace.HonestBlocksAt
-              (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
-            ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
-              ((Q.trace.state z r).fg.σ R.root).h)) :
-    Dynasty.FinalProgress S A V cfg C K := by
-  apply final_progress_of_anchor_chain (C := C) (K := K)
-  intro Hd M hM Q
+              (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R) ∨
+        ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+          Q.run.2.key z ∉ Q.run.2.faultyAt
+            (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+          R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
+          ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
+            ((Q.trace.state z r).fg.σ R.root).h)) :
+    0 < (B 0).slot ∧ Q.trace.AcceptAt (B 3).proposer (q 3 + 1) (B 3) ∧
+      Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer
+        (Q.trace.time (q 3 + 1)) ∧
+      Q.trace.time (q 3 + 1) + Q.params.Δ ≤ Q.deadline ∧
+      (B 3).slot ≤ (B 0).slot + S.δt ∧
+      Q.query ≤ Q.params.toParams.slotTime (B 0).slot ∧
+      (∀ a : Fin 3, Anc (Q.trace.HonestBlocksAt
+        (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
+      ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+        (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ) := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
-  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd M hM Q
   have hts (x : Nat) : Q.params.toParams.slotTime x = Q.params.ts x := by
     rw [Q.params.slotTime_eq]; rfl
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
@@ -357,13 +361,94 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
     · omega
   obtain ⟨_, hs0, hpos0, hq0, _, ht0, _, _, _⟩ := hd 0
   obtain ⟨_, hs3, _, _, hc3, _, hready3, hacc3, _⟩ := hd 3
-  refine ⟨B, q 3 + 1, hpos0, hacc3, hready3, hc3, ?_, ?_, fun i => (pair i (hh i)).1,
+  refine ⟨hpos0, hacc3, hready3, hc3, ?_, ?_, fun i => (pair i (hh i)).1,
     fun i => (pair i (hh i)).2⟩
   · rw [hs3, hs0]
     have := final_anchor_span (A := A) (S := S) (start := start)
     simp only [Fin.val_zero]
     omega
   · rw [← ht0]; exact hq0.le
+
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Final progress from native anchor pairs.** Four designated anchors with the
+facts of `final_four_designated` give the final read once, for the run's reset,
+every later proposal call passes the earlier high origins, the first anchor is
+two heights above the snapshot, and each consecutive pair whose earlier anchor is
+two heights above it has a high origin above that anchor and a report cover by
+some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
+acquisition stays explicit. -/
+theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
+    (inputs : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+      ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧
+      (∀ {p : Fin (Fintype.card V)} {i u : Nat},
+        Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) →
+        Healing.drainTime Q.params a ≤ Q.params.ts u →
+        ∀ {ell : ACLabel (goldilocksNode Q.params)}
+          {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+            (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)},
+        Q.trace.projAC.CallAt p i ell → ell.call = .proposal →
+        (AC.acProposal Q.params (Q.trace.projAC.state p i) ell.frame
+          (Q.trace.time i)).2 = some (d, pay) →
+        Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
+        ∀ O, (∃ x r l, Healing.Growing.HighOrigin Q.trace
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r l O ∧
+            Q.trace.time r < Q.params.ts u) →
+          Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+            O d.head) ∧
+      ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+      (∀ a, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+          Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
+        (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
+        Q.query < Q.trace.time (q a + 1) ∧
+        Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
+        Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+          (Q.trace.time (q a + 1)) ∧
+        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
+        Generic.HonestProposal Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+          (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+          (B a).slot (B a).proposer (q a + 1) (B a)) ∧
+      (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+        Q.run.2.key y ∉ Q.run.2.faultyAt t → B 0 ∈ (Q.trace.state y j).fg.tree →
+        Healing.Growing.HZ Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+          ((Q.trace.state y j).fg.σ (B 0).root).h) ∧
+      ∀ i : Fin 3,
+        (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+          Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.castSucc ∈ (Q.trace.state y j).fg.tree →
+          Healing.Growing.HZ Q.trace
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+            ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) →
+        (∃ z r l O, Healing.Growing.HighOrigin Q.trace
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O ∧
+          Q.trace.time r < Q.params.ts (B i.succ).slot ∧
+          Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+            (B i.castSucc) O) ∧
+        ∃ c, AC.gbar Q.gst ≤ c ∧
+          c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤
+            Q.params.ts (B i.succ).slot ∧
+          ((∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts (B i.succ).slot) →
+            ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+              Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+              R ∈ (Q.trace.state z r).fg.tree ∧
+              Anc (Q.trace.HonestBlocksAt
+                (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R) ∨
+          ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+            Q.run.2.key z ∉ Q.run.2.faultyAt
+              (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+            R ∈ (Q.trace.state z r).fg.tree ∧
+            Anc (Q.trace.HonestBlocksAt
+              (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (B i.castSucc) R ∧
+            ((Q.trace.state z r).fg.σ (B i.castSucc).root).h <
+              ((Q.trace.state z r).fg.σ R.root).h)) :
+    Dynasty.FinalProgress S A V cfg C K := by
+  apply final_progress_of_anchor_chain (C := C) (K := K)
+  intro Hd M hM Q
+  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd M hM Q
+  exact ⟨B, q 3 + 1, final_anchor_chain_of_anchors Q ha hpass hd h0 hsteps⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
