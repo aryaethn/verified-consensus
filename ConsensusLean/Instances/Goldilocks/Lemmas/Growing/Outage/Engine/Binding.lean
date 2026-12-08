@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Quer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.CommitteeSelection
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteRoleSize
 
 public section
 
@@ -35,17 +36,6 @@ omit [DecidableEq V] in
 /-- `voteK S rho` binds the run's selection for the binding's vote role. -/
 theorem voteK_bindsSel : (voteK S rho).BindsSel rho S.vote.voteRole :=
   NodeAsChainShape.CanonicalTrace.voteK_bindsSel rho S.vote.voteRole
-
-private theorem voteRole_size (pub : Model.Public) (B : VoteBinding) (s : Nat) :
-    (match (skeleton pub B).selSpec (B.voteRole s) with
-    | .fixed T => T.card
-    | .sized m => min m pub.n) = B.committeeSize pub := by
-  unfold VoteBinding.voteRole VoteBinding.committeeSize
-  cases B.participationKind with
-  | none => exact Finset.card_univ.trans (Fintype.card_fin _)
-  | some k =>
-    dsimp only [Skeleton.selSpec, skeleton]
-    cases B.kindSel pub k <;> rfl
 
 /-- **The committee size**: the selection of a valid run for a vote role is admissible
 (`SelValid`), so it has `committeeSize` keys (all keys without a participation kind). -/
