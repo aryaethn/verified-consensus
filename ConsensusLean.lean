@@ -578,6 +578,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDeliveryCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDeliveryGroups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDriven
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutiesCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutyOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutySignatures
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngine

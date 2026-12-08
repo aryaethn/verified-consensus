@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDriven
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockOrigin
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutiesCuts
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -321,18 +322,6 @@ theorem projected_proposal_before_message (hv : rho.ExecutionValid)
   change nativeCutMap S P rho hn (b + 1) ≤ nativeCutMap S P rho hn a at hmono
   omega
 
-omit [DecidableEq V] in
-private theorem duties_append (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (xs ys : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    dutiesCuts S P rho hn v nd (xs ++ ys) = dutiesCuts S P rho hn v nd xs ++
-      dutiesCuts S P rho hn v (rho.runDuties v nd xs).1 ys := by
-  induction xs generalizing nd with
-  | nil => rw [List.nil_append, dutiesCuts_nil, rho.runDuties_nil, List.nil_append]
-  | cons x xs ih =>
-    rw [List.cons_append, dutiesCuts_cons, dutiesCuts_cons, ih,
-      rho.runDuties_cons, List.append_assoc]
-
 private theorem tick_proposal_split (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
@@ -372,7 +361,7 @@ private theorem tick_proposal_split (hv : rho.ExecutionValid) {v : V} {i s : Nat
       ([.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
         [.propose s hs, .poll t.toNat, .poll t.toNat]) ++ _ = xs ++ _ :: ys ∧ NoProposal ys
     rw (config := { transparency := .default })
-      [duties_append, ← proposalPrefix_eq,
+      [dutiesCuts_append, ← proposalPrefix_eq,
       dutiesCuts_cons S P rho hn v pre (.propose s hs),
       dutyCuts_eq S P rho hn v pre (.propose s hs),
       ite_eq_left hsel, actCuts_propose, proposalCuts_eq]

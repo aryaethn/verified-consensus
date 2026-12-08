@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledAdmission
 import ConsensusLean.Lemmas.Model.DutyFold
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutiesCuts
 
 public section
 
@@ -122,18 +123,6 @@ theorem own_proposal_duty_accept (v : V)
       nd.st (.propose s hs)).1.1 hn).node.fg = (nd.st.1 hn).fg := hfg
   rw [hfg', ha]
   rfl
-
-omit [DecidableEq V] in
-private theorem dutiesCuts_append (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (xs ys : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    dutiesCuts S P rho hn v nd (xs ++ ys) = dutiesCuts S P rho hn v nd xs ++
-      dutiesCuts S P rho hn v (rho.runDuties v nd xs).1 ys := by
-  induction xs generalizing nd with
-  | nil => rw [List.nil_append, dutiesCuts_nil, rho.runDuties_nil, List.nil_append]
-  | cons x xs ih =>
-    rw [List.cons_append, dutiesCuts_cons, dutiesCuts_cons, ih,
-      rho.runDuties_cons, List.append_assoc]
 
 /-- Separate the scheduled proposal from the leading duties and the remaining tick cuts. -/
 theorem scheduled_proposal_cuts_split (hv : rho.ExecutionValid) {v : V} {i s : Nat}
