@@ -180,12 +180,13 @@ theorem final_anchor_pair_native (Q : FinalQueryAt S A V cfg M) {a : Time}
     le_rfl hpX ho ht hpar hB1 hBP1 heq (hhigh p (q + 1) _ h0 hpb hpk1 hp hB1) hbudget hrep
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Final progress from native anchor pairs.** The four designated anchors of
-`final_four_designated` give the final read once, for the run's reset, every
-later proposal call passes the earlier high origins, the first anchor is two
-heights above the snapshot, and each consecutive pair has a high origin above
-its earlier anchor and a report cover by some `c` with delivery slack. These
-are the inputs of `final_anchor_pair_native`; acquisition stays explicit. -/
+/-- **Final progress from native anchor pairs.** Four designated anchors with the
+facts of `final_four_designated` give the final read once, for the run's reset,
+every later proposal call passes the earlier high origins, the first anchor is
+two heights above the snapshot, and each consecutive pair whose earlier anchor is
+two heights above it has a high origin above that anchor and a report cover by
+some `c` with delivery slack. These are the inputs of `final_anchor_pair_native`;
+acquisition stays explicit. -/
 theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : DynamicContract S A)
     (inputs : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
       ∀ Q : FinalQueryAt S A V cfg M, ∃ a, Healing.Growing.IsReset Q.trace
@@ -205,23 +206,31 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
             Q.trace.time r < Q.params.ts u) →
           Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
             O d.head) ∧
-      ∀ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+      ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
       (∀ a, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
           Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
         (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
         Q.query < Q.trace.time (q a + 1) ∧
         Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
         Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+          (Q.trace.time (q a + 1)) ∧
+        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) ∧
         Generic.HonestProposal Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
           (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
-          (B a).slot (B a).proposer (q a + 1) (B a)) →
+          (B a).slot (B a).proposer (q a + 1) (B a)) ∧
       (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
         Q.run.2.key y ∉ Q.run.2.faultyAt t → B 0 ∈ (Q.trace.state y j).fg.tree →
         Healing.Growing.HZ Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
           ((Q.trace.state y j).fg.σ (B 0).root).h) ∧
       ∀ i : Fin 3,
+        (∀ y j t, 0 ≤ t → t ≤ Q.deadline → (∀ k < j, Q.trace.time k ≤ t) →
+          Q.run.2.key y ∉ Q.run.2.faultyAt t → B i.castSucc ∈ (Q.trace.state y j).fg.tree →
+          Healing.Growing.HZ Q.trace
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+            ((Q.trace.state y j).fg.σ (B i.castSucc).root).h) →
         (∃ z r l O, Healing.Growing.HighOrigin Q.trace
             (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O ∧
           Q.trace.time r < Q.params.ts (B i.succ).slot ∧
@@ -248,12 +257,9 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
   apply final_progress_of_anchor_chain (C := C) (K := K)
   intro Hd M hM Q
   let policy := fun n => (cfg.policies M n).toFGPolicy
-  obtain ⟨start, B, q, _, hd⟩ := final_four_designated Q
-  obtain ⟨a, ha, hpass, hin⟩ := inputs Hd M hM Q
+  obtain ⟨a, ha, hpass, start, B, q, hd, h0, hsteps⟩ := inputs Hd M hM Q
   have hts (x : Nat) : Q.params.toParams.slotTime x = Q.params.ts x := by
     rw [Q.params.slotTime_eq]; rfl
-  obtain ⟨h0, hsteps⟩ := hin start B q (fun i =>
-    let ⟨ho, hs, hpos, hq, hc, ht, _, _, hp⟩ := hd i; ⟨ho, hs, hpos, hq, hc, ht, hp⟩)
   have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hΔ := Q.params.toParams.hΔ
   have hdd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline := by
@@ -282,7 +288,7 @@ theorem final_progress_of_native_anchors (C : Valset.Advertisement V) (K : Dynam
         Obligations.Growing.AnchorStepAt Q.trace
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) (B i.castSucc) (B i.succ) := by
     obtain ⟨ho, _, _, hq, hc, ht, _, _, hp⟩ := hd i.succ
-    obtain ⟨hcover, c, hgc, hcx, hrep⟩ := hsteps i
+    obtain ⟨hcover, c, hgc, hcx, hrep⟩ := hsteps i hhigh
     exact final_anchor_pair_native Q ha hdd hpass hp ho (ht.trans (hts _)) hq
       (by rw [← hts, ← ht]; exact hc) hcover hhigh hgc hcx hrep
   -- an anchor is held by its proposer after its acceptance
