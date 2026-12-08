@@ -24,7 +24,11 @@ the own block `blk p` of every slot `p ≥ 1`, the validator as reader and every
 (`optimisticInclusionForwardSecure_premises`): the premises of `optimisticInclusion_premises`, the
 forward-secure law (`forwardSecureVotes_of_const`), and the committee premise with the one member
 honest at `t_p + Δ`. With `n = 1` and `f = 0` this shows the premises consistent, not met with
-faults. -/
+faults.
+
+**Reachability** (kind (b)): `optimisticInclusionForwardSecure_reached`: on that run the conclusion
+holds, the own block `blk p` is in the validator's confirmed read at every `t ≥ t_p + 2Δ`, by
+`Regimes.Growing.optimistic_inclusion_forward_secure` applied to those premises. -/
 
 namespace Consensus.Goldilocks.Test.OptimisticInclusion
 
@@ -93,6 +97,16 @@ theorem optimisticInclusionForwardSecure_premises (p t : Nat) (hp : 1 ≤ p)
   rw [committee_ncard (u := sp1.ts p + sp1.Δ)
     (hts0.trans (le_add_of_nonneg_right sp1.toParams.hΔ.le))]
   decide
+
+/-- (b) **Optimistic inclusion with forward-secure keys, reached** on the tick run: the own block
+`blk p` of every slot `p ≥ 1` is in the validator's confirmed read after every `t ≥ t_p + 2Δ`. -/
+theorem optimisticInclusionForwardSecure_reached (p t : Nat) (hp : 1 ≤ p) (ht : 4 * p + 2 ≤ t) :
+    Consensus.Goldilocks.Anc ((tickRun N1 dg1).HonestBlocksAt (fun _ => Set.univ)) (blk p)
+      (Regimes.readAfter (tickRun N1 dg1) v0 (8 * (t + 1)) t) := by
+  obtain ⟨hopt, hrun, hfs, hnc, hcf, hsl, hcs, hrp, hun, hq, hle, hready, haw, hcut⟩ :=
+    optimisticInclusionForwardSecure_premises p t hp ht
+  exact Regimes.Growing.optimistic_inclusion_forward_secure sp1 dg1 _ _ _ 1 _ hopt hrun hfs hnc
+    hcf hsl hcs p (blk p) hrp hun hq v0 t (8 * (t + 1)) hle hready haw hcut
 
 end Consensus.Goldilocks.Test.OptimisticInclusion
 

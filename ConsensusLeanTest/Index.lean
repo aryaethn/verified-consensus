@@ -724,6 +724,7 @@ example := ``Consensus.Goldilocks.Growing.voteDeadline
 example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_receipt
 example := ``Consensus.Goldilocks.Test.OptimisticInclusion.forwardSecureVotes_of_const
 example := ``Consensus.Goldilocks.Test.OptimisticInclusion.optimisticInclusionForwardSecure_premises
+example := ``Consensus.Goldilocks.Test.OptimisticInclusion.optimisticInclusionForwardSecure_reached
 example := ``Consensus.Goldilocks.Obligations.Growing.SleepyGrowFinite
 example := ``Consensus.Goldilocks.RunTrace.SyncBefore
 example := ``Consensus.Goldilocks.Test.ProposerHold.sleepyLive_hold_zero_false
