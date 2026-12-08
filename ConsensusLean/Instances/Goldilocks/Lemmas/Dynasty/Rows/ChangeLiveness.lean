@@ -208,7 +208,8 @@ variable {V : Type} [Fintype V] [DecidableEq V]
 /-- **Change liveness from handoff windows.** On a dynamic system whose change latency is one
 epoch plus three handoff intervals `H`, a handoff window narrower than `H` with latency at most
 `H`, faithful stamps, comparable final logs, governing logs extending the final log, the dynasty
-pair schedule and governing tables that apply their whole log give change liveness. -/
+installed-capture logs for governing tables and governing tables that apply their whole log give
+change liveness. -/
 theorem changeLiveness_of_window (S : WSystem V) (I : Valset.Interface S) {Prog : Type}
     (X : Progress S.toSystem Prog) (K : Contract Prog) (D : Valset.Service K.Idx)
     (H W R : K.Idx → Nat)
@@ -235,7 +236,9 @@ theorem changeLiveness_of_window (S : WSystem V) (I : Valset.Interface S) {Prog 
     (hadopt : ∀ g, S.schema.output .final = some g → ∀ r, S.Valid r → ¬ S.Excuse r →
       ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
       I.finalLog r g v i <+: I.commitLog r (I.adoptedChain r v i))
-    (hpair : ∀ r, S.Valid r → ¬ S.Excuse r → PairSchedule S I r)
+    (hinst : ∀ r, S.Valid r → ¬ S.Excuse r → ∀ v i, i ≤ (S.trace r).cuts →
+      (S.pt r).HonestAt v ((S.trace r).cutTime i) → ∀ s ∈ I.governing r v i,
+      s.log ∈ (markerPair (I.commitLog r (I.adoptedChain r v i))).logs)
     (hcap : ∀ r, S.Valid r → ¬ S.Excuse r → ∀ v i, i ≤ (S.trace r).cuts →
       (S.pt r).HonestAt v ((S.trace r).cutTime i) → ∀ s ∈ I.governing r v i,
       ∀ j < s.log.length, j ∈ s.applied) :
@@ -243,7 +246,7 @@ theorem changeLiveness_of_window (S : WSystem V) (I : Valset.Interface S) {Prog 
   intro g hg idx gst r hval hA
   by_cases hex : S.Excuse r
   · exact Or.inr hex
-  have hw := (hwin g hg idx gst r hval hA).resolve_right hex
+  have hw := (hwin g hg idx gst r hval ⟨hA.1, hA.2.1, hA.2.2.2⟩).resolve_right hex
   have hs := (hst gst r hval ⟨hA.1, hA.2.1⟩).resolve_right hex
   refine Or.inl ?_
   intro u k j hk hu hreq v i hi hready hdl s hsg
@@ -377,8 +380,8 @@ theorem changeLiveness_of_window (S : WSystem V) (I : Valset.Interface S) {Prog 
         [.handoff c₂ d₂] ++ m₃ ++ [.handoff c₃ d₃] ++ tail := by
     rw [← hL, hsplit]; simp
   -- every governing log is an installed capture, so it extends the request's prefix
-  have hinst := (hpair r hval hex v i hi hvh).1 s hsg
-  have hP := prefix_installed_of_three_markers _ m₁ m₂ m₃ tail c₁ d₁ c₂ d₂ c₃ d₃ hLeq _ hinst
+  have hP := prefix_installed_of_three_markers _ m₁ m₂ m₃ tail c₁ d₁ c₂ d₂ c₃ d₃ hLeq _
+    (hinst r hval hex v i hi hvh s hsg)
   rw [htake]
   refine ⟨hP, hcap r hval hex v i hi hvh s hsg j ?_⟩
   have := hP.length_le
@@ -419,14 +422,14 @@ theorem governing_applies_log (S : AsChainShape.Setup) {V : Type} [Fintype V] [D
       ∀ b h f, (st.cfg.app : CanonApp).log = b ++ [.handoff h f] →
         (st.cfg.app : CanonApp).applied = Finset.range (st.cfg.app : CanonApp).log.length)
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run) (v : V) (i : Nat)
-    (hpair : ∀ s ∈ (AsChainShape.interface S epochOf).governing r v i,
+    (hinst : ∀ s ∈ (AsChainShape.interface S epochOf).governing r v i,
       s.log ∈ (markerPair ((AsChainShape.interface S epochOf).commitLog r
         ((AsChainShape.interface S epochOf).adoptedChain r v i))).logs) :
     ∀ s ∈ (AsChainShape.interface S epochOf).governing r v i,
       ∀ j < s.log.length, j ∈ s.applied := by
   intro s hs j hj
   have hends : s.log = [] ∨ ∃ b h f, s.log = b ++ [.handoff h f] := by
-    have hm := hpair s hs
+    have hm := hinst s hs
     simp only [InstalledPair.logs, markerPair, List.mem_cons, List.not_mem_nil,
       or_false] at hm
     rcases hm with hm | hm <;> rw [hm] <;> exact markerCapture_ends _ _
@@ -514,6 +517,11 @@ theorem change_liveness_of_facts (S : AsChainShape.Setup) (A : ContractAssumptio
     (hpair : ∀ r, (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Valid r →
       ¬ (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Excuse r →
       PairSchedule _ (AsChainShape.interface S cfg.epochOf) r)
+    (hgov : ∀ r, (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Valid r →
+      ¬ (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Excuse r → ∀ v i,
+      (AsChainShape.interface S cfg.epochOf).governing r v i =
+        (AsChainShape.interface S cfg.epochOf).governingOf r
+          ((AsChainShape.interface S cfg.epochOf).adoptedChain r v i))
     (hcapR : ∀ (base : FG.FGParams) chain st,
       replay { base with registry := canonicalRegistry base.n cfg.epochOf } chain = some st →
       ∀ b h f, (st.cfg.app : CanonApp).log = b ++ [.handoff h f] →
@@ -521,12 +529,27 @@ theorem change_liveness_of_facts (S : AsChainShape.Setup) (A : ContractAssumptio
     Valset.ChangeLiveness (WSys (AsChainShape.dynamicAdapter S cfg).shape V)
       (AsChainShape.dynamicAdapter S cfg).interface
       (shapeProgress (Shape.unweighted (AsChainShape.dynamicAdapter S cfg).shape) V)
-      K.toCapabilityContract.base K.service :=
-  changeLiveness_of_window _ _ _ _ _ K.handoffInterval W R
+      K.toCapabilityContract.base K.service := by
+  have hinst : ∀ r, (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Valid r →
+      ¬ (WSys (AsChainShape.goldilocks S cfg.epochOf) V).Excuse r → ∀ v i,
+      i ≤ ((WSys (AsChainShape.goldilocks S cfg.epochOf) V).trace r).cuts →
+      ((WSys (AsChainShape.goldilocks S cfg.epochOf) V).pt r).HonestAt v
+        (((WSys (AsChainShape.goldilocks S cfg.epochOf) V).trace r).cutTime i) →
+      ∀ s ∈ (AsChainShape.interface S cfg.epochOf).governing r v i,
+      s.log ∈ (markerPair ((AsChainShape.interface S cfg.epochOf).commitLog r
+        ((AsChainShape.interface S cfg.epochOf).adoptedChain r v i))).logs := by
+    intro r hv hex v i hi hvh s hs
+    obtain ⟨a, b, hroles, ha, hb, -, -⟩ := ((hpair r hv hex).2 v i hi hvh).1
+    rw [hgov r hv hex v i, hroles] at hs
+    simp only [InstalledPair.logs, List.mem_cons, List.not_mem_nil, or_false]
+    rcases hs with rfl | hs
+    · exact Or.inl ha
+    · rw [Set.mem_singleton_iff.mp hs]; exact Or.inr hb
+  exact changeLiveness_of_window _ _ _ _ _ K.handoffInterval W R
     (fun idx => (H.latency idx).trans rfl) (fun idx => (hW idx).trans_le (H.handoff idx))
-    (fun idx => (hR idx).trans (H.handoff idx)) hwin hst hcmp hadopt hpair
-    (fun r hv hex v i _ hvh => governing_applies_log S cfg.epochOf hcapR r v i
-      (hpair r hv hex v i ‹_› hvh).1)
+    (fun idx => (hR idx).trans (H.handoff idx)) hwin hst hcmp hadopt hinst
+    (fun r hv hex v i hi hvh => governing_applies_log S cfg.epochOf hcapR r v i
+      (hinst r hv hex v i hi hvh))
 
 end Consensus.Goldilocks.Dynasty
 
