@@ -169,6 +169,12 @@ structure Policy.Serves (P : Policy V) where
     ∃ before y t after, L = before ++ .request y t :: after ∧
       Fresh P (context ++ before) y ∧ conflicts x y ∧
       (∃ v, P.owner x = some v) ∧ P.owner y = P.owner x ∧ P.nonce y ≠ P.nonce x
+  /-- Supersession by an interval persists when the interval is extended. -/
+  superseded_extend : ∀ context x A B, superseded context x A → superseded context x (A ++ B)
+  /-- Supersession of a later interval, read after an earlier one, is supersession of their
+  concatenation from the original context. -/
+  superseded_shift : ∀ context x A B, superseded (context ++ A) x B →
+    superseded context x (A ++ B)
   fair : ∀ pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     t ≤ due pre x t ∧ due pre x t ≤ t + baseDelay
   gate_le_due : ∀ pre x t, Fresh P pre x → finalizedGate x t ≤ due pre x t
