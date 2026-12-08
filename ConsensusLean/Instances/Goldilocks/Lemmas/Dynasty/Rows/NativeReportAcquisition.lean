@@ -1,0 +1,88 @@
+module
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
+public section
+
+/-! # Native report acquisition from a recent fast lock
+
+At an honest joined `toFG` cut, a recent fast lock on `X` reads as the live candidate
+`viable_ancestor(Φ, X)`, the deepest ancestor of `X` that is at or below `Φ.F` or in the viable
+tree. So the report extends a block `B ⪯ X` exactly when `B` is such a candidate: viability is
+needed of `B`, not of `X`, and same-slot locks extending `X` play no role.
+
+The cut obligation is that `Φ.F` is compatible with `X`, split into two cases:
+* `Φ.F ⪯ X` (`X ∈ Φ.tree`): `B` a candidate of `viable_ancestor` (in the viable tree, or at or
+  below `Φ.F` with the viable tree nonempty) gives `B ⪯ viable_ancestor(Φ, X) ⪯ R`;
+* `X ⪯ Φ.F`: every report extends `Φ.F ⪰ X ⪰ B`, but the lock on `X` is not live in the frame,
+  so the report needs some other live candidate at the cut. -/
+
+namespace Consensus.Goldilocks.Dynasty.FinalProgress
+open Shape Goldilocks.AsChainShape
+variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Native report acquisition.** At an honest joined `toFG` cut `(y, j)` holding a recent fast
+lock on `X`, a block `B ⪯ X` lies below the cut's report when the finalized block of the reading
+frame is compatible with `X`: either `X` is in the frame and `B` is a held candidate of
+`viable_ancestor` (the disjunction `final_held_origin_viable` supplies), or `X` is at or below the
+frame's finalized block and the cut has some live candidate. -/
+theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    {l : AC.Lock} (hl : l ∈ (Q.trace.projAC.state y j).locks) (hf : l.fast = true)
+    (hs : Q.params.slot (Q.trace.time j) ≤ l.slot + 2)
+    {X B : Blk Q.params} (hXr : X.root = l.block)
+    (hBX : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B X)
+    (hcase : (X ∈ ell.frame.tree ∧ B ∈ ell.frame.tree ∧
+        (B ∈ ell.frame.viableTree ell.frame.tree ∨
+          ell.frame.Anc B ell.frame.F ∧ (ell.frame.viableTree ell.frame.tree).Nonempty)) ∨
+      (Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) X ell.frame.F ∧
+        (AC.toFGCandidates Q.params (Q.trace.projAC.state y j) ell.frame
+          (Q.trace.time j)).Nonempty)) :
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hr := hac.upTo (hac.localRun.time_nonneg j)
+  have hc' := (Trace.upTo_callAt Q.trace.projAC).mpr ⟨le_rfl, hc⟩
+  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr.localRun hy hc'
+  obtain ⟨R, hR, hBR⟩ : ∃ R, AC.ToFGAt Q.trace.projAC y j ell R ∧ Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+    rcases hcase with ⟨hX, hBt, hB⟩ | ⟨hXF, P, hPc⟩
+    · obtain ⟨hAt, -⟩ := AC.viableAncestor_anc hPhi hX
+      obtain ⟨-, hAc, hmax⟩ := Frame.isViableAncestor_iff.mp (AC.viableAncestor_spec hPhi hX)
+      have hBA := hmax B (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU
+        hBt hBX hX) (Frame.ancestorCandidate_iff.mpr (hB.imp_right And.left).symm)
+      obtain ⟨W, hW⟩ : (ell.frame.viableTree ell.frame.tree).Nonempty :=
+        hB.elim (fun h => ⟨B, h⟩) And.right
+      obtain ⟨-, -, W', hW't, hW', hWW'⟩ := Frame.mem_viableTree_iff.mp hW
+      have hAv : ell.frame.viableAncestor X ∈ ell.frame.viableTree ell.frame.tree := by
+        rcases Frame.ancestorCandidate_iff.mp hAc with hAF | hAv
+        · exact Frame.mem_viableTree_iff.mpr ⟨hAt, hPhi.rooted.2 _ hAt, W', hW't, hW',
+            hAF.trans ((hPhi.rooted.2 W (Frame.viableTree_subset hW)).trans hWW')⟩
+        · exact hAv
+      have hPc := Simulation.projectedTrace_candidate_of_recent_lock S policy Q.run.2 Q.hn
+        Q.valid Q.noCollision hy hAv hl hX hXr rfl hf hs
+      obtain ⟨R, hR, hAR⟩ := Healing.Growing.native_candidate_report hac hy hc hcall hjoin hPc
+      exact ⟨R, hR, (hBA.mono hPhiU).trans hAR⟩
+    · obtain ⟨R, hR, hPR⟩ := Healing.Growing.native_candidate_report hac hy hc hcall hjoin hPc
+      have hPt := Frame.viableTree_subset hPc.1
+      exact ⟨R, hR, hBX.trans (hXF.trans (((hPhi.rooted.2 P hPt).mono hPhiU).trans hPR))⟩
+  refine ⟨R, ⟨ell, Compose.projAC_callAt.mp hc, hcall, ?_⟩, hBR⟩
+  rw [projectedTrace_projAC] at hR
+  rw [projectedTrace_ac_state]
+  simpa only [Simulation.nativeACTrace_time_eq, ← projectedTrace_time] using hR.2.2
+
+end Consensus.Goldilocks.Dynasty.FinalProgress
+
+end
