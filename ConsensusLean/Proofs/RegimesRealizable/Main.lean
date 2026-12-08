@@ -101,7 +101,7 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
         progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) + Δ + 2) allAwake
         (fun _ => allAwake_apply _ _) key' z hz hk1
         hf cap i hi
-    obtain ⟨rho, hpt, hk, hs, -, hw, he, hs', hp, hpa, ht', -⟩ :=
+    obtain ⟨rho, hpt, hk, hs, -, -, hw, he, hs', hp, hpa, ht', -⟩ :=
       healthy_witness_sel_at (tx := 42) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 cap i g key' sel hsel
         _ (selected_of_duty F _ key' sel hduty)
         ((by rw [realPoint_env]; exact hgood :
