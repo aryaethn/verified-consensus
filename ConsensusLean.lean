@@ -678,6 +678,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Tree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Adoption
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.AdoptionReads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.HandoffLag
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.HandoffLive
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountableStock
@@ -1642,6 +1644,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Authentication
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Certificates
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.FinalEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Markers
