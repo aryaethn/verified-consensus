@@ -35,12 +35,12 @@ private theorem mem_chains_of_anc {P : Params} {ACP : Type} {R : Registry P.n}
       rw [hc, he]
       exact List.mem_append_left _ (ih edge.1)
 
-/-- A final query is a healthy final-capability query over the whole horizon. The extra
-latency interval is the advertised reserve, not a change to the window gap. -/
+/-- A final query is a healthy final-capability query over the whole horizon, read one
+final latency after the query. -/
 structure FinalQueryAt extends HealthyQueryAt S A V cfg M .final where
   stop_eq : stop = run.2.horizon
   reserve : query +
-    ((goldilocksContract A (contract_coefficients S A)).params.latency .final index + 1 : Nat) *
+    ((goldilocksContract A (contract_coefficients S A)).params.latency .final index : Nat) *
       run.1.ΔAC ≤ run.2.cutTime cut
 
 namespace FinalQueryAt
@@ -49,11 +49,8 @@ variable {S A V cfg M} (Q : FinalQueryAt S A V cfg M)
 /-- The reserved query has the ordinary latency budget through the actual cut. -/
 theorem latency_bounded : Q.query +
     ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) *
-      Q.run.1.ΔAC ≤ Q.deadline := by
-  have reserve := Q.reserve
-  have hd := Q.run.1.ΔAC_pos
-  push_cast at reserve
-  linarith
+      Q.run.1.ΔAC ≤ Q.deadline :=
+  Q.reserve
 
 /-- The cache/window bridge returns a concrete held block, not a decoded root
 with an assumed timestamp. Both ledger membership and metadata are derived. -/
@@ -161,12 +158,18 @@ theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContr
     le_of_add_le_of_nonneg_left hb (mul_nonneg (Nat.cast_nonneg _) r.1.ΔAC_pos.le)
   have hs : t ≤ r.2.horizon :=
     hq.trans (((Model.sysOf_laws _ _ V).trace r hv).cutTime_le_horizon i hi)
+  have hres : t + ((goldilocksContract A (contract_coefficients S A)).params.latency .final idx :
+      Nat) * r.1.ΔAC ≤ r.2.cutTime i := by
+    have hle : (((goldilocksContract A (contract_coefficients S A)).params.latency .final idx :
+        Nat) : Time) ≤ (((goldilocksContract A (contract_coefficients S A)).params.latency .final
+        idx + 1 : Nat) : Time) := by exact_mod_cast Nat.le_succ _
+    exact le_trans (by gcongr <;> first | exact r.1.ΔAC_pos.le | exact hle | exact le_rfl) hb
   let Q : FinalQueryAt S A V cfg M :=
     { run := r, hn := Fintype.card_pos_iff.mpr ⟨v⟩, index := idx, gst := gst,
       query := t, stop := r.2.horizon, reader := v, cut := i, valid := hv,
       noCollision := hc, observationBudget := h.2.1, healthy := h.1, progress := h.2.2,
       stop_bounded := le_rfl, mature := hm, query_stop := hs, cut_bound := hi,
-      query_deadline := hq, ready := hr, stop_eq := rfl, reserve := hb }
+      query_deadline := hq, ready := hr, stop_eq := rfl, reserve := hres }
   obtain ⟨B, hB, fresh⟩ := capture H M hM Q
   exact Q.read_of_capture hB fresh
 

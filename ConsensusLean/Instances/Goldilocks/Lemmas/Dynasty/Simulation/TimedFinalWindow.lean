@@ -40,8 +40,12 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
   have hz := le_max_right Q.gst 0
   have hq' := (le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0).trans hq
   have hreserve : Q.query + Q.run.1.ΔAC ≤ Q.deadline := by
-    have hnon : 0 ≤ ((goldilocksContract A (contract_coefficients S A)).params.latency
-      .final Q.index : Time) := Int.natCast_nonneg _
+    have h1 : 1 ≤ (goldilocksContract A (contract_coefficients S A)).params.latency
+        .final Q.index := by
+      change 1 ≤ 4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1
+      omega
+    have hone : (1 : Time) ≤ ((goldilocksContract A (contract_coefficients S A)).params.latency
+      .final Q.index : Time) := by exact_mod_cast h1
     have h := Q.reserve
     push_cast at h
     nlinarith
@@ -106,7 +110,7 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
   have hd : Q.query ≤ Q.deadline := by
     have h := Q.reserve
     have hn : 0 ≤ (((goldilocksContract A (contract_coefficients S A)).params.latency
-      .final Q.index + 1 : Nat) : Time) := Int.natCast_nonneg _
+      .final Q.index : Nat) : Time) := Int.natCast_nonneg _
     exact le_trans (le_add_of_nonneg_right (mul_nonneg hn hΔ.le)) h
   have hr : Q.run.2.point.Ready Q.duration (Q.run.2.key Q.readerKey) Q.deadline := by
     simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using Q.ready

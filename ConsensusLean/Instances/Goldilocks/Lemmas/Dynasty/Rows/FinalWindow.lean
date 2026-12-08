@@ -61,7 +61,7 @@ theorem final_pattern_fits (Q : FinalQueryAt S A V cfg M) :
     simp only [Pattern.span, finalWindow, List.foldr_cons, List.foldr_nil]
     omega
   have hr := Q.reserve
-  change Q.query + ((4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1 + 1 : Nat) : Time) *
+  change Q.query + ((4 * ((Q.index : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) *
     Q.run.1.ΔAC ≤ Q.deadline at hr
   rw [Recurrence.len, hspan]
   change Q.query + (((Q.index : Nat) + 3 * A.finalSlots : Nat) : Time) *
