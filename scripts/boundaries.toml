@@ -4749,7 +4749,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum"]
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.FinalWindow.Store"]
 about = "Goldilocks forward-secure vote keys: optimistic inclusion and the vote deadline (internal results, not correctness rows)"
 
 [[layer]]
