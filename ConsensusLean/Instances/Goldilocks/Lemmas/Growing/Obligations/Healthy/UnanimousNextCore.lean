@@ -147,8 +147,68 @@ theorem unanimous_head_accepted_core_atWith {acini : Fin sp.n → AC.ACState sp.
       hcall (by linarith) hanc
     exact ⟨k', hk'j, ha', by linarith⟩
 
+/-- **The unanimous proposal is in the frozen viable tree of a later cast**: a slot-`(m+1)`
+cast, `u ≤ m`, from the AC run, AC synchrony, catch-up and the frame law of honest calls. The
+caster accepts `P` before `t_u + 3Δ`, before the freeze of slot `m + 1`. -/
+theorem unanimous_later_vote_viable_core_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {u : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts u + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    (hfr : ∀ y j ell, y ∈ H (tr.time j) → tr.projAC.CallAt y j ell →
+      ell.frame = Node.frame (tr.state y j))
+    {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hP : P ∈ tr.HonestBlocksAt H) (hslot : P.slot = u) (hu : 0 < u)
+    (hun : ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
+      e.msg.slot = u → e.msg.head = P.root)
+    (hg : AC.gbar g ≤ sp.ts u) {m : Nat} (hum : u ≤ m)
+    {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j)) {ell : ACLabel (goldilocksNode sp)}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hcast : AC.CastAt tr.projAC y j ell e)
+    (hs : e.msg.slot = m + 1) (hjb : tr.time j ≤ b)
+    (hnr : ∀ r ≤ j, tr.RestartAt y r → tr.time r ≤ AC.gbar g)
+    (hvote : ∃ w q e', w ∈ H (tr.time q) ∧ AC.VoteAt tr.projAC w q e' ∧ e'.msg.slot = u ∧
+      tr.time q ≤ sp.ts u + sp.Δ)
+    (hroot : Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F P)
+    (hviable : P ∈ (tr.state y j).fg.tree →
+      (tr.state y j).fg.IsViable P) :
+    Anc (tr.HonestBlocksAt H) ell.frame.F P ∧
+      P ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (m + 1)) := by
+  have hΔ := sp.toParams.hΔ
+  have hrj := hac.upTo (hac.localRun.time_nonneg j)
+  have hcj : AC.CastAt (tr.projAC.upTo (tr.time j)) y j ell e :=
+    AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩
+  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hrj.localRun hy hcj.1
+  have hfr' := hfr y j ell hy hcast.1
+  have hanc : Anc (tr.HonestBlocksAt H) ell.frame.F P := by
+    rw [hfr']
+    exact hroot
+  have hum' : sp.ts u ≤ sp.ts m := (AC.ts_le_iff sp).2 (by exact_mod_cast hum)
+  have hti : sp.ts (m + 1 : Nat) ≤ tr.time j := by
+    have h := (AC.castAt_specU hrj.localRun.toU hy hcj).2.1
+    change e.msg.slot = sp.slot (tr.time j) at h
+    have hnn : 0 ≤ tr.time j := hac.localRun.time_nonneg j
+    exact (AC.ts_le_iff_le_slot sp hnn _).2 (by omega)
+  obtain ⟨k', hk'j, ha', hk't⟩ := unanimous_head_accepted_core_atWith hac hsync hcatch hP
+    hslot hu hun hg hy hcast.1 (by linarith [AC.ts_succ (sp := sp) m]) hjb hnr hvote hanc
+  have hPt := Compose.Growing.SleepyKernel.accepted_voter_tree hrj.localRun hrj.vstart hy hcj
+    hs hP (Or.inr ⟨k', (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mpr
+      ⟨hac.localRun.time_mono hk'j, ha'⟩,
+      lt_of_lt_of_le hk't (by linarith : sp.ts u + 3 * sp.Δ ≤ sp.ts m + 3 * sp.Δ)⟩) hanc
+  have hroot' := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
+    hPhi hPhiU hPhi.rooted.1 hanc hPt.1
+  refine ⟨hanc, Frame.mem_viableTree_iff.mpr ⟨hPt, hroot', P, hPt, ?_, .refl⟩⟩
+  have hmem := hPt.1
+  rw [hfr'] at hmem ⊢
+  exact ⟨hmem.1, hmem.2, hviable hmem.1⟩
+
 /-- **The unanimous proposal is in the frozen viable tree of a slot-`(u+1)` cast**,
-from the AC run, AC synchrony, catch-up and the frame law of honest calls. -/
+from the AC run, AC synchrony, catch-up and the frame law of honest calls: the instance
+`m = u` of `unanimous_later_vote_viable_core_atWith`. -/
 theorem unanimous_next_vote_viable_core_atWith {acini : Fin sp.n → AC.ACState sp.n}
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
     {u : Nat}
@@ -176,32 +236,9 @@ theorem unanimous_next_vote_viable_core_atWith {acini : Fin sp.n → AC.ACState 
     (hviable : P ∈ (tr.state y j).fg.tree →
       (tr.state y j).fg.IsViable P) :
     Anc (tr.HonestBlocksAt H) ell.frame.F P ∧
-      P ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (u + 1)) := by
-  have hΔ := sp.toParams.hΔ
-  have hrj := hac.upTo (hac.localRun.time_nonneg j)
-  have hcj : AC.CastAt (tr.projAC.upTo (tr.time j)) y j ell e :=
-    AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩
-  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hrj.localRun hy hcj.1
-  have hfr' := hfr y j ell hy hcast.1
-  have hanc : Anc (tr.HonestBlocksAt H) ell.frame.F P := by
-    rw [hfr']
-    exact hroot
-  have hti : sp.ts (u + 1 : Nat) ≤ tr.time j := by
-    have h := (AC.castAt_specU hrj.localRun.toU hy hcj).2.1
-    change e.msg.slot = sp.slot (tr.time j) at h
-    have hnn : 0 ≤ tr.time j := hac.localRun.time_nonneg j
-    exact (AC.ts_le_iff_le_slot sp hnn _).2 (by omega)
-  obtain ⟨k', hk'j, ha', hk't⟩ := unanimous_head_accepted_core_atWith hac hsync hcatch hP
-    hslot hu hun hg hy hcast.1 (by linarith [AC.ts_succ (sp := sp) u]) hjb hnr hvote hanc
-  have hPt := Compose.Growing.SleepyKernel.accepted_voter_tree hrj.localRun hrj.vstart hy hcj
-    hs hP (Or.inr ⟨k', (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mpr
-      ⟨hac.localRun.time_mono hk'j, ha'⟩, hk't⟩) hanc
-  have hroot' := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
-    hPhi hPhiU hPhi.rooted.1 hanc hPt.1
-  refine ⟨hanc, Frame.mem_viableTree_iff.mpr ⟨hPt, hroot', P, hPt, ?_, .refl⟩⟩
-  have hmem := hPt.1
-  rw [hfr'] at hmem ⊢
-  exact ⟨hmem.1, hmem.2, hviable hmem.1⟩
+      P ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (u + 1)) :=
+  unanimous_later_vote_viable_core_atWith hac hsync hcatch hfr hP hslot hu hun hg le_rfl hy hcast
+    hs hjb hnr hvote hroot hviable
 
 /-! ### The frozen viable tree of the next slot -/
 
@@ -267,6 +304,53 @@ theorem unanimous_next_vote_viable_core_at
 
 /-! ### Every slot-`(u+1)` vote extends `P` -/
 
+/-- Run-parametric form of `extend_next_votes_core_at`: the AC run, AC synchrony up to
+`t_m + 2Δ` and catch-up replace the stock run, service and catch-up; a cast may also have `P`
+at or below its finalized block. -/
+theorem extend_next_votes_core_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini) {m : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hext : ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
+      e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
+    (hg : AC.gbar g ≤ sp.ts m) {K : AC.CommitteeDict sp.n}
+    (hPK : AC.CommitteePAt K tr.projAC H) (hTK : AC.CommitteeTAt K tr.projAC H)
+    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
+    (hvotes : ∀ x, x ∈ H (sp.ts (m + 1 : Nat)) → x ∈ K.committee m → ∃ q e,
+      AC.VoteAt tr.projAC x q e ∧ e.msg.slot = m ∧ tr.time q ≤ sp.ts m + sp.Δ)
+    (hfault : ∀ i, sp.ts (m + 1 : Nat) ≤ tr.time i → tr.time i ≤ b →
+      AC.FaultBoundK K m tr.projAC (H (tr.time i)) (tr.time i))
+    (hcs2 : ∀ i, sp.ts (m + 1 : Nat) ≤ tr.time i → tr.time i ≤ b →
+      2 * (K.committee (m + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize)
+    (hcast : ∀ y j ell e, y ∈ H (tr.time j) → AC.CastAt tr.projAC y j ell e →
+      e.msg.slot = m + 1 → tr.time j ≤ b →
+      (∀ x q e', q < j → x ∈ H (tr.time q) → AC.VoteAt tr.projAC x q e' →
+        e'.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg P) →
+      Anc (tr.HonestBlocksAt H) P ell.frame.F ∨
+        (Anc (tr.HonestBlocksAt H) ell.frame.F P ∧ AC.ViableAtVote ell e (m + 1) P)) :
+    ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
+      e.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P := by
+  apply UnanimousStep.next_votes_extend_of_viable_atWith hac
+  · intro y j ell e hy hc' hs hjb ih
+    exact hcast y j ell e hy hc' hs hjb fun x q e' hq hx hv hvs => ih x q hq hx e' hv hvs
+  · intro y j ell e hy hc' hs hjb hFP hvi ih
+    have htime : sp.ts (m + 1 : Nat) ≤ tr.time j := by
+      have hrj := hac.upTo (hac.localRun.time_nonneg j)
+      have h := (AC.castAt_specU hrj.localRun.toU hy
+        (AC.upTo_castAt.mpr ⟨le_rfl, hc'⟩)).2.1
+      change e.msg.slot = sp.slot (tr.time j) at h
+      have hnn : 0 ≤ tr.time j := hac.localRun.time_nonneg j
+      exact (AC.ts_le_iff_le_slot sp hnn _).2 (by omega)
+    exact UnanimousStep.next_vote_of_batch_atWith hac hsync hcatch hext hg hPK hTK hsize hy hc'
+      hs hjb (fun x hx => hvotes x (hac.localRun.antitone htime hx.2) hx.1)
+      (hfault j htime hjb) (hcs2 j htime hjb) hFP hvi ih
+
 /-- Extend an already established prefix through the next slot, using viability at each cast. -/
 theorem extend_next_votes_core_at
     {ini : Fin sp.n → (goldilocksNode sp).State}
@@ -290,16 +374,13 @@ theorem extend_next_votes_core_at
         e'.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg P) →
       Anc (tr.HonestBlocksAt H) ell.frame.F P ∧ AC.ViableAtVote ell e (m + 1) P) :
     ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
-      e.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P := by
-  apply UnanimousStep.next_votes_extend_of_viable hrun hnc
-  · intro y j ell e hy hc' hs hjb ih
-    exact Or.inr (hcast y j ell e hy hc' hs hjb fun x q e' hq hx hv hvs => ih x q hq hx e' hv hvs)
-  · intro y j ell e hy hc' hs hjb hFP hvi ih
-    have htime := (Compose.Growing.cast_time_at hrun hnc hy hc').1
-    rw [hs] at htime
-    exact UnanimousStep.next_vote_of_batch hrun hnc hsvc hc hext hg hPK hTK hsize hy hc' hs hjb
-      (fun x hx => hvotes x (hrun.antitone htime hx.2) hx.1)
-      (hfault j htime hjb) (hcs2 j htime hjb) hFP hvi ih
+      e.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P :=
+  extend_next_votes_core_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (KernelProof.service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy' hc' hi' hanc' =>
+      KernelProof.service_catch_at hrun hc hw ha ht hy' hc' hi' hanc')
+    hext hg hPK hTK hsize hvotes hfault hcs2
+    fun y j ell e hy hc' hs hjb hearlier => Or.inr (hcast y j ell e hy hc' hs hjb hearlier)
 
 
 /-- Run-parametric form of `unanimous_next_votes_extend_core_at`: the AC run, AC

@@ -49,6 +49,44 @@ theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
   have ht : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
   linarith only [hm, ht, hcomplete]
 
+/-- An unvetoed resolved extending selection becomes an actual extending fast update: the
+selection kernel of `final_renewal_fast_update`, with no live lock conflicting with `B`. -/
+theorem final_renewal_fast_update_unvetoed (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j r : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell) {B C D : Blk Q.params}
+    (hconf : AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame r = some C)
+    (hfast : AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame r C = some D)
+    (hFB : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) ell.frame.F B)
+    (hBg : B.root ≠ Q.params.genesisRoot)
+    (hBC : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C)
+    (hBD : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D)
+    (hnv : ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y j).locks ell.frame
+      (Q.trace.time j) B) :
+    ∃ W CV, AC.FastUpdateAt Q.trace.projAC y j r W CV ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B W := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
+  have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
+  obtain ⟨⟨hDt, _, _⟩, hDf⟩ := (AC.deepest_mem hfast).1
+  have hBt := AC.frame_mem_of_between Q.params hac.localRun.coherent
+    hPhi.1 hPhi.2 hDt hBD hFB
+  have hBDf := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
+    hPhi.1 hPhi.2 hBt hBD hDt
+  apply Simulation.projectedTrace_fast_update_of_unvetoed S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hy hu hconf hBt hBg
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hBt hBC
+      (AC.deepest_mem hconf).1.1)
+    hnv
+  exact hDf.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
+    (AC.supporters_antitone Q.params _ ell.frame _ _ B D hBDf) (Set.toFinite _)))
+
 /-- A resolved extending selection becomes an actual extending fast update.
 Only native frame coherence is used; lock compatibility is still a history input. -/
 theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
@@ -76,19 +114,11 @@ theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
   have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
-  obtain ⟨⟨hDt, _, _⟩, hDf⟩ := (AC.deepest_mem hfast).1
   have hBt := AC.frame_mem_of_between Q.params hac.localRun.coherent
-    hPhi.1 hPhi.2 hDt hBD hFB
-  have hBDf := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
-    hPhi.1 hPhi.2 hBt hBD hDt
-  apply Simulation.projectedTrace_fast_update_of_unvetoed S policy Q.run.2 Q.hn
-    Q.valid Q.noCollision hy hu hconf hBt hBg
-    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hBt hBC
-      (AC.deepest_mem hconf).1.1)
+    hPhi.1 hPhi.2 (AC.deepest_mem hfast).1.1.1 hBD hFB
+  exact final_renewal_fast_update_unvetoed Q hy hu hconf hfast hFB hBg hBC hBD
     (Simulation.projectedTrace_no_veto_of_lock_roots_compatible S policy Q.run.2 Q.hn
       Q.valid Q.noCollision hy hu.1 hBt hlocks)
-  exact hDf.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
-    (AC.supporters_antitone Q.params _ ell.frame _ _ B D hBDf) (Set.toFinite _)))
 
 /-- Choose a recent completed renewal even when the requested index is old.
 Its moving floor supplies the original report contract's witness for that index. -/
