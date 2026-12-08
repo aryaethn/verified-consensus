@@ -292,6 +292,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Prefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ReadAcceptance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ReadCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RequestProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
