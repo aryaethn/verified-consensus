@@ -10,9 +10,9 @@ These trusted statements are not yet proved and are outside the Challenge/Soluti
 
 Scope: the dynamic claim covers request-driven membership only, deposits and exits under the
 canonical `Valset.members`. Stake changes that come from no request (rewards, inactivity
-leak, ejection, slashing) are not modelled and not claimed. Requests are not authenticated
-(forged requests apply). The non-vacuity witnesses satisfy `Valset.OwnerSubmitted`, which
-stands in for signature unforgeability; no correctness row assumes it.
+leak, ejection, slashing) are not modelled and not claimed. Requests are not authenticated:
+every guarantee holds whatever a request's authorship, and forged requests apply under the
+canonical rule.
 -/
 
 namespace Consensus.Goldilocks.Dynasty
@@ -148,11 +148,8 @@ def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S
         (F.interface.atRun r) K.service (F.execution.atRun r) ∨ r.2.BindingFailure) ∧
     Valset.Adequate S X F.interface ∧
     (K.base.params.Room (Fintype.card V) →
-      Valset.WitnessRows S X K.base
-        (fun r => Valset.FGObservationBudget S F.interface r ∧
-          Valset.OwnerSubmitted S F.interface r)
-        (fun r => Valset.PairBudget S F.interface (S.aheadDur K.base r) r ∧
-          Valset.OwnerSubmitted S F.interface r) ∧
+      Valset.WitnessRows S X K.base (Valset.FGObservationBudget S F.interface)
+        (fun r => Valset.PairBudget S F.interface (S.aheadDur K.base r) r) ∧
       ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
         Valset.DepositRealized S F.interface X K.base K.service r)
 

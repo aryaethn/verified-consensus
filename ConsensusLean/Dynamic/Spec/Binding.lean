@@ -164,17 +164,6 @@ def ConsentedSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
     (S.pt r).HonestAt (I.runKey r q.owner) ((S.trace r).cutTime i) →
     (S.pt r).SubmittedToSome x ((S.trace r).cutTime i)
 
-/-- Owner submission, the explicit environment assumption that stands in for signature
-unforgeability (requests are not authenticated; see `Request.decode`): every request in an
-honest reader's finalized log whose owner is honest at that read was submitted by its owner.
-It is the converse of `ConsentedSubmitted`. It constrains only the non-vacuity witnesses
-(`DepositRealized` and the witness budgets); no correctness row assumes it. -/
-def OwnerSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
-  ∀ g u k x t q, k ≤ (S.trace r).cuts → (S.pt r).HonestAt u ((S.trace r).cutTime k) →
-    Entry.request x t ∈ I.finalLog r g u k → Request.decode (Fintype.card V) x = some q →
-    (S.pt r).HonestAt (I.runKey r q.owner) ((S.trace r).cutTime k) →
-    ∃ τ, τ ≤ (S.trace r).cutTime k ∧ x ∈ (S.pt r).submit (I.runKey r q.owner) τ
-
 /-- Every decoded request is signed by its owner, and only owners sign requests. -/
 def RequestIntegrity (E : ExecutionData S) : Prop :=
   ∀ x k, E.signed x k ↔ ∃ q, Request.decode (Fintype.card V) x = some q ∧ k = some q.owner

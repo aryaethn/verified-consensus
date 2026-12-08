@@ -120,14 +120,14 @@ structure DynamicActive (O : OutputSchema) {Info : Type}
     (I : Interface (Shape.WSys F V))
     (K : Contract Blocks.ProgressReq) : Prop where
   rows : WitnessRows (Shape.WSys F V) (Shape.shapeProgress (Shape.unweighted F) V) K
-    (fun r => FGObservationBudget _ I r ∧ OwnerSubmitted _ I r)
-    (fun r => PairBudget _ I ((Shape.WSys F V).aheadDur K r) r ∧ OwnerSubmitted _ I r)
+    (FGObservationBudget _ I) (fun r => PairBudget _ I
+      ((Shape.WSys F V).aheadDur K r) r)
     (fun cap idx start r => Shape.ProgressActive (Shape.unweighted F) K cap idx start r.2)
   badProposer : ∀ cap, (O.output cap).isSome → ∀ (a b gst : Time),
     1 < a → 1 < b → b ≤ (K.params.fgDelay : Time) * a → 0 ≤ gst →
     ∃ idx r, (Shape.WSys F V).WitnessAt a b r ∧
       (Shape.WSys F V).HealthyLive (Shape.shapeProgress (Shape.unweighted F) V) K
-        cap idx gst r ∧ FGObservationBudget _ I r ∧ OwnerSubmitted _ I r ∧
+        cap idx gst r ∧ FGObservationBudget _ I r ∧
       Shape.ProgressActive (Shape.unweighted F) K cap idx
         ((Shape.WSys F V).ready K gst r) r.2 ∧
       Shape.BadProposerEvery (Shape.unweighted F) K cap idx r.2

@@ -72,10 +72,9 @@ otherwise the owner is slot `o - 1`, which must exist. `rest` unpairs to `(k, no
 is an exit and `k = a + 1` a deposit of amount `a`. Ownerless and malformed transactions are
 not requests.
 
-Requests are not authenticated: Tx is opaque and there is no signature check, so every
-well-formatted fresh request applies, including an unfunded deposit or a forged exit. The
-non-vacuity witnesses satisfy `OwnerSubmitted`: a finalized request whose owner is honest was
-submitted by that owner. That run condition stands in for signature unforgeability. -/
+Requests are not authenticated: Tx is opaque and there is no signature check. Under the
+canonical rule every well-formatted fresh request applies, including an unfunded deposit or
+a forged exit, and every guarantee holds whatever a request's authorship. -/
 def Request.decode (n : Nat) (x : Tx) : Option (Request n) :=
   let (o, rest) := Nat.unpair x
   let (k, nonce) := Nat.unpair rest

@@ -36,14 +36,14 @@ def ChangeLiveness (S : WSystem V) (I : Interface S) {Prog : Type}
         (S.trace r).cutTime i →
       ∀ s ∈ I.governing r v i, (I.finalLog r g u k).take (j + 1) <+: s.log ∧ j ∈ s.applied)
 
-/-- Non-vacuity on one run: healthy, FG-budgeted, owner-submitted and progressing, with a
+/-- Non-vacuity on one run: healthy, FG-budgeted and progressing, with a
 fresh deposit of positive amount finalized by an honest reader, whose occurrence a ready
 reader's governing table extends and applies at a cut after its deadline. -/
 def DepositRealized (S : WSystem V) (I : Interface S) {Prog : Type}
     (X : Progress S.toSystem Prog) (K : Contract Prog) (D : Service K.Idx) (r : S.Run) : Prop :=
   ∃ g idx gst u k j x t q v i s,
     S.schema.output .final = some g ∧ S.Healthy X.toExternal K gst r ∧
-    FGObservationBudget S I r ∧ OwnerSubmitted S I r ∧
+    FGObservationBudget S I r ∧
     S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r ∧
     k ≤ (S.trace r).cuts ∧ (S.pt r).HonestAt u ((S.trace r).cutTime k) ∧
     (I.finalLog r g u k)[j]? = some (.request x t) ∧
@@ -189,8 +189,7 @@ structure DynamicCorrect (S : WSystem V) {Prog : Type} (X : Progress S.toSystem 
     extends DynamicBehaviour S X K I D E where
   adequate : Adequate S X I
   realizable : K.params.Room (Fintype.card V) →
-    WitnessRows S X K (fun r => FGObservationBudget S I r ∧ OwnerSubmitted S I r)
-      (fun r => PairBudget S I (S.aheadDur K r) r ∧ OwnerSubmitted S I r)
+    WitnessRows S X K (FGObservationBudget S I) (fun r => PairBudget S I (S.aheadDur K r) r)
   nonVacuous : K.params.Room (Fintype.card V) →
     ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ DepositRealized S I X K D r
 
@@ -217,8 +216,8 @@ def DynamicCorrectOn (S : WSystem V) {Prog : Type} (X : Progress S.toSystem Prog
     (X.restrict fun r => R (S.pt r)) K.base
     (I.restrict fun r => R (S.pt r)) K.service (E.restrict fun r => R (S.pt r)) ∧
   Adequate S X I ∧ (K.base.params.Room (Fintype.card V) →
-    WitnessRows S X K.base (fun r => FGObservationBudget S I r ∧ OwnerSubmitted S I r)
-      (fun r => PairBudget S I (S.aheadDur K.base r) r ∧ OwnerSubmitted S I r) ∧
+    WitnessRows S X K.base (FGObservationBudget S I)
+      (fun r => PairBudget S I (S.aheadDur K.base r) r) ∧
     ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ DepositRealized S I X K.base K.service r)
 
 def CorrectProtocolOn {Prog : Type} (K : CapabilityContract Prog)
