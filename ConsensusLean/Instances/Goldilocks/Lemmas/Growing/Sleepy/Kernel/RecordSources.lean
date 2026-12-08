@@ -30,10 +30,11 @@ theorem record_label_or_lock_with
     {O : (goldilocksNode sp).Blk → Nat → Prop}
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
     (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {k₀ : Nat} (hk₀ : k₀ ≤ i)
-    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y O O k₀)
+    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y sp.genesisRoot O O k₀)
     (hwrite : ∀ k, k₀ ≤ k → k < i → ∀ C s CV,
       AC.ResultAt tr.projAC y k s C CV ∨ AC.OptimisticLockAt tr.projAC y k s C CV → O C s)
-    (hviable : ∀ k, k₀ ≤ k → k ≤ i → ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
+    (hviable : ∀ k, k₀ ≤ k → k ≤ i → (k < i → ∃ ell, tr.projAC.CallAt y k ell) →
+      ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
       (Node.frame (tr.state y k)).Anc C (Node.frame (tr.state y k)).F ∨
         C ∈ (Node.frame (tr.state y k)).viableTree (Node.frame (tr.state y k)).tree)
     {R : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -62,7 +63,7 @@ theorem record_label_or_lock_with
       (hC : C ∈ ell.frame.tree) {s : Nat} (hO : O C s) :
       C ∈ ell.frame.viableTree ell.frame.tree ∨ ell.frame.Anc C ell.frame.F := by
     rw [frame hk hc] at hC ⊢
-    exact (hviable k hk₀k hk.le C s hO hC).symm
+    exact (hviable k hk₀k hk.le (fun _ => ⟨ell, ((Trace.upTo_callAt _).mp hc).2⟩) C s hO hC).symm
   have hPhi := store.frameOK y i t ht htb hi hy
   have sub : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht, hi, hy, hX.1⟩
@@ -129,7 +130,7 @@ theorem record_label_or_lock_with
     change sp.slot (tr.time k) + 2 ≤ e at he
     refine ⟨hR.1, _, ⟨_, hl, R, hR.1, rfl, show _ ≤ e by omega, rfl⟩, ?_⟩
     rw [AC.viableAncestor_self hPhi hR.1
-      (hviable i hk₀ le_rfl R _ hOk hR.1).symm]
+      (hviable i hk₀ le_rfl (absurd · (lt_irrefl i)) R _ hOk hR.1).symm]
 
 /-- Both source arms of whole-record read equality, over any family of origins
 compatible among themselves that covers the reader's writes from `k₀` on, its
@@ -141,10 +142,11 @@ theorem record_sources_with
     {O : (goldilocksNode sp).Blk → Nat → Prop}
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
     (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {k₀ : Nat} (hk₀ : k₀ ≤ i)
-    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y O O k₀)
+    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y sp.genesisRoot O O k₀)
     (hwrite : ∀ k, k₀ ≤ k → k < i → ∀ C s CV,
       AC.ResultAt tr.projAC y k s C CV ∨ AC.OptimisticLockAt tr.projAC y k s C CV → O C s)
-    (hviable : ∀ k, k₀ ≤ k → k ≤ i → ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
+    (hviable : ∀ k, k₀ ≤ k → k ≤ i → (k < i → ∃ ell, tr.projAC.CallAt y k ell) →
+      ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
       (Node.frame (tr.state y k)).Anc C (Node.frame (tr.state y k)).F ∨
         C ∈ (Node.frame (tr.state y k)).viableTree (Node.frame (tr.state y k)).tree)
     (hcomp : ∀ C s C' s', O C s → O C' s' → Compatible (tr.HonestBlocksAt H) C C')
@@ -152,8 +154,8 @@ theorem record_sources_with
       (C.root = sp.genesisRoot ∨ ∃ s, O C s))
     (hF : (tr.state y i).fg.F.root = sp.genesisRoot ∨
       ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F C)
-    (hlocks : ∀ l ∈ (tr.state y i).ac.locks, ∃ L ∈ (tr.state y i).fg.tree,
-      L.root = l.block ∧ (L.root = sp.genesisRoot ∨ ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) L C))
+    (hlocks : ∀ l ∈ (tr.state y i).ac.locks, l.LiveAt sp t → ∀ L ∈ (tr.state y i).fg.tree,
+      L.root = l.block → L.root = sp.genesisRoot ∨ ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) L C)
     {R : AC.Blk sp.n (List (FG.Att sp.n))}
     (hR : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed = some R) :
     (∀ X ∈ AC.liveLockBlocks sp (tr.state y i).ac.locks (Node.frame (tr.state y i)) t ∪
@@ -179,13 +181,11 @@ theorem record_sources_with
       (Node.frame (tr.state y i)) t ∪ {(Node.frame (tr.state y i)).F},
       X ∈ (Node.frame (tr.state y i)).tree ∧
         (X.root = sp.genesisRoot ∨ ∃ D s, O D s ∧ Anc (tr.HonestBlocksAt H) X D) := by
-    rintro X (⟨hX, l, ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩, hXr⟩ | hX)
+    rintro X (⟨hX, l, ⟨l₀, hl₀, B, hB, hBr, hlive, rfl⟩, hXr⟩ | hX)
     · obtain ⟨hvt, hva⟩ := AC.viableAncestor_anc hPhi hB
       obtain rfl : X = (Node.frame (tr.state y i)).viableAncestor B :=
         hPhi.coherent.1 hX hvt hXr.symm
-      obtain ⟨D, hD, hDr, hDc⟩ := hlocks l₀ hl₀
-      obtain rfl : B = D := hU.1 (sub hB) ⟨y, i, t, ht, hi, hy, hD⟩
-        (hBr.trans hDr.symm)
+      have hDc := hlocks l₀ hl₀ hlive B hB.1 hBr
       exact ⟨hX, chain_of_anc hU hgU (sub hX) (hva.mono sub) hDc⟩
     · rw [Set.mem_singleton_iff.mp hX]
       exact ⟨hPhi.rooted.1, hF⟩
@@ -216,7 +216,8 @@ theorem record_sources_with
   rcases record_label_or_lock_with run acRun hU store ht htb hi hy hk₀ h₀ hwrite hviable
       hRm hRf with hl | ⟨s, hO, hs⟩
   · exact Or.inl (dom C (Or.inl hl))
-  · exact Or.inr ⟨(hviable i hk₀ le_rfl C s hO hRm.1).resolve_left hRf, s, hO, hs⟩
+  · exact Or.inr ⟨(hviable i hk₀ le_rfl (absurd · (lt_irrefl i)) C s hO hRm.1).resolve_left hRf,
+      s, hO, hs⟩
 
 /-- The record's older-origin source is extended by the latest slot's honest votes,
 for any family whose members are extended by later honest votes. -/
@@ -227,10 +228,11 @@ theorem record_sources_at_with
     {O : (goldilocksNode sp).Blk → Nat → Prop}
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
     (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {k₀ : Nat} (hk₀ : k₀ ≤ i)
-    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y O O k₀)
+    (h₀ : Compose.RecordWriter (tr.projAC.upTo t) y sp.genesisRoot O O k₀)
     (hwrite : ∀ k, k₀ ≤ k → k < i → ∀ C s CV,
       AC.ResultAt tr.projAC y k s C CV ∨ AC.OptimisticLockAt tr.projAC y k s C CV → O C s)
-    (hviable : ∀ k, k₀ ≤ k → k ≤ i → ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
+    (hviable : ∀ k, k₀ ≤ k → k ≤ i → (k < i → ∃ ell, tr.projAC.CallAt y k ell) →
+      ∀ C s, O C s → C ∈ (Node.frame (tr.state y k)).tree →
       (Node.frame (tr.state y k)).Anc C (Node.frame (tr.state y k)).F ∨
         C ∈ (Node.frame (tr.state y k)).viableTree (Node.frame (tr.state y k)).tree)
     (hcomp : ∀ C s C' s', O C s → O C' s' → Compatible (tr.HonestBlocksAt H) C C')
@@ -238,8 +240,8 @@ theorem record_sources_at_with
       (C.root = sp.genesisRoot ∨ ∃ s, O C s))
     (hF : (tr.state y i).fg.F.root = sp.genesisRoot ∨
       ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F C)
-    (hlocks : ∀ l ∈ (tr.state y i).ac.locks, ∃ L ∈ (tr.state y i).fg.tree,
-      L.root = l.block ∧ (L.root = sp.genesisRoot ∨ ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) L C))
+    (hlocks : ∀ l ∈ (tr.state y i).ac.locks, l.LiveAt sp t → ∀ L ∈ (tr.state y i).fg.tree,
+      L.root = l.block → L.root = sp.genesisRoot ∨ ∃ C s, O C s ∧ Anc (tr.HonestBlocksAt H) L C)
     (hvotes : ∀ C s, O C s → ∀ z q e, HVoteAt tr H z q e → tr.time q ≤ t →
       s < e.msg.slot → AC.VoteExtends (tr.HonestBlocksAt H) e.msg C)
     {L : Nat} (hL : (L : Int) =
@@ -283,7 +285,7 @@ theorem record_label_or_lock_at
     (Compose.recordWriter_zero (acRun.upTo ht).localRun (acRun.upTo ht).vstart hy _ _)
     (fun k _ hk C s CV h => originWithin_iff.2 ⟨y, k, CV, run.antitone (hi k hk) hy,
       (hi k hk).trans htb, h⟩)
-    (fun k _ hk C s hO hC => hinv.viable y k t ht
+    (fun k _ hk _ C s hO hC => hinv.viable y k t ht
       (fun q hq => hi q (by omega)) htb hy C s hO hC) hR hRf
 
 /-- The sleepy invariant discharges both source arms of whole-record read
@@ -312,12 +314,14 @@ theorem record_sources_at
     (Compose.recordWriter_zero (acRun.upTo ht).localRun (acRun.upTo ht).vstart hy _ _)
     (fun k _ hk C s CV h => originWithin_iff.2 ⟨y, k, CV, run.antitone (hi k hk) hy,
       (hi k hk).trans htb, h⟩)
-    (fun k _ hk C s hO hC => hinv.viable y k t ht
+    (fun k _ hk _ C s hO hC => hinv.viable y k t ht
       (fun q hq => hi q (by omega)) htb hy C s hO hC)
     hinv.origins_compatible (hinv.record y i t ht hi htb hy)
     (onOriginChainWithin_iff.1 (hinv.caches y i t ht hi htb hy).1)
-    (fun l hl => (hinv.locks y i t ht hi htb hy l hl).imp fun L ⟨hL, hr, hc⟩ =>
-      ⟨hL, hr, onOriginChainWithin_iff.1 hc⟩)
+    (fun l hl _ L hL hLr => by
+      obtain ⟨L', hL', hr, hc⟩ := hinv.locks y i t ht hi htb hy l hl
+      obtain rfl := hU.1 ⟨y, i, t, ht, hi, hy, hL⟩ ⟨y, i, t, ht, hi, hy, hL'⟩ (hLr.trans hr.symm)
+      exact onOriginChainWithin_iff.1 hc)
     (fun C s hO z q e hv hqt hs => hinv.vote_extends C s hO z q e hv (hqt.trans htb) hs)
     hL hR
 
@@ -342,12 +346,14 @@ theorem record_below_anchor_of_latest_neg_at
     (Compose.recordWriter_zero (acRun.upTo ht).localRun (acRun.upTo ht).vstart hy _ _)
     (fun k _ hk C s CV h => originWithin_iff.2 ⟨y, k, CV, run.antitone (hi k hk) hy,
       (hi k hk).trans htb, h⟩)
-    (fun k _ hk C s hO hC => hinv.viable y k t ht
+    (fun k _ hk _ C s hO hC => hinv.viable y k t ht
       (fun q hq => hi q (by omega)) htb hy C s hO hC)
     hinv.origins_compatible (hinv.record y i t ht hi htb hy)
     (onOriginChainWithin_iff.1 (hinv.caches y i t ht hi htb hy).1)
-    (fun l hl => (hinv.locks y i t ht hi htb hy l hl).imp fun L ⟨hL, hr, hc⟩ =>
-      ⟨hL, hr, onOriginChainWithin_iff.1 hc⟩) hR
+    (fun l hl _ L hL hLr => by
+      obtain ⟨L', hL', hr, hc⟩ := hinv.locks y i t ht hi htb hy l hl
+      obtain rfl := hU.1 ⟨y, i, t, ht, hi, hy, hL⟩ ⟨y, i, t, ht, hi, hy, hL'⟩ (hLr.trans hr.symm)
+      exact onOriginChainWithin_iff.1 hc) hR
   refine ⟨hc, hs.resolve_right ?_⟩
   rintro ⟨_, s, _, hs⟩
   omega
