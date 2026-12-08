@@ -12,7 +12,7 @@ public section
   call at a cut are those of its AC step at the cut's time (the cut law), and every emission of
   the step is `try_vote`'s vote of the slot of that time, which `try_vote` casts only when
   `t ≤ t_{slot(t)} + Δ` (`Spec/AC/Actions`); a restart, a proposal and the FG hand-over emit
-  nothing. -/
+  nothing. The step form is `step_emits_by_deadline`. -/
 
 namespace Consensus.Goldilocks.Regimes.Growing
 
@@ -39,8 +39,9 @@ private theorem tryVote_by_deadline {FGP : Type} (self : Fin sp.n) (A : AC.ACSta
   rw [hs]
   exact not_lt.mp hle
 
-/-- Every emission of the node's AC step at `t` meets its deadline. -/
-private theorem step_by_deadline (self : Fin sp.n) (s : (goldilocksNode sp).State)
+/-- Every emission of the node's AC step at `t` meets its deadline, in every state, frame and call:
+`t ≤ voteDeadline sp e.msg.slot`. -/
+theorem step_emits_by_deadline (self : Fin sp.n) (s : (goldilocksNode sp).State)
     (Φ : (goldilocksNode sp).Frm) (t : Time) (c : (goldilocksNode sp).Call) :
     ∀ e ∈ ((goldilocksNode sp).step self s Φ t c).2,
       t ≤ Goldilocks.Growing.voteDeadline sp e.msg.slot := by
@@ -65,7 +66,7 @@ theorem honest_votes_by_deadline : HonestVotesByDeadline := by
   have he' : e ∈ ((goldilocksNode sp).step y (tr.state y j).ac ℓ.frame (tr.time j) ℓ.call).2 := by
     rw [hstep]
     exact he
-  exact step_by_deadline y _ _ _ _ e he'
+  exact step_emits_by_deadline y _ _ _ _ e he'
 
 end Consensus.Goldilocks.Regimes.Growing
 
