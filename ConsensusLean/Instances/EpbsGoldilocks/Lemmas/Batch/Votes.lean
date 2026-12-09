@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGAttObj
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.SysLog
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.BatchMajority
@@ -131,7 +132,7 @@ theorem held_of_release {r : (epbsSystem ep V).Run} {g : Time}
     (hHealthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {v w : V} {i : Nat} {u : Time} {o : Wire.Object (Fintype.card V)}
     (hsend : r.2.SendsAt v i u) (ho : o ∈ r.2.releasesAt i)
-    (hNotFG : ¬ ∃ a, o.msg = .data (.fg a) ∧ o.auth = .signed a.val .fg)
+    (hNotFG : ¬ Wire.isFGAtt o)
     (hgu : g ≤ u) (hu0 : 0 ≤ u) (hv : r.2.point.HonestAt v u)
     (hw : r.2.point.HonestAt w (u + r.1.ΔAC - 1)) (hH : u + r.1.ΔAC - 1 ≤ r.2.horizon) :
     CommLog.Held r.2.point r.2.log w o (u + r.1.ΔAC - 1) := by
@@ -190,10 +191,7 @@ theorem honest_vote_held_before_cutoff {r : (epbsSystem ep V).Run} {s : Nat} {w 
     ⟨o, rfl, i, hsend, ho⟩
   have hNotFG : ¬ ((epbsSystem ep V).log ⟨E, ρ⟩).fgAtt ⟨E, o⟩ := by
     rw [sysOf_log_fgAtt ρ o]
-    change ¬ ∃ a, o.msg = .data (.fg a) ∧ o.auth = .signed a.val .fg
-    rw [hm]
-    rintro ⟨_, hImpossible, _⟩
-    cases hImpossible
+    exact Wire.not_isFGAtt_of_ac hm
   have hud : u ≤ d := by dsimp only [Time, d] at *; omega
   have huH : u ≤ ρ.horizon := hud.trans hH
   obtain hServed := hSync.msgs _ _ _ hSource

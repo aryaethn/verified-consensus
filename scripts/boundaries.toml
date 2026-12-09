@@ -4873,6 +4873,7 @@ about = "fault injection after GST on the generic model (ePBS restricted adequac
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas.Projection"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance",
+         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGAttObj",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty",
          "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease",

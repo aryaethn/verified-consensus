@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NoEarlyCopyRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGAttObj
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReceiptFG
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
@@ -102,7 +103,8 @@ theorem netService_signedRow_of_valid {r : (epbsSystem ep V).Run}
     linarith
   have hjh : evtTime r j ≤ r.2.horizon :=
     ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j+1) hj
-  have hheld := held_fg_of_healthy hh ⟨i, hsend, hO⟩ hx ⟨a, hm, hau⟩ hτ (by linarith)
+  have hheld := held_fg_of_healthy hh ⟨i, hsend, hO⟩ hx
+    ((Wire.isFGAtt_iff O).mpr (Or.inr ⟨a, hm, hau⟩)) hτ (by linarith)
     (honestAt_of_le hdj.le hy)
   obtain ⟨t', ht', hsr, -⟩ := hheld
   -- the object is in `seen` after an event of `y` at a time at most the hold time

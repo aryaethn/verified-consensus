@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Relayed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGAttObj
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
@@ -144,7 +145,7 @@ theorem noEarlyCopy_of_valid {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
       ¬ futureSlot {Reads.atCut r y k with time := t} o := fun y k t hek =>
     not_futureSlot_of_released hv hop hsn hx hsend hO hsig ho hek
   refine ⟨O, o, (designated_iff r x i m O o).mpr ⟨hO,
-    fun hf => (by obtain ⟨a, ha', -⟩ := hf; exact hfg a ha'), ?_, hm, ha,
+    Wire.not_isFGAtt_of_signer hsig hfg, ?_, hm, ha,
     fun y k t hek _ => hnf y k t hek, ?_⟩, fun y k t hek _ => hnf y k t hek⟩
   · rcases ho with ho | rfl
     · rw [Model.Obj.parts_eq]

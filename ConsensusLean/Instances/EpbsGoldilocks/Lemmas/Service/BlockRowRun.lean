@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGAttObj
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -202,9 +203,7 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
   rw [hr, hB1] at hA1'
   obtain rfl : B = A := Option.some.inj hA1'
   refine ⟨W, hrel, hs, ?_, ?_, o, ?_, hio⟩
-  · rintro ⟨a, ha, -⟩
-    rw [hWe] at ha
-    cases ha
+  · exact Wire.not_isFGAtt_of_ne (by rw [hWe]; nofun) (fun _ => by rw [hWe]; nofun)
   · rw [hWe, atCut_key]; rfl
   · rw [hWe]; exact ho
 

@@ -104,6 +104,22 @@ def authentic {n : Nat} (o : Object n) (msg : Message n) : Prop := match msg wit
 def backed {n : Nat} (objects : List (Object n)) (v : Message n) : Prop :=
   ∃ o ∈ objects, o.msg = .data (.ac v) ∧ authentic o v
 
+/-- A signed FG attestation object: an FG attestation body signed by its validator in the `.fg`
+role (whatever it carries). -/
+def IsFGAttObj {n : Nat} (o : Object n) : Prop :=
+  ∃ a, o.msg = .data (.fg a) ∧ o.auth = .signed a.val .fg
+
+/-- **The FG attestation objects** (`Model.Protocol.isFGAtt`, delivered strictly before the FG
+delay `ΔFG`): a signed FG attestation object (`IsFGAttObj`), and an unsigned relay wrapper whose
+carried list is nonempty and consists of signed FG attestation objects only. Every other object is
+delivered strictly before `ΔAC`, including the empty relay wrapper and a relay wrapper that also
+carries AC objects. As in stock Goldilocks, attestations relayed together with an AC object get
+the bound of the bundle. Unlike stock, the carried attestation objects may themselves carry
+objects, since ePBS ingest does not require attestation objects to carry nothing. -/
+def isFGAtt {n : Nat} : Object n → Prop
+  | .mk .none (.data .forwarded) cs => cs ≠ [] ∧ ∀ c ∈ cs, IsFGAttObj c
+  | o => IsFGAttObj o
+
 /-- ROOT identity depends only on signed item content, not the carrier's proof bundle. -/
 def Item.beacon {n : Nat} (i : Item n) (g digest : Nat) (signer : Fin n) : Beacon n :=
   ⟨taggedRoot g digest,some (parentRoot g i.parent),i.slot,signer,i.input,i.atts,
@@ -454,7 +470,7 @@ noncomputable def epbsFamily (ep : EpbsParams) : Model.ProtocolFamily epbsSchema
     conflicts := fun o u => match o.msg,u.msg with
       | .data (.fg a),.data (.fg b) => decide (Goldilocks.FG.slashable a b)
       | _,_ => false
-    isFGAtt := fun o => ∃ a, o.msg = .data (.fg a) ∧ o.auth = .signed a.val .fg }
+    isFGAtt := Wire.isFGAtt }
 
 noncomputable abbrev epbsSystem (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :=
   Model.sysOf epbsSchema (epbsFamily ep) V

@@ -130,6 +130,9 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   - Goldilocks rows are the standalone attestations and the relay wrappers of attestations only. A mixed relay
     wrapper (attestations with a block or a vote) and the empty wrapper are delivered within `ΔAC`, so
     attestations bundled with a block reach the others within `ΔAC`.
+    ePBS classifies the same way (`Wire.isFGAtt`): a signed FG attestation object, and an unsigned relay
+    wrapper (`.forwarded`) whose nonempty contents are all signed FG attestation objects. Unlike Goldilocks, the
+    carried attestation objects may themselves carry objects, as ePBS ingest does not require them to be empty.
 - **The node-level attestation clause has no lower bound, and node premises assume `Δ ≤ Δ_F`.** `AttDeliveredBy`
   has no `τ₀ ≤ time k`: a processing of the attestation before its signing or admission counts. Reason: an honest
   node forwards an admitted attestation as the same object, and L0 counts an earlier receipt (`CommLog.Held`), so a

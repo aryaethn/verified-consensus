@@ -83,6 +83,10 @@ carrying the exact object (for a block, after its own wrapper of a non-genesis p
 next draining output submits for guarded release; no signed wrapper is minted for a refused or
 duplicate admission, or for a HEAD ballot, PTC ballot or block dropped by the future-slot check;
 wrappers are never marked seen or carried as evidence, and nothing is certified from the unsigned relay.
+As in Goldilocks, an unsigned relay wrapper whose nonempty contents are all signed FG
+attestations is delivered with the FG delay; every other object, including the empty relay
+wrapper, one that also carries a block or an AC original, and every signed forwarding wrapper,
+is delivered with the AC delay.
 A wrapper queued while recording the node's own released object leaves at its next draining
 duty. Goldilocks queues such wrappers only at a tick, before its trailing polls drain them; ePBS
 also records own envelopes at a delivery, where release is the last duty, so their wrappers wait

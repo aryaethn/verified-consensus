@@ -2539,7 +2539,9 @@ theorem gossip_carries_relay (v : V) (nd : Model.Node (RunProto r)) (t : Time)
   refine ⟨o,?_,?_,x,Obj.Contains.step hx (Obj.Contains.refl x),hm,ha⟩
   · rw [hcs,releaseAll,hReady,hDep]
     exact List.mem_cons_self
-  · rintro ⟨_,hmsg,_⟩
+  · rintro ⟨-,hall⟩
+    obtain ⟨_,hmsg,-⟩ := hall x hx
+    rw [hm] at hmsg
     cases hmsg
 
 private theorem runDuties_envelope_source (v : V) (nd : Model.Node (RunProto r))
