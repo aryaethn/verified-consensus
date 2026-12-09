@@ -133,12 +133,6 @@ theorem Consensus.Goldilocks.Regimes.Growing.honestVotesByDeadline :
     Consensus.Goldilocks.Regimes.Growing.HonestVotesByDeadline :=
   Consensus.Goldilocks.Regimes.Growing.honest_votes_by_deadline
 
-/-- Goldilocks forward-secure keys: `ForwardSecure.ForwardSecureVotesOfModel`, the bridge from the
-execution model's forward-secure unforgeability to the node-level law. -/
-theorem Consensus.Goldilocks.ForwardSecure.forwardSecureVotesOfModel :
-    Consensus.Goldilocks.ForwardSecure.ForwardSecureVotesOfModel :=
-  Consensus.Goldilocks.ForwardSecure.forward_secure_votes_of_model
-
 /-! Goldilocks Healing: G1.9 (b), cache acceptance, under growing faults
 (`Healing/Growing/Run`, the growing form of HR.5). -/
 
@@ -205,6 +199,18 @@ info: 'Consensus.Goldilocks.Obligations.Growing.sleepyGrowFinite' depends on axi
 info: 'Consensus.Goldilocks.Regimes.Growing.optimisticInclusion' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in #print axioms Consensus.Goldilocks.Regimes.Growing.optimisticInclusion
+
+/--
+info: 'Consensus.Goldilocks.Regimes.Growing.optimisticInclusionForwardSecure' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in #print axioms Consensus.Goldilocks.Regimes.Growing.optimisticInclusionForwardSecure
+
+/--
+info: 'Consensus.Goldilocks.Regimes.Growing.honestVotesByDeadline' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in #print axioms Consensus.Goldilocks.Regimes.Growing.honestVotesByDeadline
 
 /--
 info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: [propext, Classical.choice, Quot.sound]
